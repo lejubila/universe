@@ -6,16 +6,22 @@ import { COMPANIONS, DEEP, Deep, Gal, RS_SUN, discNormal } from '../data/deep'
 import { LY, PC, V3, add, clamp, cross, dot, len, mul, norm, smooth, sub } from '../sim/units'
 import { YG, ageOfDay, andromeda, galaxyGrowth, merged, scaleOfDay, zOf } from '../sim/cosmos'
 import * as D from './deepShaders'
+import { Pass } from 'three/addons/postprocessing/Pass.js'
 
 const MPC = PC * 1e6, KPC = PC * 1e3
 type Sys = [host: string, p: V3, teff: number | null, rad: number | null, mass: number | null, vmag: number | null, star: number, planets: [string, number, number, number | null, number | null, number | null, number, string][]]
 export const isVol = (d: BodyDef) => d.kind === 'galaxy' || d.kind === 'nebula'
 const rnd = (s: number) => { const x = Math.sin(s * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x) }
-interface Vol { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; size: number; y: V3 }
+interface Vol { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; size: number; y: V3; R: number; fast?: THREE.ShaderMaterial }
+
+/** Runs before the scene is drawn, only on frames that are really drawn. */
+export class NebulaPass extends Pass { constructor(private e: Engine) { super(); this.needsSwap = false } setSize() {} render(_r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget) { this.e.deep?.prepass() } }
+const STRIPS = 8
 
 export class DeepSky {
+  private neb: Vol | null = null; private nebS = new THREE.Scene(); private nebM!: THREE.Mesh; private view!: THREE.Mesh; private low!: THREE.WebGLRenderTarget; private hi!: THREE.WebGLRenderTarget; private seen: { v: Vol; a: number[] } | null = null; strip = 0; private dt = 0; private flying = false; private rest = 0; private times: number[] = []; private top = 1; moveScale = .85; private volMat!: THREE.ShaderMaterial; private volRt = new Map<string, THREE.WebGL3DRenderTarget>()
   private vols = new Map<string, Vol>(); private noise!: THREE.Data3DTexture; private bakeScene = new THREE.Scene(); private bakeCam = new THREE.OrthographicCamera(); private bakeMat!: THREE.ShaderMaterial; private rts = new Map<string, THREE.WebGLRenderTarget>()
-  private dome!: THREE.Mesh; private bg!: THREE.Mesh; private shell!: THREE.Mesh; private env!: THREE.WebGLCubeRenderTarget; private envV!: THREE.WebGLCubeRenderTarget; private camE!: THREE.CubeCamera; private camV!: THREE.CubeCamera
+  private dome!: THREE.Mesh; private bg!: THREE.Mesh; private shell!: THREE.Mesh; private env!: THREE.WebGLCubeRenderTarget; private envV: THREE.WebGLCubeRenderTarget[] = []; private cap: { at: V3; day: number; face: number } | null = null; private ready = false; private still = 0; private lastCam: V3 = [0, 0, 0]; private camE!: THREE.CubeCamera; private camV!: THREE.CubeCamera
   private envKey = ''; private envAge = 0; private envDir: V3 = [0, 0, 0]; private envAt: V3 | null = null; private volAt: V3 | null = null; private volDay = 0
   gal: { n: number; a: Float32Array; info: THREE.BufferAttribute; pts: THREE.Points; names: string[]; hidden: Map<number, number> } | null = null
   qso: { n: number; a: Float32Array; pts: THREE.Points; names: string[]; info: THREE.BufferAttribute; hidden: Map<number, number> } | null = null
@@ -31,13 +37,16 @@ export class DeepSky {
     let a = 9, b = -9; for (const v of d) { a = Math.min(a, v); b = Math.max(b, v) } const u8 = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) u8[i] = clamp((d[i] - a) / (b - a), 0, 1) * 255
     const t = this.noise = new THREE.Data3DTexture(u8, n, n, n); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true
     const bk = (n: string) => ({ value: 0 }); this.bakeMat = new THREE.ShaderMaterial({ vertexShader: D.bakeVert, fragmentShader: D.bakeFrag, uniforms: { uType: bk(''), uArms: bk(''), uPitch: bk(''), uBar: bk(''), uBlue: bk(''), uSeed: bk('') }, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); this.bakeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat))
-    const S = this.e.phone ? 512 : 1024, mk = () => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter }); this.env = mk(); this.envV = mk(); this.camE = new THREE.CubeCamera(1e-4, 1e16, this.env); this.camE.layers.set(1); this.camV = new THREE.CubeCamera(1e-4, 1e16, this.envV); this.camV.layers.set(2)
+    const S = this.e.phone ? 512 : 1024, V = this.e.phone ? 512 : 640, mk = (S: number) => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter }); this.env = mk(S); this.envV = [mk(V), mk(V)]; this.camE = new THREE.CubeCamera(1e-4, 1e16, this.env); this.camE.layers.set(1); this.camV = new THREE.CubeCamera(1e-4, 1e16, this.envV[0]); this.camV.layers.set(2)
     for (const c of [this.camE, this.camV]) for (const k of c.children) k.layers = c.layers
     const ball = new THREE.SphereGeometry(1, 48, 24), add3 = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.BackSide } as const
     this.dome = new THREE.Mesh(ball, new THREE.ShaderMaterial({ ...add3, vertexShader: D.volVert, fragmentShader: D.holeFrag, uniforms: { uNoise: { value: t }, uEnv: { value: this.env.texture }, uCam: { value: new THREE.Vector3() }, uM: { value: new THREE.Matrix3() }, uT: { value: 0 }, uDisc: { value: 1 }, uTemp: { value: 6000 }, uN: { value: 130 }, uS: { value: 1 }, uAlpha: { value: 1 } } })); this.dome.renderOrder = -5
-    this.bg = new THREE.Mesh(ball, new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: D.volVert, fragmentShader: 'uniform samplerCube uEnv; varying vec3 vO; void main(){ gl_FragColor=vec4(textureLod(uEnv,vO,0.).rgb,1.); }', uniforms: { uEnv: { value: this.envV.texture } } })); this.bg.renderOrder = -13
+    this.bg = new THREE.Mesh(ball, new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: D.volVert, fragmentShader: D.bgFrag, uniforms: { uEnv: { value: this.envV[0].texture }, uOld: { value: this.envV[1].texture }, uMix: { value: 1 }, uTx: { value: 1.5 / V } } })); this.bg.renderOrder = -13
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 vO; void main(){ vO=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=0.; }', fragmentShader: D.shellFrag, uniforms: { uNoise: { value: t }, uCam: { value: new THREE.Vector3() }, uK: { value: 0 } } })); this.shell.renderOrder = -19
-    for (const m of [this.dome, this.bg, this.shell]) { m.frustumCulled = false; m.visible = false; this.e.scene.add(m) }
+    this.volMat = new THREE.ShaderMaterial({ vertexShader: D.bakeVert, fragmentShader: D.nebBakeFrag, uniforms: { uNoise: { value: t }, uSeed: { value: 0 }, uZ: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending })
+    const rt = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.low = rt(); this.hi = rt(); this.nebM = new THREE.Mesh(); this.nebM.frustumCulled = false; this.nebS.add(this.nebM)
+    this.view = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: D.viewVert, fragmentShader: D.viewFrag, uniforms: { uLow: { value: this.low.texture }, uHi: { value: this.hi.texture }, uF: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.view.renderOrder = -11.5
+    for (const m of [this.dome, this.bg, this.shell, this.view]) { m.frustumCulled = false; m.visible = false; this.e.scene.add(m) }
   }
   /** Catalogues load after the app is already usable. */
   async load() {
@@ -89,37 +98,96 @@ export class DeepSky {
     const old = this.rts.get(id); const rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), u = this.bakeMat.uniforms, r = this.e.renderer, cur = r.getRenderTarget()
     u.uType.value = g.type; u.uArms.value = g.arms; u.uPitch.value = g.pitch; u.uBar.value = g.bar; u.uBlue.value = g.blue; u.uSeed.value = g.seed % 17; r.setRenderTarget(rt); r.render(this.bakeScene, this.bakeCam); r.setRenderTarget(cur); this.rts.set(id, rt); old?.dispose(); return rt.texture
   }
+  /** Fills a few layers of a 3D map per call, so that preparing it never blocks a frame; true when complete. */
+  private layers(rt: THREE.WebGL3DRenderTarget, mat: THREE.ShaderMaterial, from: number, count: number) {
+    const r = this.e.renderer, cur = r.getRenderTarget(), m = this.bakeScene.children[0] as THREE.Mesh, to = Math.min(rt.depth, from + count); m.material = mat
+    for (let i = from; i < to; i++) { mat.uniforms.uZ.value = (i + .5) / rt.depth; r.setRenderTarget(rt, i); r.render(this.bakeScene, this.bakeCam) } r.setRenderTarget(cur); m.material = this.bakeMat; return to === rt.depth
+  }
+  private bakeNebula(id: string, v: Vol, seed: number, size: number) {
+    if (size > 32) { if (!this.job || this.job.id !== id) { this.job?.rt.dispose(); this.job = { id, v, seed, at: 0, rt: this.shapeRt(size) } } if (v.size) return; size = 32 } // the fine map is prepared by prepare()
+    const rt = this.shapeRt(size); this.volMat.uniforms.uSeed.value = seed; this.layers(rt, this.volMat, 0, size); this.useShape(id, v, rt)
+  }
+  private shapeRt(size: number) { return new THREE.WebGL3DRenderTarget(size, size, size, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }) }
+  private useShape(id: string, v: Vol, rt: THREE.WebGL3DRenderTarget) { this.volRt.get(id)?.dispose(); this.volRt.set(id, rt); v.mat.uniforms.uVol.value = rt.texture; v.size = rt.width; if (this.gasOf === v) this.gasOf = null; this.seen = null }
+  private job: { id: string; v: Vol; seed: number; at: number; rt: THREE.WebGL3DRenderTarget } | null = null; private gasJob: { v: Vol; at: number } | null = null
+  /** Advances the maps of the nebula in view: first its shape, then light and dust. */
+  private prepare() {
+    const J = this.job, v = this.neb, N = 8
+    if (J) { this.volMat.uniforms.uSeed.value = J.seed; if (this.layers(J.rt, this.volMat, J.at, N)) { for (const [k, o] of this.vols) if (k !== J.id && this.volRt.has(k) && o.size > 32) this.bakeNebula(k, o, this.e.bodies.get(k)!.def.deep!.neb!.seed, 32); this.useShape(J.id, J.v, J.rt); this.job = null } else J.at += N; return } // only the nebula in view keeps its fine map
+    const size = this.e.lite ? 128 : 192; if (!v || v.size < 128 || this.gasOf === v && this.gasRt!.width === size) return
+    if (this.gasRt && this.gasRt.width !== size) { this.gasRt.dispose(); this.gasRt = null; this.gasJob = null } if (this.gasJob?.v !== v) this.gasJob = { v, at: 0 }; this.gasOf = null
+    const shared = ['uNoise', 'uVol', 'uA', 'uB', 'uType', 'uSeed'], g = this.gasMat ??= new THREE.ShaderMaterial({ vertexShader: D.bakeVert, fragmentShader: D.gasBakeFrag, uniforms: Object.fromEntries(['uZ', ...shared].map(k => [k, { value: 0 as unknown }])), depthTest: false, depthWrite: false, blending: THREE.NoBlending })
+    const rt = this.gasRt ??= new THREE.WebGL3DRenderTarget(size, size, size, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
+    for (const k of shared) g.uniforms[k].value = v.mat.uniforms[k].value // the renderer keeps the first uniforms object: change values, never the object
+    if (!this.layers(rt, g, this.gasJob.at, N)) { this.gasJob.at += N; return }
+    this.gasJob = null; this.gasOf = v; v.fast ??= new THREE.ShaderMaterial({ vertexShader: D.volVert, fragmentShader: D.nebFastFrag, side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { ...v.mat.uniforms, uN: { value: 32 }, uGas: { value: null } } }); v.fast.uniforms.uGas.value = rt.texture
+  }
+  private gasMat: THREE.ShaderMaterial | null = null; private gasRt: THREE.WebGL3DRenderTarget | null = null; private gasOf: Vol | null = null
   private volume(b: Body): Vol {
     const id = b.def.id; let v = this.vols.get(id); if (v) return v; const dp = b.def.deep!, u = norm(dp.pos), g = dp.gal, y: V3 = g ? g.n ?? discNormal(u, g.inc ?? 30, g.pa ?? 0) : norm(add(mul(u, -1), discNormal(u, 80, dp.neb!.seed * 20), .45)), x = norm(Math.abs(y[1]) > .95 ? cross(y, [1, 0, 0]) : cross([0, 1, 0], y)), z = cross(x, y), M = new THREE.Matrix3().set(...x, ...y, ...z)
     const base = { vertexShader: D.volVert, side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const, com = { uCam: { value: new THREE.Vector3() }, uM: { value: M }, uK: { value: 1 }, uN: { value: 30 } }
     const mat = g ? new THREE.ShaderMaterial({ ...base, fragmentShader: D.galFrag, uniforms: { ...com, uTex: { value: null }, uBulge: { value: g.bulge }, uDisc: { value: g.type === 1 ? 0 : 1 }, uBand: { value: g.band ?? 0 }, uJet: { value: g.jet ?? 0 }, uSph: { value: g.type === 1 ? 1 : 0 }, uPix: { value: .001 }, uRed: { value: 0 } } })
-      : new THREE.ShaderMaterial({ ...base, fragmentShader: D.nebFrag, uniforms: { ...com, uNoise: { value: this.noise }, uA: { value: new THREE.Vector3(...dp.neb!.a) }, uB: { value: new THREE.Vector3(...dp.neb!.b) }, uType: { value: dp.neb!.type }, uSeed: { value: dp.neb!.seed } } })
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.06, 40, 20), mat); mesh.frustumCulled = false; mesh.layers.enable(1); mesh.layers.enable(2); this.e.scene.add(mesh); v = { mesh, mat, size: 0, y }; this.vols.set(id, v); return v
+      : new THREE.ShaderMaterial({ ...base, fragmentShader: D.nebFrag, uniforms: { ...com, uNoise: { value: this.noise }, uVol: { value: null }, uA: { value: new THREE.Vector3(...dp.neb!.a) }, uB: { value: new THREE.Vector3(...dp.neb!.b) }, uType: { value: dp.neb!.type }, uSeed: { value: dp.neb!.seed } } })
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.06, 40, 20), mat); mesh.frustumCulled = false; mesh.layers.enable(1); mesh.layers.enable(2); this.e.scene.add(mesh); v = { mesh, mat, size: 0, y, R: b.def.R }; this.vols.set(id, v); return v
   }
   /** Distance scale factors shared with the star field: returns how much of the fixed sky panorama to show. */
   update(dt: number, f: number, moving: boolean): { pano: number; stars: boolean; form: number } {
-    const e = this.e; if (!this.noise) return { pano: 1, stars: true, form: 1 }
+    this.dt = dt; this.flying = moving; const e = this.e; if (!this.noise) return { pano: 1, stars: true, form: 1 }
     const age = ageOfDay(e.day), g = e.day / YG, A = scaleOfDay(e.day), form = Math.abs(g) < .01 ? 1 : galaxyGrowth(age), dSun = len(e.camPos) / LY, mw = e.bodies.get('milkyway')!, out = smooth(800, 3500, dSun), phone = e.phone, pr = e.starU.uPr.value, mg = g > 7 ? merged(g) : 0
-    const L = Math.log10(Math.max(1e-6, len(mw.rel) / MPC)), near = smooth(-2.2, -.9, L), inMW = len(mw.rel) < mw.def.R * 1.25, red = smooth(20, 100, g) * .85; const live: Vol[] = []
+    const L = Math.log10(Math.max(1e-6, len(mw.rel) / MPC)), near = smooth(-2.2, -.9, L), inMW = len(mw.rel) < mw.def.R * 1.25, red = smooth(20, 100, g) * .85; const live: Vol[] = []; let own: Vol | null = null, top: Vol | null = null, topPx = 60
     for (const b of e.bodies.values()) {
       const d = b.def; if (!isVol(d)) continue; const v0 = this.vols.get(d.id), neb = d.kind === 'nebula', id = d.id; let K = neb ? (Math.abs(g) < .0002 ? .85 : 0) * (1 - smooth(60, 160, dSun / 1000)) * (dSun < 100 && e.focus !== id ? .35 : 1) : (id === 'milkyway' ? out : e.focus === id ? Math.max(near, .5) : .1 + .9 * near) * form * 1.05; if (!neb) K *= .007 + .993 * smooth(.02, 1.3, b.dist / d.R) ** 1.4
       if (id === 'andromeda' && g > 8.8) K = 0; if (id === 'momz14' && age < .28) K = 0
       if (b.px < 1.1 || K < .004) { if (v0) v0.mesh.visible = false; continue }
       const v = this.volume(b), u = v.mat.uniforms; v.mesh.visible = true; v.mesh.position.set(b.rel[0] / d.R, b.rel[1] / d.R, b.rel[2] / d.R); v.mesh.renderOrder = -12 - Math.log10(b.dist) * .01 + (neb ? .5 : 0); const M = u.uM.value as THREE.Matrix3; u.uCam.value.copy(v.mesh.position).negate().applyMatrix3(M); u.uK.value = K
-      const big = b.px > 60; if (d.deep!.gal) { const want = phone ? (big ? 768 : 256) : b.px > 250 ? 1536 : big ? 1024 : 256; if (want > v.size) { v.size = want; u.uTex.value = this.bake(id, d.deep!.gal, want) } u.uPix.value = 1 / (f * pr); u.uRed.value = red; u.uN.value = big ? (phone ? 22 : 44) : 10; if (d.deep!.gal.type !== 1) { const m = id === 'milkyway' || id === 'andromeda' ? mg : 0; u.uDisc.value = (1 - m) * (Math.abs(g) < .01 ? 1 : .35 + .65 * smooth(1, 4, age)); u.uSph.value = m } } else u.uN.value = big ? (phone ? 18 : 64) : 10
-      live.push(v)
+      const big = b.px > 60; if (d.deep!.gal) { const want = phone ? (big ? 768 : 256) : b.px > 250 ? 1536 : big ? 1024 : 256; if (want > v.size) { v.size = want; u.uTex.value = this.bake(id, d.deep!.gal, want) } u.uPix.value = 1 / (f * pr); u.uRed.value = red; u.uN.value = big ? (phone ? 22 : 44) : 10; if (d.deep!.gal.type !== 1) { const m = id === 'milkyway' || id === 'andromeda' ? mg : 0; u.uDisc.value = (1 - m) * (Math.abs(g) < .01 ? 1 : .35 + .65 * smooth(1, 4, age)); u.uSph.value = m } } else { u.uN.value = big ? (phone ? 18 : 64) : 10; const want = big ? 128 : 32; if (want > v.size) this.bakeNebula(id, v, d.deep!.neb!.seed, want) }
+      live.push(v); if (neb && e.focus === id) own = v; if (neb && b.px > topPx) { top = v; topPx = b.px }
     }
-    // Inside the Milky Way the diffuse background hardly changes: keep it in a cube map instead of marching it every frame
-    const moved = (a: V3 | null, lim: number) => !a || len(sub(a, e.camPos)) > lim; let cached = false
-    if (inMW && out > 0 && live.length) { if (moving) { this.volAt = null; for (const v of live) v.mat.uniforms.uN.value = Math.min(v.mat.uniforms.uN.value, phone ? 10 : 20) } else { const lim = Math.max(3 * LY, 0); if (moved(this.volAt, lim) || Math.abs(this.volDay - e.day) > 3e8) { this.volAt = e.camPos; this.volDay = e.day; this.sizePix(this.envV.width, () => this.camV.update(e.renderer, e.scene)) } cached = e.focus !== 'milkyway' && !isVol(e.bodies.get(e.focus)!.def) || e.focus === 'milkyway' } } else this.volAt = null
+    // Inside the Milky Way the diffuse background hardly changes: keep it in a cube map instead of marching it every frame.
+    // It is refreshed one face per frame, all from the same point, then faded in: never six faces at once, which would freeze slow GPUs.
+    const fk = e.bodies.get(e.focus)!, use = inMW && out > 0 && live.length > 0 && (fk.def.kind !== 'galaxy' || e.focus === 'milkyway'); let cached = false; this.still = len(sub(this.lastCam, e.camPos)) > 1e-5 * fk.dist ? 0 : this.still + dt; this.lastCam = e.camPos
+    if (!use || moving) { this.volAt = this.cap = null; this.ready = false; if (moving) for (const v of live) v.mat.uniforms.uN.value = Math.min(v.mat.uniforms.uN.value, e.lite ? 10 : 20) }
+    else {
+      const lim = own ? Math.max(60 * LY, fk.dist * .3) : 3 * LY, gone = this.volAt ? len(sub(this.volAt, e.camPos)) : 1e99, u = (this.bg.material as THREE.ShaderMaterial).uniforms
+      if (!this.cap && (gone > lim * 3 || gone > lim && this.still > .25 || Math.abs(this.volDay - e.day) > 3e8)) this.cap = { at: e.camPos, day: e.day, face: 0 }
+      if (this.cap && this.capture(this.cap, live, own)) { const n = this.envV.reverse()[0]; u.uOld.value = this.envV[1].texture; u.uEnv.value = n.texture; u.uMix.value = this.ready ? 0 : 1; this.volAt = this.cap.at; this.volDay = this.cap.day; this.cap = null; this.ready = true }
+      u.uMix.value = Math.min(1, u.uMix.value + dt * 2.5); cached = this.ready
+    }
     // Clouds of catalogued galaxies and quasars
     const show = L > -2.3 && form > .01; this.cu.uCam.value.set(e.camPos[0] / MPC, e.camPos[1] / MPC, e.camPos[2] / MPC); this.cu.uA.value = A; this.cu.uPr.value = pr; this.cu.uPx.value = f; this.cu.uForm.value = form * smooth(-2.3, -1.2, L); this.cu.uLim.value = 7.5 + 3 * Math.max(0, L + 1.5); if (this.gal) this.gal.pts.visible = show; if (this.qso) this.qso.pts.visible = show && L > .7
     const RU = 14260 * MPC * A, far = len(e.camPos) / RU; this.shell.visible = far > .12 && g > -13.55; if (this.shell.visible) { this.shell.position.set(-e.camPos[0] / RU, -e.camPos[1] / RU, -e.camPos[2] / RU); const u = (this.shell.material as THREE.ShaderMaterial).uniforms; u.uCam.value.copy(this.shell.position).negate(); u.uK.value = smooth(.12, .7, far) * .5 }
-    this.hole(dt, f, live); for (const v of live) if (cached) v.mesh.visible = false; this.bg.visible = cached
+    this.hole(dt, f, live); for (const v of live) if (cached && v !== own) v.mesh.visible = false; this.bg.visible = cached
+    this.neb = top && (top as Vol).mesh.visible ? top : null; this.view.visible = !!this.neb; if (this.neb) this.neb.mesh.visible = false; else this.seen = null; this.prepare()
     const sky = e.skyGlow; const T = 2.725 / A, c = T > 700 ? kToRgb(T) : [0, 0, 0], k = smooth(700, 3200, T) * .9; sky.set(c[0] * k, c[1] * k, c[2] * k)
     return { pano: (1 - out) * form, stars: dSun < 60000, form }
   }
-  private sizePix(size: number, fn: () => void) { const e = this.e, u = e.starU.uPr, o = u.value, vis = e.dotsVisible(false), b = this.bg.visible, d = this.dome.visible; this.bg.visible = this.dome.visible = false; u.value = this.cu.uPr.value = Math.max(.8, size / (Math.PI / 2) / (e.focal() / 1)); fn(); u.value = this.cu.uPr.value = o; this.bg.visible = b; this.dome.visible = d; e.dotsVisible(vis) }
+  /** Draws one face of the spare background cube as seen from c.at; true when all six are done. */
+  private capture(c: { at: V3; face: number }, live: Vol[], own: Vol | null) {
+    const r = this.e.renderer, rt = this.envV[1], cam = this.camV, cur = r.getRenderTarget(), off = sub(this.e.camPos, c.at), keep = live.map(v => { const u = v.mat.uniforms, s = { p: v.mesh.position.clone(), n: u.uN.value, vis: v.mesh.visible }, R = v.R; if (v === own) v.mesh.visible = false; u.uN.value = 56; v.mesh.position.set(s.p.x + off[0] / R, s.p.y + off[1] / R, s.p.z + off[2] / R); u.uCam.value.copy(v.mesh.position).negate().applyMatrix3(u.uM.value); return s })
+    if (cam.coordinateSystem !== r.coordinateSystem) { cam.coordinateSystem = r.coordinateSystem; cam.updateCoordinateSystem() } cam.updateMatrixWorld()
+    this.sizePix(rt.width, () => { r.setRenderTarget(rt, c.face); r.render(this.e.scene, cam.children[c.face] as THREE.Camera) }); r.setRenderTarget(cur)
+    live.forEach((v, i) => { const s = keep[i], u = v.mat.uniforms; v.mesh.position.copy(s.p); v.mesh.visible = s.vis; u.uN.value = s.n; u.uCam.value.copy(s.p).negate().applyMatrix3(u.uM.value) }); return ++c.face === 6
+  }
+  private sizePix(size: number, fn: () => void) { const e = this.e, u = e.starU.uPr, o = u.value, vis = e.dotsVisible(false), b = this.bg.visible, d = this.dome.visible, w = this.view.visible; this.bg.visible = this.dome.visible = this.view.visible = false; u.value = this.cu.uPr.value = Math.max(.8, size / (Math.PI / 2) / (e.focal() / 1)); fn(); u.value = this.cu.uPr.value = o; this.bg.visible = b; this.dome.visible = d; this.view.visible = w; e.dotsVisible(vis) }
+  /** A nebula is too costly to march on every frame. While the view moves it is drawn from the precomputed gas map, at the highest resolution the device keeps fluid; once still, a sharp image is built a strip per frame and then simply reused. */
+  prepass() {
+    const v = this.neb; if (!v) return; const r = this.e.renderer, u = v.mat.uniforms, c = u.uCam.value as THREE.Vector3, cam = this.e.cam, q = cam.quaternion, P = cam.projectionMatrix.elements, size = r.getDrawingBufferSize(new THREE.Vector2()), R = c.length(), k = 3000 / R, F = (this.view.material as THREE.ShaderMaterial).uniforms.uF
+    const a = [Math.log(R) * 1500, c.x * k, c.y * k, c.z * k, q.x * 6000, q.y * 6000, q.z * 6000, q.w * 6000, P[0] * 1000, P[8] * 1000, P[9] * 1000, u.uK.value * 100, size.x * 9, size.y * 9], moved = this.seen?.v !== v || a.some((x, i) => Math.abs(x - this.seen!.a[i]) > 1) // about a third of a pixel
+    if (!moved && this.strip >= STRIPS) { F.value = Math.min(1, F.value + this.dt * 4); return }
+    if (moved && this.e.adaptive && !this.flying) this.tune()
+    if (moved) this.rest = 0; else if (!this.strip && (this.rest += this.dt) < .12) return // a short pause in a drag is not a stop
+    const t = moved ? this.low : this.hi, w = moved ? Math.ceil(size.x * this.moveScale) : size.x, h = moved ? Math.ceil(size.y * this.moveScale) : size.y, cur = r.getRenderTarget(), al = r.getClearAlpha(), ac = r.autoClear, n = u.uN.value, fast = this.gasOf === v
+    if (t.width !== w || t.height !== h) t.setSize(w, h)
+    if (moved) { this.seen = { v, a }; this.strip = 0; F.value = 0; t.scissorTest = false; if (fast) v.fast!.uniforms.uN.value = this.e.lite ? 28 : 40; else u.uN.value = 14 } else { const y = Math.floor(h * this.strip / STRIPS); t.scissorTest = true; t.scissor.set(0, y, w, Math.floor(h * ++this.strip / STRIPS) - y); u.uN.value = this.e.lite ? 36 : 64 }
+    this.nebM.geometry = v.mesh.geometry; this.nebM.material = moved && fast ? v.fast! : v.mat; this.nebM.position.copy(v.mesh.position); r.setClearAlpha(0); r.autoClear = true; r.setRenderTarget(t); r.render(this.nebS, cam); r.setRenderTarget(cur); r.setClearAlpha(al); r.autoClear = ac; u.uN.value = n
+  }
+  /** Resolution of the moving nebula: rises while frames are fast, drops when they are not, and never returns to a level that proved too slow. */
+  private tune() {
+    this.times.push(this.dt * 1000); if (this.times.length < 12 && !(this.times.length > 3 && this.times.reduce((a, b) => a + b) > 250)) return; const m = this.times.sort((a, b) => a - b)[this.times.length >> 1], s = this.moveScale; this.times = []
+    if (m > 22 && s > .5) { this.top = s * .95; this.moveScale = Math.max(.5, s * clamp(Math.sqrt(18 / m), .6, .88)) } else if (m < 18.5) this.moveScale = Math.min(this.top, s * 1.08)
+  }
+  /** While this holds, slow frames are answered here and not by lowering the resolution of the whole view. */
+  get busy() { return !!this.neb && this.strip === 0 && this.moveScale > .5 }
   private hole(dt: number, f: number, live: Vol[]) {
     const e = this.e; let h: Body | null = null; for (const b of e.bodies.values()) if (b.def.kind === 'hole' && b.dist < b.def.R * 400 && (!h || b.dist / b.def.R < h.dist / h.def.R)) h = b
     this.dome.visible = !!h; this.holeActive = h?.def.id ?? ''; if (!h) { this.envAt = null; return } const hd = h.def.deep!.hole!, u = (this.dome.material as THREE.ShaderMaterial).uniforms, t = hd.tilt, y: V3 = [0, Math.cos(t), Math.sin(t)], x: V3 = [1, 0, 0], z = cross(x, y), M = u.uM.value as THREE.Matrix3; M.set(...x, ...y, ...z)

@@ -9,7 +9,7 @@ import { bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
 import { AU, C, DAY, LY, PC, V3, add, clamp, cross, dot, eqToWorld, len, lerp, mul, norm, smooth, sub } from '../sim/units'
 import { ShipId, easeEnds, moment, pathAt, totals } from '../sim/voyage'
 import * as S from './shaders'
-import { DeepSky, isVol } from './deep'
+import { DeepSky, isVol, NebulaPass } from './deep'
 import type { Ev } from '../data/deep'
 import { DAY_MAX, DAY_MIN, YG, earthAt, exists, sunAt } from '../sim/cosmos'
 import { Ship, makeShip } from './ships'
@@ -20,6 +20,8 @@ const YR = 31557600
 const orbOf = (day: number) => Math.abs(day) < 4e6 ? day : day % 36525
 export const RATES = [-1e8 * YR, -1e6 * YR, -1e3 * YR, -YR, -2592000, -86400, -3600, 0, 1, 60, 3600, 86400, 2592000, YR, 1e3 * YR, 1e6 * YR, 1e8 * YR]
 /** Pixel ratio cap, MSAA samples, atmosphere steps, texture size (k). Phones get their own budget. */
+/** Low quality on a computer draws at most this many pixels, whatever the screen size. */
+const LOW_PIXELS = 1e6
 interface Profile { pr: number; msaa: number; steps: number; tex: number }
 const DESKTOP: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 2 }, med: { pr: 1.5, msaa: 4, steps: 14, tex: 4 }, high: { pr: 2, msaa: 4, steps: 22, tex: 8 } }
 const PHONE: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 2 }, med: { pr: 1.3, msaa: 0, steps: 8, tex: 4 }, high: { pr: 1.6, msaa: 0, steps: 10, tex: 4 } }
@@ -88,6 +90,8 @@ export class Engine {
   starM(i: number) { return this.starAbs[i] }
   starRec(i: number, name?: string): StarRec { const k = this.stars.find(s => s.i === i); if (k) return k; const p: V3 = [this.starPos[i * 3], this.starPos[i * 3 + 1], this.starPos[i * 3 + 2]], h = this.deep.hip?.[i]; return { i, n: name ?? (h ? 'HIP ' + h : 'HYG ' + i), p, M: this.starAbs[i], m: this.starAbs[i] + 5 * Math.log10(len(p) / 10), bv: this.starBv[i], s: '', c: '' } }
   focal() { return this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) }
+  /** Cheaper settings for phones and, at low quality, for slow integrated GPUs. */
+  get lite() { return this.phone || this.quality === 'low' }
   dotsVisible(v: boolean) { const o = this.dots.visible; this.dots.visible = v; return o }
   inUse(id: string) { const r = (x: string) => x === id || this.bodies.get(x)?.def.parent === id; return r(this.focus) || r(this.shipBody) && !!this.ship || !!this.voy && (r(this.voy.dest) || r(this.voy.origin)) || !!this.trans && r(this.trans.from) }
   removeBody(id: string) { for (const [k, b] of [...this.bodies]) if (k === id || b.def.parent === id) { for (const o of [b.group, b.ring, b.corona, b.orbit]) if (o) this.scene.remove(o); b.mat.dispose(); b.orbit?.geometry.dispose(); this.bodies.delete(k); this.lab.get(k)?.remove(); this.lab.delete(k) } }
@@ -281,7 +285,7 @@ export class Engine {
     const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
     this.updateCamera(dt); this.place(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); this.composer.render()
     if ((this.emitAt += dt) > .1) { this.emitAt = 0; this.emit() }
-    if (this.adaptive && !this.trans && !fly && !this.tween) this.adapt(dt * 1000)
+    if (this.adaptive && this.T > 4 && !this.trans && !fly && !this.tween && !this.deep.busy) this.adapt(dt * 1000)
   }
   private flow(dt: number) {
     const w = this.tween
@@ -298,8 +302,8 @@ export class Engine {
     if (ev.id === 'eclipse' || ev.id === 'apollo') { const s = norm(mul(this.posAt(ev.focus!, ev.day!), -1)); this.setOrbit(mul(s, this.bodies.get(ev.focus!)!.def.R * 3.2)) } }
   /** Lowers cost until the typical frame is smooth. The median ignores one-off stalls; quality never creeps back up, to avoid oscillation. */
   private adapt(ms: number) {
-    this.times.push(ms); if (this.times.length < 30) return
-    const m = this.times.sort((a, b) => a - b)[15]; this.times = []; if (m < 24) return
+    this.times.push(ms); if (this.times.length < 30 && !(this.times.length > 7 && this.times.reduce((a, b) => a + b) > 700)) return // reacts within a second even when very slow
+    const m = this.times.sort((a, b) => a - b)[this.times.length >> 1]; this.times = []; if (m < 24) return
     if (this.prof.msaa && !this.noMsaa) { this.noMsaa = true; this.buildComposer(); this.resize() } else if (this.scale > .5) { this.scale = Math.max(.5, this.scale * clamp(Math.sqrt(17 / m), .7, .9)); this.resize() }
   }
   private place(dt: number) {
@@ -372,11 +376,11 @@ export class Engine {
   now() { this.goTo((Date.now() - 946728000000) / 864e5, 1) }
   private buildComposer() {
     this.composer?.dispose(); const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.noMsaa ? 0 : this.prof.msaa }); this.composer = new EffectComposer(this.renderer, rt)
-    this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .32, .55, 1.05); if (this.phone) { const f = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (w, h) => f(w / 2, h / 2) } this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass())
+    this.composer.addPass(new NebulaPass(this)); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .32, .55, 1.05); if (this.lite) { const f = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (w, h) => f(w / 2, h / 2) } this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass())
     for (const b of this.bodies.values()) if (b.atmo) { const m = b.atmo.material as THREE.ShaderMaterial, st = this.prof.steps; if (m.defines.STEPS !== st) { m.defines.STEPS = st; m.needsUpdate = true } }
   }
   resize() {
-    const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.prof.pr) * this.scale
+    const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.prof.pr, this.quality === 'low' && !this.phone ? Math.sqrt(LOW_PIXELS / (this.w * this.h)) : 9) * this.scale
     this.cam.aspect = this.w / this.h; this.cam.fov = this.w < this.h ? 58 : 45; this.cam.updateProjectionMatrix(); this.renderer.setPixelRatio(pr); this.renderer.setSize(this.w, this.h, false); this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); this.starU.uPr.value = pr
   }
 }

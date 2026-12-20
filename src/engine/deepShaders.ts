@@ -29,16 +29,36 @@ void main(){ vec3 d=normalize(uM*vO); vec3 o=uCam; float jit=fract(52.9829*fract
  if(uSph>0.){ float e=gs(o,d,.045,1.5)+gs(o,d,.14,.8)+gs(o,d,.36,.3)+gs(o,d,.62,.07); float dk=1.; if(uBand>0.){ float t=-o.y/d.y; vec3 p=o+d*t; float r=length(p.xz); if(t>0.&&r<.7) { float q=sin(p.x*31.+3.*sin(p.z*19.))*sin(p.z*27.+2.*sin(p.x*13.)); dk=1.-uBand*.9*smoothstep(.52,.3,r+q*.04)*smoothstep(.03,.12,r)*(.78+.22*q); }; } c+=vec3(1.,.8,.58)*e*uSph*dk; }
  if(uJet>0.){ float k=dot(d,vec3(0,1,0)),dn=1.-k*k; float a=dot(o,d),e=o.y; float y=clamp((e-k*a)/max(dn,1e-4),0.,.32); vec3 q=vec3(0.,y,0.); float t=dot(q-o,d); float r=length(o+d*t-q),w=.0035+y*.03; if(t>0.)c+=vec3(.45,.65,1.)*uJet*exp(-r*r/(w*w))*(1.6-4.*y)*(.75+.35*sin(y*95.)); }
  float y=dot(c,vec3(.3,.5,.2)); c=mix(c,y*vec3(1.25,.8,.5),uRed); gl_FragColor=vec4(c*uK,(1.-T)*min(uK,1.)); }`
-export const nebFrag = `precision highp sampler3D; uniform sampler3D uNoise; uniform vec3 uCam,uA,uB; uniform mat3 uM; uniform float uType,uSeed,uK,uN; varying vec3 vO; ${HIT}
+const F3 = `float f3(vec3 p){ return texture(uNoise,p*.13).r*.5+texture(uNoise,p*.31+.3).r*.28+texture(uNoise,p*.77+.7).r*.15+texture(uNoise,p*1.9).r*.07; }`
+/** Large-scale structure of one nebula, stored once in a 3D texture: r = shape, g = coarse part of the detail. */
+export const nebBakeFrag = `precision highp sampler3D; varying vec2 vUv; uniform sampler3D uNoise; uniform float uSeed,uZ; ${F3}
+void main(){ vec3 p=vec3(vUv,uZ)*2.-1.,sd=vec3(uSeed,uSeed*1.7,uSeed*.6),q=p*4.3+sd.yzx; gl_FragColor=vec4(f3(p*1.6+sd),texture(uNoise,q*.13).r*.5+texture(uNoise,q*.31+.3).r*.28+.11,0.,1.); }`
+/** Light (rgb) and dust (a) of the gas at one point. */
+const GAS = `precision highp sampler3D; uniform sampler3D uNoise,uVol; uniform vec3 uA,uB; uniform float uType,uSeed;
 float dt3(vec3 p){ return texture(uNoise,p).r-.5; }
-float f3(vec3 p){ return texture(uNoise,p*.13).r*.5+texture(uNoise,p*.31+.3).r*.28+texture(uNoise,p*.77+.7).r*.15+texture(uNoise,p*1.9).r*.07; }
-void main(){ vec3 d=normalize(uM*vO),o=uCam; vec2 s=sph(o,d,1.); if(s.y<max(s.x,0.))discard; float t0=max(s.x,0.),dt=(s.y-t0)/uN,j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); vec3 c=vec3(0.); float T=1.; vec3 sd=vec3(uSeed,uSeed*1.7,uSeed*.6);
- for(float i=0.;i<uN;i++){ vec3 p=o+d*(t0+dt*(i+j)); float r=length(p),n=f3(p*1.6+sd),m=f3(p*4.3+sd.yzx)+.22*dt3(p*4.1+sd.zxy)+.12*dt3(p*9.7); vec3 e; float a=0.;
+vec4 gas(vec3 p){ vec3 sd=vec3(uSeed,uSeed*1.7,uSeed*.6); vec2 vo=texture(uVol,p*.5+.5).rg; float r=length(p),n=vo.r;
+  if(uType<.5?r>.55&&r+(n-.5)*1.5>1.:uType<1.5?length(p*vec3(1.,1.35,1.2))+(n-.5)*.5>.95:length(p*vec3(1.,.72,1.))+(n-.5)*.34>1.12)return vec4(0.); // empty space
+  float m=vo.g+.27*dt3(p*4.1+sd.zxy)+.14*dt3(p*9.7); vec3 e; float a=0.;
   if(uType<.5){ float q=r+(n-.5)*1.5; float k=smoothstep(.5,.66,n+m*.16-.05)*smoothstep(1.,.45,q); float cav=smoothstep(.12,.42,r+(m-.5)*.4); e=mix(uB*1.25,uA,smoothstep(.1,.62,r+(m-.5)*.5))*k*cav*2.6+uB*.18*smoothstep(.55,.0,r); a=smoothstep(.52,.68,m+n*.25-.1)*smoothstep(1.,.6,q)*5.; e+=uA*pow(max(0.,1.-abs(m-.5)*9.),3.)*.8*k; }
   else if(uType<1.5){ float rd=1.-abs(n-.5+dt3(p*1.9+sd)*.12)*17.,r2=1.-abs(m-.5)*13.; float fl=pow(max(0.,rd),2.)*.8+pow(max(0.,r2),3.)*.7; float q=length(p*vec3(1.,1.35,1.2))+(n-.5)*.5; e=uA*fl*smoothstep(.95,.6,q)*smoothstep(.15,.5,q)*4.2+uB*smoothstep(.8,.0,q)*(.16+.3*m); a=fl*smoothstep(.9,.6,q)*2.5; }
   else { vec3 q=p*vec3(1.,.72,1.); float rr=length(q)+(n-.5)*.34; float sh=exp(-pow((rr-.6)/.11,2.)),ou=exp(-pow((rr-.78)/.1,2.)); float eq=1.-.72*pow(abs(p.y)/max(r,.01),2.); float st=.55+.9*m*m*2.; e=(uA*ou*1.1+mix(uA,uB,.65)*sh*.75)*eq*st*(.35+1.5*smoothstep(.35,.7,m))+uB*.11*smoothstep(.62,.1,rr); a=ou*m*.5; }
-  c+=e*T*dt; T*=exp(-a*dt*1.6); }
+  return vec4(e,a); }`
+/** Second precomputed map: gas() itself, so that a moving view needs a single read per step. */
+export const gasBakeFrag = `varying vec2 vUv; uniform float uZ; ${GAS}
+void main(){ gl_FragColor=gas(vec3(vUv,uZ)*2.-1.); }`
+const march = (decl: string, read: string) => `${decl} uniform vec3 uCam; uniform mat3 uM; uniform float uK,uN; varying vec3 vO; ${HIT}
+void main(){ vec3 d=normalize(uM*vO),o=uCam; vec2 s=sph(o,d,1.); if(s.y<max(s.x,0.))discard; float t0=max(s.x,0.),dt=(s.y-t0)/uN,j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); vec3 c=vec3(0.); float T=1.;
+ for(float i=0.;i<uN;i++){ vec3 p=o+d*(t0+dt*(i+j)); vec4 g=${read}; c+=g.rgb*T*dt; T*=exp(-g.a*dt*1.6); if(T<.01)break; }
  vec3 q=o-d*dot(o,d); if(uType>.5&&dot(o,d)<0.)c+=vec3(.8,.9,1.)*exp(-dot(q,q)*9e4)*3.; float fade=smoothstep(0.,.25,s.y-s.x); float l=max(c.r,max(c.g,c.b)); c*=uType<.5?.8:.9; c/=1.+.35*l; gl_FragColor=vec4(c*uK*fade,(1.-T)*fade*min(uK,1.)); }`
+export const nebFrag = march(GAS, 'gas(p)')
+export const nebFastFrag = march('precision highp sampler3D; uniform sampler3D uGas; uniform float uType;', 'texture(uGas,p*.5+.5)')
+/** Stored diffuse background: four taps average out the sampling pattern of the capture. */
+export const bgFrag = `uniform samplerCube uEnv,uOld; uniform float uTx,uMix; varying vec3 vO; void main(){ vec3 d=normalize(vO),a=normalize(cross(d,abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0)))*uTx,b=cross(d,a);
+ vec3 c=(textureLod(uEnv,d+a+b,0.).rgb+textureLod(uEnv,d-a+b,0.).rgb+textureLod(uEnv,d+a-b,0.).rgb+textureLod(uEnv,d-a-b,0.).rgb)*.25;
+ if(uMix<1.)c=mix((textureLod(uOld,d+a+b,0.).rgb+textureLod(uOld,d-a+b,0.).rgb+textureLod(uOld,d+a-b,0.).rgb+textureLod(uOld,d-a-b,0.).rgb)*.25,c,uMix); gl_FragColor=vec4(c,1.); }`
+/** Shows the nebula image prepared by DeepSky.prepass: quick and soft while moving, sharp once still. */
+export const viewVert = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`
+export const viewFrag = `varying vec2 vUv; uniform sampler2D uLow,uHi; uniform float uF; void main(){ gl_FragColor=uF>=1.?texture2D(uHi,vUv):uF<=0.?texture2D(uLow,vUv):mix(texture2D(uLow,vUv),texture2D(uHi,vUv),uF); }`
 /** Schwarzschild black hole: every pixel's light path is integrated backwards. Lengths in horizon radii. */
 export const holeFrag = `precision highp sampler3D; uniform sampler3D uNoise; uniform samplerCube uEnv; uniform vec3 uCam; uniform mat3 uM; uniform float uT,uDisc,uTemp,uN,uAlpha,uS; varying vec3 vO;
 vec3 bb(float k){ k=clamp(k,1000.,30000.)/100.; vec3 c; c.r=k<66.?1.:1.2929*pow(k-60.,-.1332); c.g=k<66.?.39008*log(k)-.63184:1.1299*pow(k-60.,-.0755); c.b=k>66.?1.:k<19.?0.:.5432*log(k-10.)-1.1963; c=clamp(c,0.,1.5); return c*c; }
