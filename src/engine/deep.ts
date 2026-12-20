@@ -4,6 +4,7 @@ import { bvToK, kToRgb } from './engine'
 import type { BodyDef } from '../data/bodies'
 import { COMPANIONS, DEEP, Deep, Gal, RS_SUN, discNormal } from '../data/deep'
 import { LY, PC, V3, add, clamp, cross, dot, len, mul, norm, smooth, sub } from '../sim/units'
+import { nebSize } from '../sim/life'
 import { YG, ageOfDay, andromeda, galaxyGrowth, merged, scaleOfDay, zOf } from '../sim/cosmos'
 import * as D from './deepShaders'
 import { Pass } from 'three/addons/postprocessing/Pass.js'
@@ -20,7 +21,7 @@ const STRIPS = 8
 
 export class DeepSky {
   private neb: Vol | null = null; private nebS = new THREE.Scene(); private nebM!: THREE.Mesh; private view!: THREE.Mesh; private low!: THREE.WebGLRenderTarget; private hi!: THREE.WebGLRenderTarget; private seen: { v: Vol; a: number[] } | null = null; strip = 0; private dt = 0; private flying = false; private rest = 0; private times: number[] = []; private top = 1; moveScale = .85; private volMat!: THREE.ShaderMaterial; private volRt = new Map<string, THREE.WebGL3DRenderTarget>()
-  private vols = new Map<string, Vol>(); private noise!: THREE.Data3DTexture; private bakeScene = new THREE.Scene(); private bakeCam = new THREE.OrthographicCamera(); private bakeMat!: THREE.ShaderMaterial; private rts = new Map<string, THREE.WebGLRenderTarget>()
+  private vols = new Map<string, Vol>(); noise!: THREE.Data3DTexture; private bakeScene = new THREE.Scene(); private bakeCam = new THREE.OrthographicCamera(); private bakeMat!: THREE.ShaderMaterial; private rts = new Map<string, THREE.WebGLRenderTarget>()
   private dome!: THREE.Mesh; private bg!: THREE.Mesh; private shell!: THREE.Mesh; private env!: THREE.WebGLCubeRenderTarget; private envV: THREE.WebGLCubeRenderTarget[] = []; private cap: { at: V3; day: number; face: number } | null = null; private ready = false; private still = 0; private lastCam: V3 = [0, 0, 0]; private camE!: THREE.CubeCamera; private camV!: THREE.CubeCamera
   private envKey = ''; private envAge = 0; private envDir: V3 = [0, 0, 0]; private envAt: V3 | null = null; private volAt: V3 | null = null; private volDay = 0
   gal: { n: number; a: Float32Array; info: THREE.BufferAttribute; pts: THREE.Points; names: string[]; hidden: Map<number, number> } | null = null
@@ -122,6 +123,13 @@ export class DeepSky {
     if (!this.layers(rt, g, this.gasJob.at, N)) { this.gasJob.at += N; return }
     this.gasJob = null; this.gasOf = v; v.fast ??= new THREE.ShaderMaterial({ vertexShader: D.volVert, fragmentShader: D.nebFastFrag, side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { ...v.mat.uniforms, uN: { value: 32 }, uGas: { value: null } } }); v.fast.uniforms.uGas.value = rt.texture
   }
+  private inner: THREE.Points | null = null
+  /** Shows the stars of the galaxy in view as the camera goes in. */
+  private stars(b: Body, v: Vol, k: number) {
+    if (!this.inner) { const N = this.e.phone ? 30000 : 72000, a = new Float32Array(N * 3), s = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a.set([rnd(i + .1), rnd(i + .37), rnd(i + .73)], i * 3); s.set([rnd(i + .21), rnd(i + .52), rnd(i + .84), i % 6], i * 4) }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 4)); const n = (value: unknown) => ({ value }); this.inner = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: D.inVert, fragmentShader: D.inFrag, uniforms: { uTex: n(null), uCam: n(new THREE.Vector3()), uM: n(new THREE.Matrix3()), uK: n(1), uPr: n(1), uDisc: n(1), uBulge: n(1), uSph: n(0) }, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })); this.inner.frustumCulled = false; this.inner.renderOrder = -10.5; this.e.scene.add(this.inner) }
+    const u = (this.inner.material as THREE.ShaderMaterial).uniforms, m = v.mat.uniforms; this.inner.visible = true; u.uTex.value = m.uTex.value; u.uCam.value.copy(m.uCam.value); u.uM.value.copy(m.uM.value); u.uK.value = k; u.uPr.value = this.e.starU.uPr.value; u.uDisc.value = m.uDisc.value; u.uBulge.value = m.uBulge.value; u.uSph.value = m.uSph.value; void b
+  }
   private gasMat: THREE.ShaderMaterial | null = null; private gasRt: THREE.WebGL3DRenderTarget | null = null; private gasOf: Vol | null = null
   private volume(b: Body): Vol {
     const id = b.def.id; let v = this.vols.get(id); if (v) return v; const dp = b.def.deep!, u = norm(dp.pos), g = dp.gal, y: V3 = g ? g.n ?? discNormal(u, g.inc ?? 30, g.pa ?? 0) : norm(add(mul(u, -1), discNormal(u, 80, dp.neb!.seed * 20), .45)), x = norm(Math.abs(y[1]) > .95 ? cross(y, [1, 0, 0]) : cross([0, 1, 0], y)), z = cross(x, y), M = new THREE.Matrix3().set(...x, ...y, ...z)
@@ -134,13 +142,14 @@ export class DeepSky {
   update(dt: number, f: number, moving: boolean): { pano: number; stars: boolean; form: number } {
     this.dt = dt; this.flying = moving; const e = this.e; if (!this.noise) return { pano: 1, stars: true, form: 1 }
     const age = ageOfDay(e.day), g = e.day / YG, A = scaleOfDay(e.day), form = Math.abs(g) < .01 ? 1 : galaxyGrowth(age), dSun = len(e.camPos) / LY, mw = e.bodies.get('milkyway')!, out = smooth(800, 3500, dSun), phone = e.phone, pr = e.starU.uPr.value, mg = g > 7 ? merged(g) : 0
-    const L = Math.log10(Math.max(1e-6, len(mw.rel) / MPC)), near = smooth(-2.2, -.9, L), inMW = len(mw.rel) < mw.def.R * 1.25, red = smooth(20, 100, g) * .85; const live: Vol[] = []; let own: Vol | null = null, top: Vol | null = null, topPx = 60
+    const L = Math.log10(Math.max(1e-6, len(mw.rel) / MPC)), near = smooth(-2.2, -.9, L), inMW = len(mw.rel) < mw.def.R * 1.25, red = smooth(20, 100, g) * .85; const live: Vol[] = []; if (this.inner) this.inner.visible = false; let own: Vol | null = null, top: Vol | null = null, topPx = 60
     for (const b of e.bodies.values()) {
-      const d = b.def; if (!isVol(d)) continue; const v0 = this.vols.get(d.id), neb = d.kind === 'nebula', id = d.id; let K = neb ? (Math.abs(g) < .0002 ? .85 : 0) * (1 - smooth(60, 160, dSun / 1000)) * (dSun < 100 && e.focus !== id ? .35 : 1) : (id === 'milkyway' ? out : e.focus === id ? Math.max(near, .5) : .1 + .9 * near) * form * 1.05; if (!neb) K *= .007 + .993 * smooth(.02, 1.3, b.dist / d.R) ** 1.4
-      if (id === 'andromeda' && g > 8.8) K = 0; if (id === 'momz14' && age < .28) K = 0
+      const d = b.def; if (!isVol(d)) continue; const v0 = this.vols.get(d.id), neb = d.kind === 'nebula', id = d.id; let K = neb ? (Math.abs(g) < .0002 ? .85 : 0) * (1 - smooth(60, 160, dSun / 1000)) * (dSun < 100 && e.focus !== id ? .35 : 1) : (id === 'milkyway' ? out : e.focus === id ? Math.max(near, .5) : .1 + .9 * near) * form * 1.05; const inside = !neb && e.focus === id; if (!neb) K *= Math.max(inside ? .022 : 0, .007 + .993 * smooth(.02, 1.3, b.dist / d.R) ** 1.4)
+      if (id === 'andromeda' && g > 8.8) K = 0; if (id === 'momz14' && age < .28) K = 0; if (neb && nebSize(id, 2000 + e.day / 365.25) <= 0) K = 0
       if (b.px < 1.1 || K < .004) { if (v0) v0.mesh.visible = false; continue }
-      const v = this.volume(b), u = v.mat.uniforms; v.mesh.visible = true; v.mesh.position.set(b.rel[0] / d.R, b.rel[1] / d.R, b.rel[2] / d.R); v.mesh.renderOrder = -12 - Math.log10(b.dist) * .01 + (neb ? .5 : 0); const M = u.uM.value as THREE.Matrix3; u.uCam.value.copy(v.mesh.position).negate().applyMatrix3(M); u.uK.value = K
+      const v = this.volume(b), u = v.mat.uniforms; v.R = d.R; v.mesh.visible = true; v.mesh.position.set(b.rel[0] / d.R, b.rel[1] / d.R, b.rel[2] / d.R); v.mesh.renderOrder = -12 - Math.log10(b.dist) * .01 + (neb ? .5 : 0); const M = u.uM.value as THREE.Matrix3; u.uCam.value.copy(v.mesh.position).negate().applyMatrix3(M); u.uK.value = K
       const big = b.px > 60; if (d.deep!.gal) { const want = phone ? (big ? 768 : 256) : b.px > 250 ? 1536 : big ? 1024 : 256; if (want > v.size) { v.size = want; u.uTex.value = this.bake(id, d.deep!.gal, want) } u.uPix.value = 1 / (f * pr); u.uRed.value = red; u.uN.value = big ? (phone ? 22 : 44) : 10; if (d.deep!.gal.type !== 1) { const m = id === 'milkyway' || id === 'andromeda' ? mg : 0; u.uDisc.value = (1 - m) * (Math.abs(g) < .01 ? 1 : .35 + .65 * smooth(1, 4, age)); u.uSph.value = m } } else { u.uN.value = big ? (phone ? 18 : 64) : 10; const want = big ? 128 : 32; if (want > v.size) this.bakeNebula(id, v, d.deep!.neb!.seed, want) }
+      if (inside && !moving && b.dist < d.R * 1.5) this.stars(b, v, form * (1 - smooth(.35, 1.5, b.dist / d.R)))
       live.push(v); if (neb && e.focus === id) own = v; if (neb && b.px > topPx) { top = v; topPx = b.px }
     }
     // Inside the Milky Way the diffuse background hardly changes: keep it in a cube map instead of marching it every frame.

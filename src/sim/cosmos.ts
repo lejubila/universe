@@ -1,4 +1,5 @@
-import { clamp, smooth } from './units'
+import { smooth } from './units'
+import { BIRTHS, SUN_BORN, SUN_END, StarLife, StarState, TRITON_END, planetAt, starAt, swallowed, track } from './life'
 /** Flat Lambda-CDM (Planck 2018). Times in Gyr; scale factor a = 1 today. */
 export const H0 = 67.66, OM = .3111, OL = 1 - OM, AGE = 13.787
 const HG = H0 / 977.792 // 1/Gyr
@@ -14,19 +15,17 @@ export function zOf(mpc: number) { let lo = 0, hi = 30; for (let i = 0; i < 40; 
 export const lookback = (z: number) => ageAt(1) - ageAt(1 / (1 + z))
 export const DAY_MIN = (3.8e-4 - AGE) * YG, DAY_MAX = 100 * YG
 
-/** Sun through time (Gyr from now): radius in present radii, temperature K. Standard evolution tracks, simplified. */
-const SUN: [number, number, number][] = [[-4.567, .9, 5600], [-3, .92, 5650], [0, 1, 5772], [3, 1.2, 5800], [5, 1.45, 5680], [6.4, 2.3, 4900], [7.2, 6, 4500], [7.5, 40, 3700], [7.585, 235, 2650], [7.595, 11, 4700], [7.7, 12, 4600], [7.715, 190, 3000], [7.72, .0125, 95000], [8.2, .0125, 22000], [12, .0125, 6800], [30, .0125, 3800], [110, .0125, 2000]]
-export function sunAt(g: number) {
-  if (Math.abs(g) < .01) return { R: 1, K: 5772, L: 1, stage: 'main' as const }
-  const i = clamp(SUN.findIndex(s => s[0] >= g), 1, SUN.length - 1) || 1, e = g > 110 ? SUN.length - 1 : i, [t0, r0, k0] = SUN[e - 1], [t1, r1, k1] = SUN[e], f = clamp((g - t0) / (t1 - t0), 0, 1)
-  const R = Math.exp(Math.log(r0) + (Math.log(r1) - Math.log(r0)) * f), K = Math.exp(Math.log(k0) + (Math.log(k1) - Math.log(k0)) * f)
-  return { R, K, L: R * R * (K / 5772) ** 4, stage: g < -4.567 ? 'none' as const : g < 5.6 ? 'main' as const : g < 7.716 ? 'giant' as const : 'dwarf' as const }
+/** Sun through time (Gyr from now): radius in present radii, temperature K. Standard evolution tracks, simplified; birth and end are in life.ts. */
+const SUN = [[-4.53, .9, 5600], [-3, .92, 5650], [0, 1, 5772], [3, 1.2, 5800], [5, 1.45, 5680], [6.4, 2.3, 4900], [7.2, 6, 4500], [7.5, 40, 3700], [7.585, 235, 2650], [7.595, 11, 4700], [7.7, 12, 4600], [SUN_END, 215, 2800]]
+export const SUN_LIFE: StarLife = { born: SUN_BORN, end: SUN_END, fate: 'wd', M: 1 }
+export function sunAt(g: number): StarState & { L: number } {
+  const s = starAt(SUN_LIFE, g, 1, 5772, t => Math.abs(t) < .01 ? [1, 5772] : track(SUN, t)); return { ...s, L: s.R * s.R * (s.K / 5772) ** 4 }
 }
-/** Which bodies exist: the planets form with the Sun; the red giant swallows the innermost (Earth's fate is debated). */
-export function exists(id: string, parent: string | undefined, g: number) {
-  if (g < -4.567) return false; if (id === 'sun') return true; if (g < -4.54) return false
-  if (id === 'mercury') return g < 7.5; if (id === 'venus') return g < 7.56; if (id === 'earth' || parent === 'earth') return g < 7.583
-  return true
+/** When the red giant reaches the inner planets, at their closest point to it (Earth's fate is debated). */
+export const ENGULF: Record<string, number> = Object.fromEntries(([['mercury', 46e6], ['venus', 107.5e6], ['earth', 147.1e6]] as const).map(([k, a]) => [k, swallowed(a, t => sunAt(t).R, 7.2, 7.585)])); ENGULF.moon = ENGULF.earth
+export function exists(id: string, _parent: string | undefined, g: number) {
+  if (id === 'sun') return !sunAt(g).gone; if (g >= (ENGULF[id] ?? Infinity) || id === 'triton' && g > TRITON_END + .004) return false
+  return !BIRTHS[id] || !planetAt(BIRTHS[id], g).gone
 }
 /** Earth's look: magma, ocean, plant cover, city lights, global ice. */
 export function earthAt(g: number, year: number) {

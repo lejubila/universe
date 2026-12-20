@@ -12,15 +12,16 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 `
 export const planetVert = LV + `
-uniform vec3 uScale; varying vec3 vP,vN,vO; varying vec2 vUv;
-void main(){ vO=position; vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz;
- vN=normalize(mat3(modelMatrix)*(position/(uScale*uScale)));
+uniform vec3 uScale; uniform float uLump; varying vec3 vP,vN,vO; varying vec2 vUv;
+void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
+ if(uLump>0.){ vec3 g=vec3(0.); float h=0.,a=.16; mat3 m=mat3(.5,1.7,-.9, -1.6,.7,1.1, 1.2,.9,1.6); vec3 k=vec3(1.3,2.1,.7); for(int i=0;i<4;i++){ float t=dot(k,p)+float(i)*2.3; h+=a*sin(t); g+=a*cos(t)*k; k=m*k; a*=.42; } p*=1.+uLump*h; q=normalize(q)-uLump*(g-position*dot(g,position)); } // a small body is not round yet
+ vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*q);
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
 export const planetFrag = LF + NOISE + `
 uniform sampler2D uMap,uNight,uClouds,uNormal,uSpec,uRing; uniform vec3 uSun,uSunCol,uNorth,uCenter,uColor,uSunO; uniform vec4 uOcc[4];
-uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra;
+uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra,uBirth; uniform float uClock,uRingK;
 varying vec3 vP,vN,vO; varying vec2 vUv;
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 // Slope of a random crater field: bowl, raised rim, soft apron
@@ -62,21 +63,25 @@ void main(){
   float h0=lum(texture2D(uMap,uv).rgb),hx=lum(texture2D(uMap,uv+vec2(px.x,0.)).rgb),hy=lum(texture2D(uMap,uv+vec2(0.,px.y)).rgb);
   N=normalize(N-uBump*.004*(E*(hx-h0)/(px.x*6.283*coast)+B*(hy-h0)/(px.y*3.1416))); }
  #endif
+ if(uBirth.x+uBirth.w+uBirth.z>0.){ float n=fbm(o*3.4+uSeed+2.),m=fbm(o*11.+n*3.); // young surface: bare rock, magma, impacts
+  alb=mix(alb,vec3(.3,.25,.21)*(.45+1.1*m),uBirth.w); ocean*=1.-uBirth.w; alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uBirth.x);
+  float k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.7*smoothstep(.66-.16*uBirth.x,.86-.1*uBirth.x,m); glow=max(glow*(1.-.35*uBirth.x),vec3(2.,.46,.07)*k*uBirth.x);
+  if(uBirth.z>0.) for(int i=0;i<5;i++){ float f=float(i),c=uClock*.45+f*.2,t=fract(c),s=floor(c)+f*17.; vec3 a=normalize(vec3(h31(vec3(s,1.,2.)),h31(vec3(s,5.,3.)),h31(vec3(s,9.,7.)))-.5); float d=length(o-a)/(.05+.13*h31(vec3(s,4.,4.))); glow+=uBirth.z*(vec3(4.,2.2,1.)*exp(-d*d*(1.5+t*3.))*exp(-t*5.)+vec3(1.8,.4,.06)*smoothstep(.35,0.,abs(d-.4-t*2.))*exp(-t*4.)); } }
  // Procedural fine relief appears only where the maps run out of resolution
- if(uRocky>0.){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
+ if(uRocky>0.&&uBirth.x<.6){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
   for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; vec3 p=o*f; float e=.35,c=vn(p);
    g+=w*a*vec3(vn(p+Eo*e)-c,vn(p+Bo*e)-c,0.); s+=w*a*(c-.5); f*=2.07; a*=.72; }
   #ifdef AIRLESS
   { float cf=150.,ca=.5; for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; vec3 q=craters(o*cf); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; } }
   #endif
-  float k=uRocky*(1.-ocean)*(1.-.6*ice); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }
+  float k=uRocky*(1.-ocean)*(1.-.6*ice)*(1.-smoothstep(.3,.6,uBirth.x)); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }
  vec3 G=normalize(vN); float g0=dot(G,L),nl=max(0.,dot(N,L))*smoothstep(-.06,.06,g0),nv=max(.02,dot(G,V));
  float shade=1.;
  for(int i=0;i<4;i++){ if(uOcc[i].w<=0.)continue; vec3 c=uOcc[i].xyz-(vP-uCenter); float t=dot(c,L); if(t<=0.)continue;
   float d=length(c-L*t),pn=t*uSunAng,r=uOcc[i].w; shade*=1.-smoothstep(r+pn,max(0.,r-pn),d)*min(1.,r*r/(pn*pn)); }
  #ifdef RING
  { vec3 q=vP-uCenter; float dn=dot(L,uNorth),t=-dot(q,uNorth)/dn; if(t>0.){ float r=(length(q+L*t)-uRingR.x)/(uRingR.y-uRingR.x);
-   if(r>0.&&r<1.) shade*=1.-.88*texture2D(uRing,vec2(r,.5)).a; } }
+   if(r>0.&&r<1.) shade*=1.-.88*uRingK*texture2D(uRing,vec2(r,.5)).a; } }
  #endif
  #ifdef AIRLESS
  float dif=mix(nl,1.6*nl/(nl+nv),.55); // Lunar-like scattering keeps the full disc flat
@@ -108,7 +113,7 @@ uniform float uTop; varying vec3 vO; void main(){ vO=position*uTop*1.003; gl_Pos
 }`
 /** Single scattering, marched in the body's own unit-sphere space. */
 export const atmoFrag = LF + `
-uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow; varying vec3 vO;
+uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade; varying vec3 vO;
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 q=o-d*b;float h=r*r-dot(q,q);if(h<0.)return vec2(1.,-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
 float opt(vec3 p,vec3 l){ float e=hit(p,l,uTop).y,s=0.,dt=e/5.; for(int j=0;j<5;j++){ s+=exp(-max(0.,length(p+l*dt*(float(j)+.5))-1.)/uH); } return s*dt; }
 void main(){
@@ -121,11 +126,11 @@ void main(){
   vec3 T=exp(-ext*(od+opt(p,uSunO)))*lit*q; R+=T; M+=T; }
  float mu=dot(d,uSunO),g=uG; float pr=.0597*(1.+mu*mu),pm=.1194*(1.-g*g)*(1.+mu*mu)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
  vec3 c=(R*uRay*pr+M*uMie*pm)*uPow*uSunCol; vec3 T=exp(-ext*od);
- gl_FragColor=vec4(c,1.-dot(T,vec3(.333)));
+ gl_FragColor=vec4(c,1.-dot(T,vec3(.333)))*uFade;
 }`
 export const ringVert = planetVert
 export const ringFrag = LF + NOISE + `
-uniform sampler2D uRing; uniform vec3 uSun,uCenter,uNorth,uFlat; uniform vec2 uRingR; uniform float uR; varying vec3 vP,vO;
+uniform sampler2D uRing; uniform vec3 uSun,uCenter,uNorth,uFlat; uniform vec2 uRingR; uniform float uR,uRingK; varying vec3 vP,vO;
 void main(){
  #include <logdepthbuf_fragment>
  vec3 q=vP-uCenter; float d=length(q),r=(d-uRingR.x)/(uRingR.y-uRingR.x); if(r<0.||r>1.)discard;
@@ -134,7 +139,7 @@ void main(){
  float mu=dot(-V,uSun),fwd=pow(max(0.,mu),6.)*1.2;
  float li=same?(.75+.35*sqrt(abs(ls))):(.2+.5*(1.-t.a)); li+=fwd*(1.-t.a*.6);
  float b=dot(q,uSun); if(b<0.){ float m=length(q-uSun*b); li*=mix(.012,1.,smoothstep(uR*.965,uR*.99,m)); }
- gl_FragColor=vec4(t.rgb*li*1.15,clamp(t.a,0.,1.));
+ gl_FragColor=vec4(t.rgb*li*1.15,clamp(t.a,0.,1.)*uRingK);
 }`
 export const sunFrag = LF + NOISE + `
 uniform sampler2D uMap; uniform vec3 uTint; uniform float uT,uHasMap; varying vec3 vP,vN,vO; varying vec2 vUv;

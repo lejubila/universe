@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback, type RefObject, type ReactNode } from 'react'
 import { Engine, Quality, RATES, View } from '../engine/engine'
 import { BODIES, BodyDef } from '../data/bodies'
 import { DEEP, DEEP_DETAILS, EVENTS, Ev, RS_SUN } from '../data/deep'
 import { DAY_MAX, DAY_MIN, YG, lookback, zOf } from '../sim/cosmos'
 import { CONSTELLATIONS, DETAILS, STAR_NOTES, starType } from '../data/details'
+import { Entry, Story, entries } from '../data/stories'
 import { derive, lightTime } from '../data/physics'
 import type { ShipId } from '../sim/voyage'
 import { Key, Lang, big, fmtDate, fmtDist, fmtDur, fmtMass, fmtSpeed, num, t } from '../i18n'
@@ -20,13 +21,20 @@ const SHIPS: { id: ShipId; name: string; tag: Key; d: [string, string] }[] = [
 const FILMS = [30, 60, 120, 300]
 const nm = (e: Engine, id: string, l: Lang) => e.bodies.get(id)?.def.name[l] ?? ''
 
+let listed: Entry[] | null = null
+const allStories = (e: Engine) => listed ??= entries(BODIES, id => e.bodies.get(id)!.R0!)
+const storyOf = (e: Engine, x: Entry): Story | undefined => { const rec = x.star && e.stars.find(s => s.n === x.star), id = rec ? e.ensureStar(rec) : x.body, all = e.stories(id); return all.find(s => s.id === x.id) ?? all.find(s => s.kind === x.kind) }
+const playEntry = (e: Engine, x: Entry) => { const s = storyOf(e, x); if (s) e.play(s) }
+/** The next birth or end after a date; past the last one it starts over. */
+const nextOf = (e: Engine, kind: Entry['kind'], after: number, not = '') => { const a = allStories(e).filter(x => x.kind === kind && x.id !== not); return a.find(x => x.at > after) ?? a[0] }
+
 export function App() {
   const cv = useRef<HTMLCanvasElement>(null), lb = useRef<HTMLDivElement>(null), [eng, setEng] = useState<Engine | null>(null), [err, setErr] = useState<Key | null>(null)
   const [lang, setLang] = useState<Lang>(() => (q.get('lang') ?? store.get('lang') ?? (navigator.language.startsWith('it') ? 'it' : 'en')) === 'it' ? 'it' : 'en')
   useEffect(() => {
     let e: Engine, dead = false; const qual = (q.get('q') ?? store.get('quality') ?? (matchMedia('(pointer:coarse)').matches ? 'low' : 'med')) as Quality
     try { e = new Engine(cv.current!, lb.current!, ['low', 'med', 'high'].includes(qual) ? qual : 'med') } catch (x) { console.error(x); setErr('noGl'); return }
-    e.sound.on = store.get('sound') !== '0'; e.lang = lang; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
+    e.sound.on = store.get('sound') !== '0'; e.lang = lang; e.follow = store.get('follow') !== '0'; e.chain = store.get('chain') === '1'; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
     return () => { dead = true; e.dispose() }
   }, [])
   useEffect(() => { document.documentElement.lang = lang; store.set('lang', lang); eng?.set({ lang }) }, [lang, eng])
@@ -42,13 +50,13 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
   const piloting = !!v.pilot, startPilot = () => { setTrip(null); e.sound.unlock(); e.pilot() }, sound = (x: boolean) => { store.set('sound', x ? '1' : '0'); e.setSound(x) }
   e.onPick = id => { if (!flying) { if (trip !== null) setTrip(id); else go(id) } }
   const planning = trip !== null && !v.voyage, inFlight = !!v.voyage && !!v.ship || piloting
-  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || !info ? 0 : -.08, piloting ? -.17 : inFlight ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, piloting, info, eras, e])
+  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, v.film ? -.2 : planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || v.film || !info ? 0 : -.08, piloting ? -.17 : inFlight || v.film ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, piloting, info, eras, e, !!v.film])
   const openTrip = (dest: string) => { e.sound.unlock(); setTrip(dest === v.focus ? (v.focus === 'proxima' ? 'sun' : 'proxima') : dest); e.park(e.ship?.id ?? 'torch') }
   const closeTrip = () => { setTrip(null); e.leaveShip() }
-  useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else e.set({ rate: v.rate ? 0 : 1 }) } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
+  useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else if (v.film) e.pauseFilm(); else e.toggleTime() } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (v.film) e.stopFilm(); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
   return <>
     {!flying && !piloting && trip === null && <Finder e={e} v={v} lang={lang} go={go} />}
-    {v.gone && !v.voyage && <p className="panel gone" role="status">{t(lang, 'gone', nm(e, v.focus, lang))}</p>}
+    {v.gone && !v.voyage && <div className="panel gone" role="status"><p>{t(lang, 'gone', nm(e, v.focus, lang))}</p><Tales e={e} id={v.focus} lang={lang} /></div>}
     <div className="tools">
       <div className="seg" role="group" aria-label={t(lang, 'language')}>{(['it', 'en'] as Lang[]).map(l => <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
       <button className="btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>{t(lang, 'settings')}</button>
@@ -56,14 +64,16 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
         <label><input type="checkbox" checked={v.orbits} onChange={x => e.set({ orbits: x.target.checked })} />{t(lang, 'orbits')}</label>
         <label><input type="checkbox" checked={v.sound} onChange={x => sound(x.target.checked)} />{t(lang, 'sound')}</label>
+        <label><input type="checkbox" checked={v.follow} onChange={x => { store.set('follow', x.target.checked ? '1' : '0'); e.set({ follow: x.target.checked }) }} />{t(lang, 'follow')}</label>
         <div className="row"><span>{t(lang, 'quality')}</span><div className="seg">{(['low', 'med', 'high'] as Quality[]).map(k => <button key={k} aria-pressed={v.quality === k} onClick={() => { store.set('quality', k); e.set({ quality: k }) }}>{t(lang, k)}</button>)}</div></div>
         <p>{t(lang, 'help')}.</p><button className="link" onClick={() => { setCredits(true); setMenu(false) }}>{t(lang, 'credits')}</button></div>}
     </div>
     {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} pilot={startPilot} />}
     {v.pilot && <Pilot e={e} v={v} lang={lang} auto={() => openTrip(v.pilot!.aim ?? v.focus)} />}
     {v.voyage && (flying || arrived && v.ship) && <Flight e={e} v={v} lang={lang} go={go} pilot={startPilot} />}
-    {!v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
-    {!flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
+    {v.film && <Film e={e} v={v} lang={lang} />}
+    {!v.film && !v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
+    {!v.film && !flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
     {credits && <Credits lang={lang} close={() => setCredits(false)} />}
   </>
 }
@@ -93,10 +103,25 @@ function Finder({ e, v, lang, go }: { e: Engine; v: View; lang: Lang; go: (id: s
       {!bodies.length && !stars.length && !deep.length && !sys.length && !gals.length && !qsos.length && hip < 1 && <p>{t(lang, 'noResults')}</p>}</div>}</div>
 }
 
+/** Mouse wheel on an element. React's own handler cannot stop the page from reacting, hence the direct listener. */
+function useWheel<T extends HTMLElement>(f: (d: number, x: WheelEvent, el: T) => void) {
+  const fn = useRef(f); fn.current = f
+  return useCallback((el: T | null) => { if (!el) return; const h = (x: WheelEvent) => { if (x.ctrlKey) return; const k = x.deltaMode === 1 ? 33 : x.deltaMode === 2 ? 400 : 1; fn.current((Math.abs(x.deltaX) > Math.abs(x.deltaY) ? x.deltaX : x.deltaY) * k, x, el) }; el.addEventListener('wheel', h, { passive: false }); return () => el.removeEventListener('wheel', h) }, [])
+}
+/** Wheel as steps: one per notch, whatever the mouse; small touchpad movements add up. Up is +1. */
+function useSteps<T extends HTMLElement>(f: (n: number) => void) {
+  const acc = useRef(0), last = useRef(0)
+  return useWheel<T>((d, x) => { x.preventDefault(); if (x.timeStamp - last.current > 400 || acc.current * d < 0) acc.current = 0; last.current = x.timeStamp; acc.current += Math.max(-60, Math.min(60, d)); if (Math.abs(acc.current) >= 50) { const n = -Math.sign(acc.current); acc.current = 0; f(n) } })
+}
+/** A row of buttons that the wheel scrolls sideways. */
+function Strip({ box, children }: { box: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const to = useRef(0), at = useRef(-1e9), w = useWheel<HTMLDivElement>((d, x, el) => { const max = el.scrollWidth - el.clientWidth; if (max <= 0) return; x.preventDefault(); if (x.timeStamp - at.current > 350) to.current = el.scrollLeft; at.current = x.timeStamp; to.current = Math.max(0, Math.min(max, to.current + d * 1.6)); el.scrollTo({ left: to.current, behavior: Math.abs(d) < 40 ? 'instant' : 'smooth' }) })
+  return <div className="events" ref={useCallback((el: HTMLDivElement | null) => { box.current = el; const off = w(el); return () => { off?.(); box.current = null } }, [box, w])}>{children}</div>
+}
 function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: Engine; v: View; lang: Lang; travel: (id: string) => void; open: boolean; setOpen: (x: boolean) => void }) {
   const b = e.bodies.get(v.focus)!, d = b.def, rows: [Key, React.ReactNode][] = [], own = !!b.fixed, [tab, setTab] = useState(0)
-  if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{d.name[lang]}</b><button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button><button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></div>
-  const x = DETAILS[d.id] ?? DEEP_DETAILS[d.id], dp = d.deep, host = d.parent ? e.bodies.get(d.parent)!.def : undefined, p = derive(d, host), sysId = d.kind === 'star' ? b.star ? e.deep.sysByStar.get(b.star.i) : d.id.startsWith('sys') ? +d.id.slice(3) : undefined : undefined, star = d.kind === 'star', exo = d.kind === 'exo', deg = (n: number) => `${num(lang, n)} °C`, est = own ? ` (${t(lang, 'estimated')})` : exo ? ` (${t(lang, 'assumed')})` : '', ch = (s: string) => lang === 'it' ? s : s.replace(/(\d),(\d)/g, '$1.$2')
+  if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{d.name[lang]}</b><button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button><button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button>{!v.gone && <Tales e={e} id={d.id} lang={lang} />}</div>
+  const x = DETAILS[d.id] ?? DEEP_DETAILS[d.id], dp = d.deep, host = d.parent ? e.bodies.get(d.parent)!.def : undefined, grown = d.kind === 'star' || dp ? 1 : d.R / b.R0!, p = derive(grown === 1 ? d : { ...d, mass: d.mass && d.mass * grown ** 3, g: d.g && d.g * grown }, host), sysId = d.kind === 'star' ? b.star ? e.deep.sysByStar.get(b.star.i) : d.id.startsWith('sys') ? +d.id.slice(3) : undefined : undefined, star = d.kind === 'star', exo = d.kind === 'exo', deg = (n: number) => `${num(lang, n)} °C`, est = own ? ` (${t(lang, 'estimated')})` : exo ? ` (${t(lang, 'assumed')})` : '', ch = (s: string) => lang === 'it' ? s : s.replace(/(\d),(\d)/g, '$1.$2')
   const groups: [Key, typeof rows][] = [[dp?.hole ? 'gHole' : dp?.gal ? 'gGal' : dp?.neb ? 'gNeb' : 'gPhys', []], ['gOrbit', []], ['gEnv', []], ['gObs', []]], [phys, orb, env, obs] = groups.map(g => g[1])
   if (dp) {
     const g = dp.gal, M = d.R / RS_SUN, z = dp.z ?? (dp.far ? zOf(dp.ly / 3.26156e6) : 0)
@@ -106,14 +131,15 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
     if (dp.far) { obs.push(['lookback', t(lang, 'ago', fmtDur(lang, lookback(z) * 1e9 * 31557600))]); if (dp.ly > 3e7) obs.push(['recession', fmtSpeed(lang, 67.66 * dp.ly / 3.26156e6)], ['redshift', num(lang, z)]) }
   } else phys.push(['radius', fmtDist(lang, d.R) + (exo && d.exo && !d.exo.rEst ? '' : est)])
   if (d.exo) obs.push(['foundIn', String(d.exo.year)], ['method', method(lang, d.exo.how)])
-  if (d.mass && !dp?.hole) { const m = fmtMass(lang, d.mass); phys.push([d.exo ? 'massBest' : exo ? 'minMass' : 'mass', <>{m.m} × 10<sup>{m.e}</sup> kg</>]) }
-  if (p.density) phys.push(['density', `${num(lang, p.density)} kg/m³`]); if (d.g) phys.push(['gravity', `${num(lang, d.g)} m/s² (${num(lang, p.earthG!, 2)} g)`]); if (p.vesc) phys.push(['vesc', `${num(lang, p.vesc)} km/s`]); if (p.lum) phys.push(['luminosity', t(lang, 'ofSun', num(lang, p.lum, 2)) + est])
+  if (d.mass && !dp?.hole) { const m = fmtMass(lang, d.mass * grown ** 3); phys.push([d.exo ? 'massBest' : exo ? 'minMass' : 'mass', <>{m.m} × 10<sup>{m.e}</sup> kg</>]) }
+  if (p.density) phys.push(['density', `${num(lang, p.density)} kg/m³`]); if (d.g) phys.push(['gravity', `${num(lang, d.g * grown)} m/s² (${num(lang, p.earthG!, 2)} g)`]); if (p.vesc) phys.push(['vesc', `${num(lang, p.vesc)} km/s`]); if (p.lum) phys.push(['luminosity', t(lang, 'ofSun', num(lang, p.lum, 2)) + est])
   if (d.day) orb.push(['day', fmtDur(lang, d.day * 3600) + (d.id === 'venus' || d.id === 'uranus' || d.id === 'pluto' ? ` (${t(lang, 'retro')})` : '')]); if (d.year) orb.push(['year', fmtDur(lang, d.year * 86400)]); if (d.dist) orb.push(['orbit', fmtDist(lang, d.dist)])
   if (p.vorb) orb.push(['vorb', `${num(lang, p.vorb)} km/s`]); if (x?.ecc !== undefined) orb.push(['ecc', num(lang, x.ecc, 2)]); if (x?.tilt !== undefined) orb.push(['tilt', `${num(lang, x.tilt)}°`]); if (x?.moons !== undefined) orb.push(['moons', num(lang, x.moons)])
   if (d.temp !== undefined) env.push([star ? 'surface' : 'temp', deg(star ? +d.temp.toPrecision(2) : d.temp) + (own ? est : '')]); if (x?.min !== undefined && x.max !== undefined) env.push(['range', `${num(lang, x.min)} / ${num(lang, x.max, 4)} °C`]); if (x?.air) env.push(['air', ch(x.air)]); if (x?.bar) env.push(['pressure', x.bar < .001 ? `${num(lang, x.bar * 1e5)} Pa` : `${num(lang, x.bar)} bar`]); if (p.light && d.id !== 'earth') env.push(['sunlight', t(lang, 'ofEarth', num(lang, p.light, 2))]); if (!star && !exo && !dp) env.push(['albedo', `${num(lang, d.albedo * 100, 2)}%`])
   if (b.star) { if (CONSTELLATIONS[b.star.c]) obs.push(['constellation', CONSTELLATIONS[b.star.c]]); obs.push(['magnitude', num(lang, b.star.m)], ['absMag', num(lang, b.star.M)]); if (b.star.s) obs.push(['spectral', b.star.s]) }
   if (d.id !== 'earth') obs.push(['fromEarth', fmtDist(lang, v.earth)], ...(dp?.far ? [] : [['lightTime', fmtDur(lang, lightTime(v.earth))]] as typeof rows)); obs.push(['altitude', fmtDist(lang, v.alt)])
   const texts: [Key, string][] = x ? (['made', 'notable', 'explored'] as const).filter(k => k !== 'made' || !dp).map(k => [k, x[k][lang]]) : []
+  if (dp?.gal && d.id !== 'milkyway') texts.push(['within', t(lang, 'withinText')])
   if (dp?.hole) texts.unshift(['whatHole', t(lang, dp.hole.disc ? 'holeText' : 'darkHole')])
   if (star && host) texts.push(['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')], ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...host.deep!.pos))))])
   if (own) { const n = b.star && STAR_NOTES[b.star.n]; if (n) texts.push(['story', n[lang]]); texts.push(['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')], ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...b.fixed!))))]) }
@@ -123,25 +149,45 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
     <div className="seg tabs" role="group">{(['tabInfo', 'tabData'] as const).map((k, i) => <button key={k} aria-pressed={tab === i} onClick={() => setTab(i)}>{t(lang, k)}</button>)}</div>
     <div className="scroll" key={d.id + tab} tabIndex={0}>{tab === 0 ? <><p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}</>
       : groups.filter(g => g[1].length).map(([k, r]) => <section key={k}><h2>{t(lang, k)}</h2><dl>{r.map(([n, c]) => <div key={n}><dt>{t(lang, n)}</dt><dd>{c}</dd></div>)}</dl></section>)}</div>
-    <button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></article>
+    {!v.gone && <Tales e={e} id={d.id} lang={lang} />}<button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></article>
+}
+
+/** Buttons that replay what is known about the beginning and end of a body. */
+function Tales({ e, id, lang }: { e: Engine; id: string; lang: Lang }) {
+  const l = e.stories(id); return l.length ? <div className="kids tales"><span>{t(lang, 'watch')}</span>{l.map(s => <button key={s.id} className="btn" onClick={() => e.play(s)}>{s.name.en === nm(e, id, 'en') ? '' : s.name[lang] + ': '}{t(lang, s.kind === 'birth' ? 'birthOf' : s.title.en === 'Transformation' ? 'changeOf' : 'endOf')}</button>)}</div> : null
+}
+function Film({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
+  const f = v.film!, s = f.steps[f.step], d = fmtDate(lang, v.day), own = allStories(e).find(x => x.id === f.id) ?? allStories(e).find(x => x.star && x.kind === f.kind && x.name[lang] === f.name[lang]), [auto, setAuto] = useState(e.chain), [left, setLeft] = useState(0), next = nextOf(e, f.kind, own ? own.at : v.day / YG, own?.id)
+  const set = (x: boolean) => { e.chain = x; store.set('chain', x ? '1' : '0'); setAuto(x) }, go = () => playEntry(e, next)
+  useEffect(() => { if (!f.done || !auto) { setLeft(0); return } let n = 4; setLeft(n); const h = setInterval(() => { if (--n) setLeft(n); else { clearInterval(h); go() } }, 1000); return () => clearInterval(h) }, [f.done, auto, f.id])
+  return <section className="panel flight film" aria-label={`${f.name[lang]}, ${f.title[lang]}`}><header><h2>{f.name[lang]}</h2><p>{f.title[lang]}{f.est ? `, ${t(lang, 'estDate')}` : ''}</p><p className="when"><b>{d.date}</b>{f.since > 1 / 24 && <span>{t(lang, 'since', fmtDur(lang, f.since * 86400))}</span>}</p></header>
+    <div className="tale" aria-live="polite"><h3>{f.step + 1}. {s.name[lang]}</h3><p>{s.text[lang]}</p></div>
+    <progress value={f.f} max={1} aria-label={t(lang, 'progress')} />
+    <div className="acts"><button className="btn" onClick={() => e.pauseFilm()}>{t(lang, f.done ? 'replay' : f.paused ? 'resume' : 'pause')}</button><button className="btn" disabled={!f.step} onClick={() => e.chapter(f.step - 1)}>{t(lang, 'back')}</button><button className="btn" disabled={f.step === f.steps.length - 1} onClick={() => e.chapter(f.step + 1)}>{t(lang, 'forward')}</button>
+      <button className="go" onClick={go}>{left > 0 ? t(lang, 'startsIn', next.name[lang]).replace('{y}', String(left)) : `${t(lang, f.kind === 'birth' ? 'nextBirth' : 'nextEnd')}: ${next.name[lang]}`}</button><label><input type="checkbox" checked={auto} onChange={x => set(x.target.checked)} />{t(lang, 'chain')}</label><button className="btn" onClick={() => e.stopFilm()}>{t(lang, 'close')}</button></div></section>
 }
 
 const METHODS: Record<string, string> = { Transit: 'Transito', 'Radial Velocity': 'Velocità radiale', Imaging: 'Immagine diretta', Microlensing: 'Microlente gravitazionale', 'Transit Timing Variations': 'Variazioni dei transiti', Astrometry: 'Astrometria' }
 const method = (l: Lang, m: string) => l === 'it' ? METHODS[m] ?? m : m
 const NOW = () => (Date.now() - 946728000000) / 864e5, P = (d: number) => Math.asinh((d - NOW()) / 365.25), P0 = P(DAY_MIN), P1 = P(DAY_MAX)
 function Eras({ e, v, lang, close }: { e: Engine; v: View; lang: Lang; close: () => void }) {
-  const [ev, setEv] = useState<Ev | null>(null), y = 2000 + v.day / 365.25, box = useRef<HTMLDivElement>(null), when = (x: Ev) => x.id === 'now' ? '' : fmtDate(lang, x.gyr !== undefined ? x.gyr * YG : x.day!).date
-  useEffect(() => { const c = box.current, b = c?.querySelector<HTMLElement>('[data-id=now]'); if (c && b) c.scrollLeft = b.offsetLeft - c.offsetLeft - c.clientWidth / 2 }, [])
+  const [tab, setTab] = useState<'eras' | 'birth' | 'end'>('eras'), [ev, setEv] = useState<Ev | null>(null), y = 2000 + v.day / 365.25, box = useRef<HTMLDivElement>(null), when = (x: Ev) => x.id === 'now' ? '' : fmtDate(lang, x.gyr !== undefined ? x.gyr * YG : x.day!).date
+  const list = tab === 'eras' ? [] : allStories(e).filter(x => x.kind === tab), next = tab === 'eras' ? null : nextOf(e, tab, v.day / YG)
+  useEffect(() => { const c = box.current, b = c?.querySelector<HTMLElement>(tab === 'eras' ? '[data-id=now]' : '[data-next]'); if (c && b) c.scrollLeft = b.offsetLeft - c.offsetLeft - c.clientWidth / 2 }, [tab])
   const iso = y > 1 && y < 9999 ? new Date(946728000000 + v.day * 864e5).toISOString().slice(0, 10) : ''
+  const jump = (p: number) => { setEv(null); e.setDay(Math.abs(p) < .12 ? NOW() : NOW() + Math.sinh(p) * 365.25) }, cosmic = useSteps<HTMLInputElement>(n => jump(Math.max(P0, Math.min(P1, (Math.round(P(e.day) * 4) + n) / 4))))
   return <section className="panel eras"><header><h2>{t(lang, 'travelTime')}</h2><label className="pick">{t(lang, 'pickDate')}<input type="date" min="0001-01-01" max="9998-12-31" value={iso} onChange={x => { const d = Date.parse(x.target.value + 'T12:00:00Z'); if (Number.isFinite(d)) { setEv(null); e.goTo((d - 946728000000) / 864e5, 1) } }} /></label><button className="btn" onClick={close}>{t(lang, 'close')}</button></header>
-    <input type="range" min={P0} max={P1} step={.01} value={P(v.day)} aria-label={t(lang, 'cosmicTime')} aria-valuetext={fmtDate(lang, v.day).date} onChange={x => { setEv(null); const p = +x.target.value; e.setDay(Math.abs(p) < .12 ? NOW() : NOW() + Math.sinh(p) * 365.25) }} />
-    <div className="events" ref={box}>{EVENTS.map(x => <button key={x.id} data-id={x.id} className="btn" aria-pressed={ev?.id === x.id} onClick={b => { setEv(x); e.event(x); const c = box.current!, o = b.currentTarget; c.scrollTo({ left: o.offsetLeft - c.offsetLeft - (c.clientWidth - o.offsetWidth) / 2, behavior: 'smooth' }) }}><b>{x.name[lang]}</b><small>{when(x)}</small></button>)}</div>
-    {ev && <p>{ev.text[lang]}</p>}</section>
+    <input ref={cosmic} type="range" min={P0} max={P1} step={.01} value={P(v.day)} aria-label={t(lang, 'cosmicTime')} aria-valuetext={fmtDate(lang, v.day).date} onChange={x => jump(+x.target.value)} />
+    <div className="row"><div className="seg" role="group">{(['eras', 'birth', 'end'] as const).map(k => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(lang, k === 'eras' ? 'eras' : k === 'birth' ? 'births' : 'ends')}</button>)}</div>{next && <button className="go" onClick={() => playEntry(e, next)}>{t(lang, tab === 'birth' ? 'nextBirth' : 'nextEnd')}: {next.name[lang]}</button>}</div>
+    {tab !== 'eras' ? <Strip box={box} key={tab}>{list.map(x => <button key={x.id} className="btn" data-next={x === next ? '' : undefined} onClick={() => playEntry(e, x)}><b>{x.name[lang]}</b><small>{fmtDate(lang, x.at * YG).date}</small></button>)}</Strip>
+    : <Strip box={box} key="eras">{EVENTS.map(x => <button key={x.id} data-id={x.id} className="btn" aria-pressed={ev?.id === x.id} onClick={b => { setEv(x); e.event(x); const c = box.current!, o = b.currentTarget; c.scrollTo({ left: o.offsetLeft - c.offsetLeft - (c.clientWidth - o.offsetWidth) / 2, behavior: 'smooth' }) }}><b>{x.name[lang]}</b><small>{when(x)}</small></button>)}</Strip>}
+    {tab === 'eras' && ev && <p>{ev.text[lang]}</p>}</section>
 }
 function Time({ e, v, lang, open, setOpen }: { e: Engine; v: View; lang: Lang; open: boolean; setOpen: (x: boolean) => void }) {
   const i = RATES.indexOf(v.rate), d = fmtDate(lang, v.day), a = Math.abs(v.rate), u: [Key, number] = a >= 31557600 ? ['year_', a / 31557600] : a >= 2592000 ? ['month', a / 2592000] : a >= 86400 ? ['dayU', a / 86400] : a >= 3600 ? ['hour', a / 3600] : ['minute', a / 60]
   const txt = v.rate === 0 ? t(lang, 'paused') : v.rate === 1 ? t(lang, 'realtime') : `${v.rate < 0 ? '−' : ''}${u[1] > 1.5 ? fmtDur(lang, a) : `1 ${t(lang, u[0])}`} ${t(lang, 'perSec')}`
-  return <>{open && <Eras e={e} v={v} lang={lang} close={() => setOpen(false)} />}<div className="time panel"><div className="date"><b>{d.date}</b><span>{d.time}</span></div><input type="range" min={0} max={RATES.length - 1} value={i} aria-label={t(lang, 'timeSpeed')} aria-valuetext={txt} onChange={x => e.set({ rate: RATES[+x.target.value] })} /><span className="rate">{txt}</span><button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(lang, 'eras')}</button><button className="btn" onClick={() => e.now()}>{t(lang, 'now')}</button></div></>
+  const bar = useSteps<HTMLDivElement>(n => { const k = RATES.indexOf(e.rate); e.set({ rate: RATES[Math.max(0, Math.min(RATES.length - 1, (k < 0 ? RATES.indexOf(1) : k) + n))] }) })
+  return <>{open && <Eras e={e} v={v} lang={lang} close={() => setOpen(false)} />}<div className="time panel" ref={bar}><div className="date"><b>{d.date}</b><span>{d.time}</span></div><button className="btn pp" aria-label={t(lang, v.rate ? 'stopTime' : 'runTime')} title={t(lang, v.rate ? 'stopTime' : 'runTime')} onClick={() => e.toggleTime()}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden><path d={v.rate ? 'M3 2h3.5v12H3zM9.500 2H13v12H9.500z' : 'M4 2l10 6-10 6z'} /></svg></button><input type="range" min={0} max={RATES.length - 1} value={i} aria-label={t(lang, 'timeSpeed')} aria-valuetext={txt} onChange={x => e.set({ rate: RATES[+x.target.value] })} /><span className="rate">{txt}</span><button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(lang, 'eras')}</button><button className="btn" onClick={() => e.now()}>{t(lang, 'now')}</button></div></>
 }
 
 function Planner({ e, v, lang, dest, setDest, close, launched, pilot }: { pilot: () => void; e: Engine; v: View; lang: Lang; dest: string; setDest: (s: string) => void; close: () => void; launched: () => void }) {
