@@ -1,0 +1,313 @@
+import * as THREE from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { BODIES, BodyDef } from '../data/bodies'
+import { bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
+import { AU, C, DAY, LY, PC, V3, add, clamp, cross, dot, eqToWorld, len, lerp, mul, norm, smooth, sub } from '../sim/units'
+import { ShipId, easeEnds, moment, pathAt, totals } from '../sim/voyage'
+import * as S from './shaders'
+import { Ship, makeShip } from './ships'
+
+export type Quality = 'low' | 'med' | 'high'
+export const RATES = [-86400 * 30, -86400, -3600, 0, 1, 60, 3600, 86400, 86400 * 30, 86400 * 365]
+const CAP: Record<Quality, number> = { low: 2, med: 4, high: 8 }
+export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv: number; s: string; c: string }
+export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; phase: 'acc' | 'brake' | 'cruise' }
+export interface View { focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; labels: boolean; orbits: boolean; quality: Quality }
+
+interface Body { def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: THREE.Line; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
+interface Voyage { ship: ShipId; dest: string; origin: string; D: number; dir: V3; P0: V3; P1: V3; off0: V3; off1: V3; O0: V3; O1: V3; day0: number; film: number; w: number; paused: boolean; done: boolean; avoid: V3 | null; q0: THREE.Quaternion; x: number; rem: number }
+
+export function bvToK(bv: number) { const b = clamp(bv, -.35, 2.2); return 4600 * (1 / (.92 * b + 1.7) + 1 / (.92 * b + .62)) }
+export function kToRgb(k: number): [number, number, number] {
+  const t = clamp(k, 1500, 30000) / 100, f = (v: number) => (clamp(v, 0, 255) / 255) ** 2.2
+  const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -.1332, g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -.0755, b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04
+  return [f(r), f(g), f(b)]
+}
+const KNOWN: Record<string, [number, number]> = { Sirius: [1.711, 9940], 'Rigil Kentaurus': [1.2175, 5790], Toliman: [.859, 5260], Betelgeuse: [764, 3600], "Barnard's Star": [.187, 3195], Vega: [2.5, 9600], Rigel: [74, 12100], Antares: [680, 3660], Polaris: [46, 6015], Aldebaran: [45, 3900], Arcturus: [25.4, 4286], Procyon: [2.05, 6530], Altair: [1.8, 7700], Deneb: [203, 8525], Canopus: [71, 7400], Capella: [12, 4970], Pollux: [9, 4666], Spica: [7.5, 25300] }
+const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2])
+
+export class Engine {
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(45, 1, 1e-4, 1e16)
+  composer!: EffectComposer; bloom!: UnrealBloomPass
+  bodies = new Map<string, Body>(); stars: StarRec[] = []
+  day = (Date.now() - 946728000000) / 864e5; rate = 1; focus = 'earth'
+  labels = true; orbits = true; quality: Quality; lang: 'it' | 'en' = 'it'
+  camPos: V3 = [0, 0, 0]
+  private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0
+  private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion } | null = null
+  ship: Ship | null = null; shipPos: V3 = [0, 0, 0]; private shipOff: V3 = [0, 0, 0]; private shipBody = 'earth'; private ships: Partial<Record<ShipId, Ship>> = {}
+  private voy: Voyage | null = null
+  private sphere = new THREE.SphereGeometry(1, 512, 256); private ball = new THREE.SphereGeometry(1, 64, 32); private shell = new THREE.SphereGeometry(1, 160, 80)
+  private starU = { uCam: { value: new THREE.Vector3() }, uBeta: { value: new THREE.Vector3() }, uPr: { value: 1 }, uLim: { value: 7 }, uStretch: { value: 0 } }
+  private starMag!: THREE.BufferAttribute; private sky!: THREE.Mesh; private dots!: THREE.Points; private light = new THREE.DirectionalLight(0xffffff, 3)
+  private tex = new Map<string, Promise<THREE.Texture>>(); private T = 0; private last = 0; private scale = 1; private acc = 0; private n = 0; private emitAt = 0; private raf = 0
+  private subs = new Set<() => void>(); view!: View; onPick: (id: string) => void = () => {}
+  private lab = new Map<string, HTMLButtonElement>(); private faint: StarRec[] = []; private faintAt = 0; private w = 1; private h = 1
+  adaptive = true; private sx = 0; private sy = 0; private gx = 0; private gy = 0
+  /** Moves the centre of interest away from panels (fractions of the screen). */
+  frame(x: number, y: number) { this.gx = x; this.gy = y }
+
+  constructor(public canvas: HTMLCanvasElement, public labelBox: HTMLElement, quality: Quality) {
+    this.quality = quality
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' })
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.setClearColor(0x000000)
+    const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; this.scene.environmentIntensity = .16; pm.dispose()
+    this.scene.add(this.light, this.light.target); for (const d of BODIES) this.addBody(d)
+    this.snapshot(); this.buildComposer(); this.controls(); new ResizeObserver(() => this.resize()).observe(canvas.parentElement!)
+  }
+  async load() {
+    const base = import.meta.env.BASE_URL
+    const get = async (u: string) => { const r = await fetch(base + u); if (!r.ok) throw new Error(u + ' ' + r.status); return r }
+    const [bin, js] = await Promise.all([get('stars.bin').then(r => r.arrayBuffer()), get('stars.json').then(r => r.json())])
+    const a = new Float32Array(bin), n = a.length / 5, pos = new Float32Array(n * 3), mag = new Float32Array(n), col = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) { pos.set(a.subarray(i * 5, i * 5 + 3), i * 3); mag[i] = a[i * 5 + 3]; const c = kToRgb(bvToK(a[i * 5 + 4])), m = Math.max(...c); col.set([c[0] / m, c[1] / m, c[2] / m], i * 3) }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.starMag = new THREE.BufferAttribute(mag, 1); g.setAttribute('mag', this.starMag)
+    const p = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: S.starVert, fragmentShader: S.starFrag, uniforms: this.starU, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })); p.frustumCulled = false; p.renderOrder = -10; this.scene.add(p)
+    this.stars = js; mag[0] = 99; const px = this.stars.find(s => s.n === 'Proxima Centauri'); if (px) { mag[px.i] = 99; this.bodies.get('proxima')!.star = px }
+    const gz = eqToWorld(...eq(192.85948, 27.12825)), gx = eqToWorld(...eq(266.40499, -28.93617)), gy = cross(gz, gx), M = new THREE.Matrix3().set(gx[0], gx[1], gx[2], gy[0], gy[1], gy[2], gz[0], gz[1], gz[2])
+    const mw = await this.texture('milkyway'); mw.generateMipmaps = false; mw.minFilter = THREE.LinearFilter
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ vertexShader: S.skyVert, fragmentShader: S.skyFrag, uniforms: { uMap: { value: mw }, uGal: { value: M }, uK: { value: .85 }, uBeta: this.starU.uBeta }, side: THREE.BackSide, depthTest: false, depthWrite: false })); this.sky.frustumCulled = false; this.sky.renderOrder = -20; this.scene.add(this.sky)
+    const N = 64, dg = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['color', 3], ['mag', 1], ['fade', 1]] as const) dg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N * s), s).setUsage(THREE.DynamicDrawUsage))
+    this.dots = new THREE.Points(dg, new THREE.ShaderMaterial({ vertexShader: S.dotVert, fragmentShader: S.dotFrag, uniforms: { uPr: this.starU.uPr, uLim: this.starU.uLim }, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); this.dots.frustumCulled = false; this.dots.renderOrder = 5; this.scene.add(this.dots)
+    this.updateBodies(); const o = this.arrive('earth'); this.setOrbit(o); this.resize(); this.last = performance.now(); this.raf = requestAnimationFrame(this.loop)
+  }
+  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose() }
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
+  getView = () => this.view
+  private emit() { this.snapshot(); this.subs.forEach(f => f()) }
+
+  // ---------------------------------------------------------------- bodies
+  private addBody(def: BodyDef, fixed?: V3, star?: StarRec): Body {
+    const group = new THREE.Group(), isStar = def.kind === 'star', tint = new THREE.Color(...kToRgb(def.kelvin ?? 5772)); if (isStar) tint.multiplyScalar(1 / Math.max(tint.r, tint.g, tint.b))
+    const home = def.parent === 'proxima' ? 'proxima' : 'sun', hk = home === 'proxima' ? 2992 : 5772, sc = new THREE.Color(...kToRgb(hk)); if (home === 'proxima') sc.lerp(new THREE.Color(1, 1, 1), .35); else sc.set(1, .98, .95)
+    const U: Record<string, THREE.IUniform> = isStar ? { uMap: { value: null }, uTint: { value: tint }, uT: { value: 0 }, uHasMap: { value: 0 }, uScale: { value: new THREE.Vector3(1, 1, 1) } } : {
+      uMap: { value: null }, uHasMap: { value: 0 }, uNight: { value: null }, uClouds: { value: null }, uNormal: { value: null }, uSpec: { value: null }, uRing: { value: null }, uScale: { value: new THREE.Vector3(...(def.flat ?? [1, 1, 1])) },
+      uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+      uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 } }
+    const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''
+    const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
+    const f = def.flat ?? [1, 1, 1]; group.scale.set(def.R * f[0], def.R * f[1], def.R * f[2]); this.scene.add(group)
+    const b: Body = { def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [] }
+    if (def.atmo) { const a = def.atmo; b.atmo = new THREE.Mesh(this.shell, new THREE.ShaderMaterial({ vertexShader: S.atmoVert, fragmentShader: S.atmoFrag, defines: { STEPS: 12 }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uCam: { value: new THREE.Vector3() }, uSunO: U.uSunO, uRay: { value: new THREE.Vector3(...a.ray) }, uMie: { value: new THREE.Vector3(...a.mie) }, uSunCol: U.uSunCol, uTop: { value: a.top }, uH: { value: a.H }, uG: { value: a.g }, uPow: { value: a.sun } } })); b.atmo.scale.setScalar(a.top * 1.003); b.atmo.renderOrder = 1; group.add(b.atmo) }
+    if (def.ring) { const g = new THREE.RingGeometry(def.ring[0] * .99, def.ring[1] * 1.01, 256, 1).rotateX(-Math.PI / 2); b.ring = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.ringVert, fragmentShader: S.ringFrag, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uRing: U.uRing, uSun: U.uSun, uCenter: U.uCenter, uNorth: U.uNorth, uRingR: U.uRingR, uR: U.uR, uFlat: U.uScale, uScale: { value: new THREE.Vector3(1, 1, 1) } } })); b.ring.renderOrder = 2; b.ring.visible = false; this.scene.add(b.ring) }
+    if (isStar) { b.corona = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: S.coronaVert, fragmentShader: S.coronaFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTint: U.uTint, uT: U.uT, uK: { value: 6 }, uSize: { value: def.R * 12 } } })); b.corona.frustumCulled = false; b.corona.renderOrder = 3; this.scene.add(b.corona) }
+    const fam = (x: string) => x === 'sun' || x === 'proxima' ? '' : parentOf(x) && parentOf(x) !== 'proxima' ? parentOf(x) : x
+    if (!isStar) b.kin = BODIES.filter(o => o.id !== def.id && o.kind !== 'star' && fam(o.id) === fam(def.id)).map(o => o.id)
+    this.bodies.set(def.id, b); return b
+  }
+  /** Turns a catalogue star into a body that can be visited. */
+  ensureStar(s: StarRec): string {
+    if (s.n === 'Proxima Centauri') return 'proxima'
+    const id = 'hyg' + s.i; if (this.bodies.has(id)) return id
+    const kn = KNOWN[s.n], K = kn?.[1] ?? bvToK(s.bv), bc = K < 5000 ? -.3 - ((5000 - K) / 1000) ** 2 * .55 : K > 9000 ? -.2 - (K - 9000) / 6500 : -.1, R = kn?.[0] ?? Math.sqrt(10 ** (-.4 * (s.M + bc - 4.74))) / (K / 5772) ** 2, c = kToRgb(K)
+    this.starMag.setX(s.i, 99); this.starMag.needsUpdate = true
+    this.addBody({ id, kind: 'star', R: R * 695700, tex: 'sun', max: 4, color: c, albedo: 1, kelvin: K, absM: s.M, temp: K - 273, name: { it: s.n, en: s.n }, desc: { it: '', en: '' } }, mul(s.p, PC), s); this.updateBodies(); return id
+  }
+  starOf(id: string) { const b = this.bodies.get(id)!; return b.def.kind === 'star' ? id : parentOf(id) === 'proxima' ? 'proxima' : 'sun' }
+  posAt(id: string, day: number): V3 { return this.bodies.get(id)!.fixed ?? bodyPos(id, day) }
+  private updateBodies() { for (const b of this.bodies.values()) b.pos = b.fixed ?? (b.def.parent ? add(this.bodies.get(b.def.parent)!.pos, relPos(b.def.id, this.day)) : bodyPos(b.def.id, this.day)) }
+
+  // ---------------------------------------------------------------- textures
+  private texture(name: string): Promise<THREE.Texture> {
+    let p = this.tex.get(name); if (p) return p
+    const file = `${import.meta.env.BASE_URL}textures/${name}.${name === 'saturn_ring' ? 'png' : 'webp'}`
+    p = fetch(file).then(r => { if (!r.ok) throw new Error(file); return r.blob() }).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(img => {
+      const t = new THREE.Texture(img); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
+      t.colorSpace = /clouds|normal|spec/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true; return t })
+    p.catch(e => { console.warn('texture', e); setTimeout(() => this.tex.delete(name), 15000) }); this.tex.set(name, p); return p
+  }
+  private request(b: Body, key: string, base: string, max: number, lvl: number) {
+    const k = Math.min(max, lvl, this.renderer.capabilities.maxTextureSize / 1024), cur = b.level[key] ?? 0; if (k === cur) return; b.level[key] = k
+    this.texture(`${base}_${k}k`).then(t => { if (b.level[key] !== k) return; b.mat.uniforms[key].value = t; if (key === 'uMap') b.mat.uniforms.uHasMap.value = 1
+      if (cur > 2 && k < cur) { const n = `${base}_${cur}k`; this.tex.get(n)?.then(o => { o.dispose(); this.tex.delete(n) }) } }).catch(() => { if (b.level[key] === k) b.level[key] = cur })
+  }
+  private stream(b: Body) {
+    const d = b.def, hi = CAP[this.quality], big = b.px > 150 ? hi : b.px < 60 ? 2 : Math.min(hi, b.want || 2); b.want = big; if (!d.tex) return
+    this.request(b, 'uMap', d.tex, d.max!, big)
+    if (d.id === 'earth') { this.request(b, 'uNight', 'earth_night', 8, big); this.request(b, 'uClouds', 'earth_clouds', 8, big); this.request(b, 'uSpec', 'earth_spec', 2, 2); this.request(b, 'uNormal', 'earth_normal', 2, 2) }
+    if (d.ring && !b.level.ring) { b.level.ring = 1; this.texture('saturn_ring').then(t => { t.wrapS = THREE.ClampToEdgeWrapping; t.needsUpdate = true; b.mat.uniforms.uRing.value = t }) }
+  }
+
+  // ---------------------------------------------------------------- camera
+  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
+  private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
+  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP, this.lookY, 0, 'YXZ'))) }
+  private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = 0 }
+  /** Camera offset for a fresh visit: lit side, slightly past the terminator. */
+  private arrive(id: string): V3 {
+    const b = this.bodies.get(id)!, d = b.def; let y: number; const k = d.kind === 'star' ? 6 : d.ring ? 6.2 : 3.4
+    if (d.kind === 'star') { const c = norm(sub(this.camPos, b.pos)); y = Math.atan2(c[2], c[0]) } else { const s = norm(sub(this.bodies.get(this.starOf(id))!.pos, b.pos)); y = Math.atan2(s[2], s[0]) + .75 }
+    if (d.ring) { // sunlit side of the ring plane
+      const n = rotation(id, this.day).north, s = norm(sub(this.bodies.get(this.starOf(id))!.pos, b.pos)), h = dot(s, n), p = norm(add(s, n, -h)), q = cross(n, p)
+      return mul(norm(add(add(mul(p, .78), q, .62), n, Math.sign(h) * .3)), d.R * k) }
+    return this.offset(y, .16, d.R * k)
+  }
+  private begin(dur: number) { const from = this.onShip ? 'ship' : this.focus, p = from === 'ship' ? this.shipPos : this.bodies.get(from)!.pos; this.trans = { k: 0, dur, from, off: sub(this.camPos, p), abs: this.camPos, q: this.cam.quaternion.clone() } }
+  flyTo(id: string) {
+    if (!this.bodies.has(id) || this.voy && !this.voy.done) return
+    const D = len(sub(this.bodies.get(id)!.pos, this.camPos)); this.begin(D > .1 * LY ? 7 : D > 1e6 ? 4.5 : 2.5); this.voy = null; this.focus = id; this.onShip = false; this.setOrbit(this.arrive(id)); this.emit()
+  }
+  private anchor(k: string): V3 { return k === 'ship' ? this.shipPos : this.bodies.get(k)!.pos }
+  private updateCamera(dt: number) {
+    const e = 1 - Math.exp(-dt * 9); this.yaw += (this.gYaw - this.yaw) * e; this.pitch += (this.gPitch - this.pitch) * e; this.dist *= (this.gDist / this.dist) ** e
+    const tgt = this.anchor(this.onShip ? 'ship' : this.focus), off = this.offset(); let q = this.lookQ(mul(off, -1)), pos = add(tgt, off)
+    if (this.trans) {
+      const t = this.trans; t.k = Math.min(1, t.k + dt / t.dur); const A = add(this.anchor(t.from), t.off), d = sub(pos, A), D = len(d)
+      if (D > 1e-6) { const { x, rem } = pathAt(easeEnds(t.k, .25), D, Math.max(len(t.off) * .6, 1e-3), Math.max(this.dist * .6, 1e-3), 8), n = mul(d, 1 / D); let p = x < rem ? add(A, n, x) : add(pos, n, -rem)
+        for (const b of this.bodies.values()) { const r = sub(p, b.pos), l = len(r), m = b.def.R * 1.12; if (l < m) p = add(b.pos, r, m / (l || 1)) } // never fly through a planet
+        q = t.q.clone().slerp(this.lookQ(sub(tgt, p)), smooth(0, .45, t.k)); pos = p }
+      if (t.k >= 1) this.trans = null
+    }
+    this.camPos = pos; this.cam.quaternion.copy(q); this.cam.updateMatrixWorld()
+  }
+  private controls() {
+    const c = this.canvas, pts = new Map<number, [number, number]>(); let moved = 0, pinch = 0, btn = 0
+    c.addEventListener('contextmenu', e => e.preventDefault())
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; btn = e.button || (e.shiftKey ? 2 : 0); pinch = 0 })
+    c.addEventListener('pointermove', e => {
+      const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy)
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(Math.log(pinch / d) * 1.4); pinch = d; return }
+      if (btn === 2) { this.lookY = clamp(this.lookY + dx * .0022, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0022, -1.4, 1.4); return }
+      const R = this.onShip ? 0 : this.bodies.get(this.focus)!.def.R, k = .0052 * (this.onShip ? 1 : clamp((this.dist - R) / R, .004, 1)); this.gYaw += dx * k; this.gPitch = clamp(this.gPitch + dy * k, -1.5, 1.5) })
+    const up = (e: PointerEvent) => { if (pts.delete(e.pointerId) && moved < 6 && e.type === 'pointerup' && btn === 0) this.pick(e.offsetX, e.offsetY) }
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up)
+    c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016) }, { passive: false })
+  }
+  zoom(k: number) {
+    if (this.onShip) { const s = this.ship!.size / 1000; this.gDist = clamp(this.gDist * Math.exp(k), s * 1.15, s * 40); return }
+    const m = this.minDist(this.focus), R = this.bodies.get(this.focus)!.def.R; this.gDist = clamp(R + (this.gDist - R) * Math.exp(k), m, 3 * LY)
+  }
+  private project(rel: V3): [number, number, boolean] { const v = v3(rel).applyQuaternion(this.cam.quaternion.clone().invert()); const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); return [this.w * (.5 + this.sx) + v.x / -v.z * f, this.h * (.5 + this.sy) - v.y / -v.z * f, v.z < 0] }
+  private pick(x: number, y: number) {
+    let best = '', bd = 1e99; for (const b of this.bodies.values()) { const [a, c, f] = this.project(b.rel); if (f && Math.hypot(a - x, c - y) < Math.max(b.px, 12) && b.dist < bd && this.relevant(b)) { best = b.def.id; bd = b.dist } }
+    if (best && (best !== this.focus || this.onShip)) this.onPick(best)
+  }
+
+  // ---------------------------------------------------------------- ship and voyages
+  private setShip(id: ShipId) { if (this.ship) this.ship.group.visible = false; const s = this.ships[id] ??= (() => { const n = makeShip(id); n.group.scale.setScalar(.001); this.scene.add(n.group); return n })(); s.group.visible = true; this.ship = s }
+  park(id: ShipId) {
+    if (this.voy && !this.voy.done) return
+    const was = this.onShip, b = this.bodies.get(this.focus)!, s = this.starOf(this.focus), star = b.def.kind === 'star'; if (!was) this.begin(2.6); this.voy = null; this.setShip(id)
+    if (!was || this.shipBody !== this.focus) { this.shipBody = this.focus; const sd = star ? norm(sub(this.camPos, b.pos)) : norm(sub(this.bodies.get(s)!.pos, b.pos)), y = Math.atan2(sd[2], sd[0]) + (star ? 0 : .95); this.shipOff = this.offset(y, b.def.ring ? .42 : .12, b.def.R * (star ? 9 : b.def.ring ? 3.8 : 2.7))
+      const h = norm(cross(this.shipOff, [0, 1, 0])); this.ship!.group.quaternion.copy(this.heading(h)) } else this.ship!.group.quaternion.copy(this.heading(norm(cross(this.shipOff, [0, 1, 0]))))
+    this.shipPos = add(b.pos, this.shipOff); this.onShip = true; const y = Math.atan2(this.shipOff[2], this.shipOff[0]) - .5; this.setOrbit(this.offset(y, .2, this.ship!.size * 2.9 / 1000)); this.emit()
+  }
+  leaveShip() { if (this.onShip && !(this.voy && !this.voy.done)) { this.flyTo(this.focus); if (this.ship) this.ship.group.visible = false; this.ship = null; this.emit() } }
+  private heading(d: V3) { return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v3(d), new THREE.Vector3(), new THREE.Vector3(0, 1, 0))) }
+  private route(dest: string, ship: ShipId, P0: V3) { // aim at where the destination will be on arrival
+    const d = this.bodies.get(dest)!, s = this.starOf(dest); let T = 0, O1 = d.pos, off1: V3 = [0, 0, 0], D = 0
+    for (let i = 0; i < 5; i++) { O1 = this.posAt(dest, this.day + T / DAY); const back = norm(sub(P0, O1)), k = d.def.kind === 'star' ? 8 : d.def.ring ? 5 : 3.6; let o = back; if (d.def.kind !== 'star') { const l = norm(sub(this.posAt(s, this.day + T / DAY), O1)); o = norm(add(add(back, l, .9), [0, 1, 0], .2)) } off1 = mul(o, d.def.R * k); D = len(sub(add(O1, off1), P0)); T = totals(ship, D).t }
+    return { O1, off1, D, T }
+  }
+  estimate(dest: string, ship: ShipId) { const P0 = this.onShip ? this.shipPos : this.bodies.get(this.focus)!.pos, r = this.route(dest, ship, P0); return { D: r.D, ...totals(ship, r.D) } }
+  start(dest: string, film: number) {
+    if (!this.ship || !this.onShip || dest === this.shipBody) return
+    const r = this.route(dest, this.ship.id, this.shipPos), P1 = add(r.O1, r.off1), dir = norm(sub(P1, this.shipPos)), along = dot(this.shipOff, dir), perp = add(this.shipOff, dir, -along), R = this.bodies.get(this.shipBody)!.def.R
+    this.trans = null; this.voy = { ship: this.ship.id, dest, origin: this.shipBody, D: r.D, dir, P0: this.shipPos, P1, off0: this.shipOff, off1: r.off1, O0: this.bodies.get(this.shipBody)!.pos, O1: r.O1, day0: this.day, film, w: 0, paused: false, done: false, avoid: along < 0 && len(perp) < R * 1.7 ? mul(norm(perp), R * 1.8) : null, q0: this.ship.group.quaternion.clone(), x: 0, rem: r.D }
+    const side = norm(cross(dir, [0, 1, 0])), o = norm(add(add(mul(dir, -1), side, .62), [0, 1, 0], .3)); const y = Math.atan2(o[2], o[0]); this.gYaw = this.yaw + Math.atan2(Math.sin(y - this.yaw), Math.cos(y - this.yaw)); this.gPitch = Math.asin(o[1]); this.gDist = this.ship.size * 3 / 1000; this.lookY = this.lookP = 0; this.emit()
+  }
+  togglePause() { if (this.voy) { this.voy.paused = !this.voy.paused; this.emit() } }
+  abort() { const v = this.voy; if (!v || v.done) return; this.day = v.day0; this.rate = 1; this.updateBodies(); this.focus = v.origin; v.done = true; this.starU.uBeta.value.set(0, 0, 0); this.flyTo(v.origin); if (this.ship) this.ship.group.visible = false; this.ship = null; this.emit() }
+  private flyVoyage(dt: number) {
+    const v = this.voy!; if (!v.paused) v.w = Math.min(1, v.w + dt / v.film)
+    const R0 = len(v.off0), R1 = len(v.off1), { x, rem } = pathAt(easeEnds(v.w), v.D, R0 * .8, R1 * .8), m = moment(v.ship, x, rem); v.x = x; v.rem = rem; this.day = v.day0 + m.t / DAY; this.updateBodies()
+    const O = this.bodies.get(v.origin)!.pos, E = this.bodies.get(v.dest)!.pos, s = smooth(.3, .7, x / v.D)
+    let A = add(add(v.P0, sub(O, v.O0), Math.exp(-x / 2e7)), v.dir, x), B = add(add(v.P1, sub(E, v.O1), Math.exp(-rem / 2e7)), v.dir, -rem)
+    if (v.avoid) { const k = x / R0; A = add(A, v.avoid, k * Math.exp(1 - k)) }
+    let p = s <= 0 ? A : s >= 1 ? B : lerp(A, B, s); const sr = len(p), keep = 695700 * 5; if (sr < keep && v.dest !== 'sun' && v.origin !== 'sun') p = mul(norm(p), keep); this.shipPos = p
+    const f = v.ship === 'torch' ? Math.PI * smooth(.46, .54, x / v.D) : 0, q = this.heading(v.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f)); this.ship!.group.quaternion.copy(v.q0).slerp(q, smooth(0, .05, v.w))
+    this.starU.uBeta.value.copy(v3(v.dir)).multiplyScalar(v.ship === 'warp' ? 0 : m.v / C)
+    if (v.w >= 1) { v.done = true; this.rate = 1; this.shipBody = this.focus = v.dest; this.shipOff = v.off1; this.starU.uBeta.value.set(0, 0, 0); this.emit() }
+  }
+
+  // ---------------------------------------------------------------- frame
+  private loop = (now: number) => { this.raf = requestAnimationFrame(this.loop); const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; this.tick(dt) }
+  tick(dt: number) {
+    this.T += dt; const fly = this.voy && !this.voy.done
+    if (fly) this.flyVoyage(dt); else { this.day += dt * this.rate / DAY; this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
+    const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
+    this.updateCamera(dt); this.place(dt); this.drawLabels(); this.composer.render()
+    if ((this.emitAt += dt) > .1) { this.emitAt = 0; this.emit() }
+    if (this.adaptive) { this.acc += dt; if (++this.n >= 45) { const ms = this.acc / this.n * 1000; this.n = this.acc = 0; const s = ms > 27 ? Math.max(.5, this.scale * .86) : ms < 14 ? Math.min(1, this.scale * 1.08) : this.scale; if (Math.abs(s - this.scale) > .03) { this.scale = s; this.resize() } } }
+  }
+  private place(dt: number) {
+    const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360), inv = new THREE.Quaternion(), tmp = new THREE.Vector3(), free = !this.trans, da = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>; let i = 0
+    for (const b of this.bodies.values()) {
+      const d = b.def; b.rel = free && !this.onShip && d.id === this.focus ? mul(this.offset(), -1) : sub(b.pos, this.camPos); b.dist = len(b.rel); b.px = d.R / b.dist * f }
+    for (const b of this.bodies.values()) {
+      const d = b.def, star = d.kind === 'star', sid = this.starOf(d.id), sb = this.bodies.get(sid)!, vis = b.px > .5; b.group.visible = vis; const U = b.mat.uniforms, sv = sub(sb.pos, b.pos), sd = len(sv) || 1
+      if (vis) {
+        if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); b.mesh.geometry = b.px > 140 ? this.sphere : this.ball
+        const r = b.fixed ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.day), z = cross(r.prime, r.north); b.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z)))
+        if (star) U.uT.value = this.T; else {
+          const s = norm(sv), fl = d.flat ?? [1, 1, 1]; U.uSun.value.set(...s); U.uNorth.value.set(...r.north); U.uCenter.value.set(...b.rel); U.uSunAng.value = sb.def.R / sd; U.uTime.value = d.id === 'earth' ? (this.day * .012) % 1 : (this.day * .003) % 10
+          inv.copy(b.q).invert(); tmp.set(...s).applyQuaternion(inv); U.uSunO.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]).normalize()
+          if (b.atmo) { b.atmo.visible = b.px > 3; tmp.set(-b.rel[0] / d.R, -b.rel[1] / d.R, -b.rel[2] / d.R).applyQuaternion(inv); const am = b.atmo.material as THREE.ShaderMaterial; am.uniforms.uCam.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]) }
+          let k = 0; if (b.px > 4) for (const id of b.kin) { const o = this.bodies.get(id)!, c = sub(o.pos, b.pos), t = dot(c, s); if (t > 0 && k < 4 && len(add(c, s, -t)) < d.R + o.def.R + t * sb.def.R / sd) U.uOcc.value[k++].set(c[0], c[1], c[2], o.def.R) } for (; k < 4; k++) U.uOcc.value[k].w = 0
+        }
+      }
+      if (b.ring) { b.ring.visible = vis && !!U.uRing.value; b.ring.position.copy(b.group.position); b.ring.quaternion.copy(b.q) }
+      if (b.corona) { b.corona.visible = b.px > 2; b.corona.position.set(...b.rel) }
+      let mag: number, fade = 1; if (star) { mag = d.absM! + 5 * Math.log10(b.dist / PC / 10); fade = 1 - .975 * smooth(6, 90, b.px) } else { const ph = (1 - dot(norm(b.rel), norm(sv))) / 2; mag = -26.74 - 2.5 * Math.log10(Math.max(1e-30, d.albedo * (d.R / b.dist) ** 2 / (sd / AU) ** 2 * (1 - ph * .98) * (sid === 'proxima' ? 6e-5 : 1))); fade = 1 - smooth(1, 2.6, b.px); if (d.ring) fade *= .999 }
+      if (i < 64 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
+      this.placeOrbit(b)
+    }
+    this.dots.geometry.setDrawRange(0, i); for (const k of ['position', 'color', 'mag', 'fade']) da[k].needsUpdate = true
+    this.starU.uCam.value.set(this.camPos[0] / PC, this.camPos[1] / PC, this.camPos[2] / PC)
+    if (this.ship) {
+      const rel = this.onShip && !this.trans ? mul(this.offset(), -1) : sub(this.shipPos, this.camPos); this.ship.group.position.set(...rel); const v = this.voy, on = v && !v.done
+      let ls: Body | null = null, lv = 1e99; for (const b of this.bodies.values()) if (b.def.kind === 'star') { const l = len(sub(b.pos, this.shipPos)); if (l < lv) { lv = l; ls = b } }
+      const L = norm(sub(ls!.pos, this.shipPos)); this.light.position.set(...L); const c = kToRgb(ls!.def.kelvin!), mx = Math.max(...c); this.light.color.setRGB(.4 + .6 * c[0] / mx, .4 + .6 * c[1] / mx, .4 + .6 * c[2] / mx); this.light.intensity = .35 + 3.4 / (1 + lv / (150 * AU)); this.scene.environmentIntensity = .16 + .3 * smooth(50 * AU, 2000 * AU, lv)
+      const fl = on ? v.x / v.D : 0, pw = on && !v.paused ? smooth(.02, .06, v.w) * (1 - smooth(.95, .995, v.w)) * (v.ship === 'torch' ? 1 - smooth(.44, .47, fl) * (1 - smooth(.53, .56, fl)) : 1) : 0
+      this.ship.tick(on && v.paused ? 0 : dt, pw, on ? smooth(.1, .2, v.w) * (1 - smooth(.8, .9, v.w)) : 0)
+    }
+  }
+  private placeOrbit(b: Body) {
+    const d = b.def, p = period(d.id); if (!p) return; const par = b.pos, c: V3 = d.parent ? this.bodies.get(d.parent)!.rel : this.bodies.get('sun')!.rel, size = len(sub(par, d.parent ? this.bodies.get(d.parent)!.pos : [0, 0, 0])), cd = len(c)
+    const show = this.orbits && !(this.voy && !this.voy.done) && !this.onShip && cd < size * 40 && cd > 0 && (!d.parent || cd < size * 25), o = show ? smooth(25, 160, b.dist / d.R) * (d.parent ? .32 : .42) * (d.kind === 'dwarf' ? .4 : 1) * (1 - smooth(15, 40, cd / size)) * (.16 + .84 * smooth(.05, .8, this.dist / size)) : 0
+    if (o < .01) { if (b.orbit) b.orbit.visible = false; return }
+    if (!b.orbit || Math.abs(this.day - b.orbitDay) > Math.max(36525, p * 3)) {
+      const n = 360, v = new Float32Array((n + 1) * 3); for (let i = 0; i <= n; i++) v.set(relPos(d.id, this.day + p * (i % n) / n), i * 3); b.orbitDay = this.day
+      if (!b.orbit) { b.orbit = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(...d.color).lerp(new THREE.Color(.6, .65, .75), .5), transparent: true, depthWrite: false })); b.orbit.frustumCulled = false; this.scene.add(b.orbit) } b.orbit.geometry.setAttribute('position', new THREE.BufferAttribute(v, 3)) }
+    b.orbit.visible = true; b.orbit.position.set(...c); (b.orbit.material as THREE.LineBasicMaterial).opacity = o
+  }
+  private relevant(b: Body) { const d = b.def; if (d.kind === 'star') return true; const par = this.bodies.get(d.parent ?? 'sun')!, sep = len(sub(b.pos, par.pos)); return par.dist < sep * (d.parent ? 30 : 60) }
+  private drawLabels() {
+    const out: { id: string; text: string; x: number; y: number; cls: string; s?: StarRec; pr: number }[] = [], fly = this.voy && !this.voy.done
+    const big = [...this.bodies.values()].filter(b => b.px > 12), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.atan(o.def.R / o.dist)))
+    if (this.labels) {
+      for (const b of this.bodies.values()) { const d = b.def; if (b.px > 46 || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
+        const [x, y, f] = this.project(b.rel); if (!f || hid(b.rel, b.dist)) continue; if (d.parent) { const p = this.project(this.bodies.get(d.parent)!.rel), pp = this.bodies.get(d.parent)!.px; if (Math.hypot(p[0] - x, p[1] - y) < pp + 14) continue }
+        out.push({ id: d.id, text: d.name[this.lang], x, y: y + Math.min(b.px, 46), cls: d.kind, pr: d.id === this.voy?.dest ? 0 : d.kind === 'star' ? 1 : d.kind === 'planet' || d.kind === 'exo' ? 2 : d.kind === 'moon' ? 3 : 4 }) }
+      if (this.T > this.faintAt) { this.faintAt = this.T + 1; const cp = mul(this.camPos, 1 / PC); this.faint = this.stars.filter(s => !this.bodies.has('hyg' + s.i) && s.n !== 'Proxima Centauri').map(s => ({ s, m: s.M + 5 * Math.log10(len(sub(s.p, cp)) / 10) })).filter(o => o.m < 1.7).sort((a, b) => a.m - b.m).slice(0, 18).map(o => o.s) }
+      if (!fly || this.voy!.ship !== 'torch') for (const s of this.faint) { const rel = sub(mul(s.p, PC), this.camPos), [x, y, f] = this.project(rel); if (f && !hid(rel, 1e99)) out.push({ id: 'hyg' + s.i, text: s.n, x, y, cls: 'faint', s, pr: 5 }) }
+    }
+    out.sort((a, b) => a.pr - b.pr); const boxes: number[][] = [], seen = new Set<string>()
+    for (const o of out) { const w = o.text.length * 6.6 + 12; if (o.x < -50 || o.x > this.w + 50 || o.y < 0 || o.y > this.h) continue; const bx = [o.x - w / 2, o.y + 4, o.x + w / 2, o.y + 22]; if (boxes.some(q => q[0] < bx[2] && q[2] > bx[0] && q[1] < bx[3] && q[3] > bx[1])) continue; boxes.push(bx); seen.add(o.id)
+      let el = this.lab.get(o.id); if (!el) { el = document.createElement('button'); el.tabIndex = -1; el.className = 'lb ' + o.cls; el.onclick = () => this.onPick(o.s ? this.ensureStar(o.s) : o.id); this.labelBox.append(el); this.lab.set(o.id, el) } if (el.textContent !== o.text) el.textContent = o.text
+      el.style.display = ''; el.style.transform = `translate(${o.x.toFixed(1)}px,${(o.y + 4).toFixed(1)}px) translateX(-50%)` }
+    for (const [id, el] of this.lab) if (!seen.has(id)) el.style.display = 'none'
+  }
+  private snapshot() {
+    const b = this.bodies.get(this.focus), v = this.voy; let vv: VoyageView | null = null
+    if (v) { const m = moment(v.ship, v.x, v.rem); vv = { ship: v.ship, dest: v.dest, origin: v.origin, state: v.done ? 'arrived' : 'flying', paused: v.paused, w: v.w, t: m.t, tau: m.tau, v: m.v, gamma: m.gamma, rem: v.rem, D: v.D, phase: v.ship !== 'torch' ? 'cruise' : v.x < v.rem ? 'acc' : 'brake' } }
+    const e = this.bodies.get('earth'); this.view = { focus: this.focus, day: this.day, rate: this.rate, alt: b ? Math.max(0, b.dist - b.def.R) : 0, earth: b && e ? len(sub(b.pos, e.pos)) : 0, ship: this.onShip ? this.ship!.id : null, voyage: vv, labels: this.labels, orbits: this.orbits, quality: this.quality }
+  }
+  set(p: Partial<Pick<Engine, 'labels' | 'orbits' | 'rate' | 'lang'>> & { quality?: Quality }) { const q = p.quality && p.quality !== this.quality; Object.assign(this, p); if (q) { this.scale = 1; this.buildComposer(); this.resize() } this.emit() }
+  now() { this.day = (Date.now() - 946728000000) / 864e5; this.rate = 1; this.emit() }
+  private buildComposer() {
+    this.composer?.dispose(); const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4 }); this.composer = new EffectComposer(this.renderer, rt)
+    this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .32, .55, 1.05); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass())
+    for (const b of this.bodies.values()) if (b.atmo) { const m = b.atmo.material as THREE.ShaderMaterial; m.defines.STEPS = this.quality === 'low' ? 8 : this.quality === 'med' ? 14 : 22; m.needsUpdate = true }
+  }
+  resize() {
+    const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.quality === 'low' ? 1 : this.quality === 'med' ? 1.5 : 2) * this.scale
+    this.cam.aspect = this.w / this.h; this.cam.fov = this.w < this.h ? 58 : 45; this.cam.updateProjectionMatrix(); this.renderer.setPixelRatio(pr); this.renderer.setSize(this.w, this.h, false); this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); this.starU.uPr.value = pr
+  }
+}
+function eq(ra: number, de: number): V3 { const a = ra * Math.PI / 180, d = de * Math.PI / 180; return [Math.cos(a) * Math.cos(d), Math.sin(a) * Math.cos(d), Math.sin(d)] }
