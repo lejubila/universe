@@ -1,0 +1,16 @@
+// Deep space on an emulated phone: look, tapping, long time jumps. node scripts/deepcheck.mjs <url> <outDir>
+import { chromium } from 'playwright'
+const br = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), cx = await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), pg = await cx.newPage(); pg.setDefaultTimeout(150000); let bad = 0; const ck = (n, x, d = '') => { if (!x) bad++; console.log(x ? 'ok  ' : 'FAIL', n, d) }
+pg.on('pageerror', e => { bad++; console.log(e.message) }); await pg.goto(process.argv[2] + '/?lang=it&q=med'); await pg.waitForFunction(() => window.__universe && window.__deep)
+await pg.evaluate(() => { const e = window.__universe; e.adaptive = false; e.loop = () => {}; window.mute = f => { const r = e.composer.render; e.composer.render = () => {}; f(); e.composer.render = r }; window.go = id => { mute(() => { e.flyTo(id); for (let i = 0; i < 190; i++) e.tick(.05) }); e.tick(.01); e.emit() } })
+for (const id of ['sgra', 'gaiabh1', 'orion']) { await pg.evaluate(id => window.go(id), id); await pg.screenshot({ path: `${process.argv[3]}/ph_${id}.png` }) }
+const r = await pg.evaluate(() => { const e = window.__universe, D = e.deep, o = {}, n = v => v.map(x => x / Math.hypot(...v)); window.go('earth'); o.star = D.pick(n(e.stars.find(s => /^Siri/.test(s.n)).p), .01)
+  mute(() => { e.flyTo('milkyway', 5e8 * 9.46e12); for (let k = 0; k < 190; k++) e.tick(.05) }); const c = e.camPos.map(x => x / 3.0856775814913673e19); o.galaxy = D.pick(n([0, 1, 2].map(k => D.gal.a[3500 + k] - c[k])), .01)
+  // time: both limits are reached, positions stay finite, and returning to now restores the present
+  const fin = () => [...e.bodies.values()].every(b => b.pos.every(Number.isFinite) && b.def.R > 0); const R0 = 695700; o.fin = []
+  mute(() => { for (const g of [-20, -13.5, -4.55, -.001, .02, 7.585, 60, 200]) { e.goTo(g * 365.25e9); for (let k = 0; k < 60; k++) e.tick(.05); o.fin.push(fin()) } o.max = e.day / 365.25e9; e.set({ rate: 1e8 * 31557600 }); for (let k = 0; k < 20; k++) e.tick(.05); o.stop = e.rate; e.set({ rate: -1e8 * 31557600 }); for (let k = 0; k < 40; k++) e.tick(.05); o.back = e.day / 365.25e9; e.now(); for (let k = 0; k < 60; k++) e.tick(.05) })
+  o.now = Math.abs(e.day - (Date.now() - 946728000000) / 864e5) * 86400; o.sun = e.bodies.get('sun').def.R / R0; o.gone = [...e.bodies.values()].filter(b => b.gone).length
+  // many on-demand objects: old ones are evicted
+  mute(() => { for (let k = 0; k < 40; k++) { e.flyTo(k % 3 ? D.ensureGalaxy(k * 900) : D.ensureSystem(k * 100)); for (let j = 0; j < 10; j++) e.tick(.1) } }); o.bodies = e.bodies.size; o.vols = D.vols.size; return o })
+ck('tap reaches a star', r.star === 'hyg32263', r.star); ck('tap reaches a catalogued galaxy', r.galaxy === 'gal500', r.galaxy); ck('positions finite in every era', r.fin.every(Boolean)); ck('time stops at its limits', Math.abs(r.max - 100) < 1e-6 && r.stop === 0, r.max); ck('time runs backwards', r.back < 99.95, r.back); ck('now restores the present', r.now < 30 && r.sun === 1 && !r.gone, JSON.stringify([r.now, r.sun, r.gone])); ck('old objects are evicted', r.bodies < 180 && r.vols < 45, `${r.bodies} bodies, ${r.vols} volumes`)
+await br.close(); process.exit(bad ? 1 : 0)

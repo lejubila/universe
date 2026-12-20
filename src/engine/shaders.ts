@@ -20,7 +20,7 @@ void main(){ vO=position; vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz
 }`
 export const planetFrag = LF + NOISE + `
 uniform sampler2D uMap,uNight,uClouds,uNormal,uSpec,uRing; uniform vec3 uSun,uSunCol,uNorth,uCenter,uColor,uSunO; uniform vec4 uOcc[4];
-uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat;
+uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra;
 varying vec3 vP,vN,vO; varying vec2 vUv;
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 // Slope of a random crater field: bowl, raised rim, soft apron
@@ -32,22 +32,28 @@ void main(){
  vec3 N=normalize(vN),V=-normalize(vP),L=uSun; vec2 uv=vUv+vec2(uOff,0.);
  vec3 E=normalize(cross(uNorth,N)+1e-6),B=cross(N,E); float coast=max(.02,length(N-uNorth*dot(N,uNorth)));
  vec3 alb=uColor; float ocean=0.,ice=0.;
- vec3 o=normalize(vO);
+ vec3 o=normalize(vO),os=o+uSeed,glow=vec3(0.);
  #ifdef PROC_ICE
- { float sub=dot(o,uSunO), n=fbm(o*3.1+4.), n2=fbm(o*9.+n*2.); float t=sub+(n-.5)*.55;
-   float land=smoothstep(.5,.54,fbm(o*2.3+11.)+(n2-.5)*.18);
+ { float sub=dot(o,uSunO), n=fbm(os*3.1+4.), n2=fbm(os*9.+n*2.); float t=sub+(n-.5)*.55;
+   float land=smoothstep(.5,.54,fbm(os*2.3+11.)+(n2-.5)*.18);
    vec3 sea=mix(vec3(.015,.05,.075),vec3(.03,.09,.11),n2), rock=mix(vec3(.2,.14,.1),vec3(.34,.25,.18),n2);
    ice=smoothstep(.36,.24,t); ocean=(1.-land)*(1.-ice);
    alb=mix(mix(sea,rock,land),mix(vec3(.62,.68,.74),vec3(.85,.88,.92),n2),ice); }
  #elif defined(PROC_ROCK)
- { float n=fbm(o*4.+fbm(o*7.)*1.5),m=fbm(o*21.); alb=mix(vec3(.16,.12,.1),vec3(.48,.36,.28),n*.8+m*.25); }
+ { float n=fbm(os*4.+fbm(os*7.)*1.5),m=fbm(os*21.); alb=mix(vec3(.16,.12,.1),vec3(.48,.36,.28),n*.8+m*.25); }
+ #elif defined(PROC_GAS)
+ { float n=fbm(vec3(os.x*2.6,os.y*9.,os.z*2.6)),la=o.y+(n-.5)*.09; float t=fbm(vec3(uSeed,la*8.,3.)),u=fbm(vec3(os.x*5.+n*2.,la*34.,os.z*5.)); alb=uColor*(.5+1.05*smoothstep(.25,.75,t)+.35*(u-.5)); alb=mix(alb,alb.bgr*vec3(1.1,.95,.8),.25*smoothstep(.5,.8,fbm(vec3(la*5.,uSeed,1.)))); }
+ #elif defined(PROC_LAVA)
+ { float n=fbm(os*4.),m=fbm(os*13.+n*3.); alb=vec3(.09,.075,.07)*(.6+m); float k=1.-abs(n-.5)*9.; glow=vec3(3.,.75,.12)*(pow(max(0.,k),3.)+.9*smoothstep(.5,.75,dot(o,uSunO)*.55+(m-.5)*.9)); }
  #elif defined(PROC_HAZE)
  { alb=uColor*(.94+.06*sin(o.y*9.+vn(o*3.)))*mix(1.,.86,smoothstep(.1,.9,o.y)); }
  #else
  alb=mix(uColor*.6,texture2D(uMap,uv).rgb,uHasMap)*uGain; alb=mix(vec3(lum(alb)),alb,uSat);
  #endif
  #ifdef EARTH
- ocean=texture2D(uSpec,uv).r;
+ float sea=texture2D(uSpec,uv).r; ocean=sea*uEra.y*(1.-uIce);
+ { float la=lum(alb); vec3 bare=vec3(.4,.29,.2)*(.45+1.1*la)*(.8+.5*fbm(o*9.)); alb=mix(alb,bare,(1.-sea)*(1.-uEra.z)*(1.-smoothstep(.55,.75,la))); alb=mix(alb,vec3(.36,.3,.24)*(.55+.8*fbm(o*6.)),sea*(1.-uEra.y)); alb=mix(alb,vec3(.8,.86,.92)*(.8+.35*fbm(o*14.)),uIce*(.93-.12*(1.-sea)));
+  if(uEra.x>0.){ float n=fbm(o*3.4+2.),m=fbm(o*11.+n*3.),k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.8*smoothstep(.45,.7,m); alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uEra.x); glow=vec3(2.6,.62,.1)*k*uEra.x; } }
  vec3 nt=texture2D(uNormal,uv).xyz*2.-1.; N=normalize(N+(E*nt.x-(-B)*nt.y)*2.2*(1.-ocean));
  alb=mix(alb*1.1,alb*vec3(.45,.42,.4),ocean);
  #endif
@@ -83,17 +89,17 @@ void main(){
  #ifdef EARTH
  vec2 drift=vec2(uTime,0.); vec2 par=vec2(dot(V,E)/coast/6.283,dot(V,B)/3.1416)*(9./6371.)/max(nv,.2);
  float cl=texture2D(uClouds,uv+drift-par).r; vec2 sh=vec2(dot(L,E)/coast/6.283,dot(L,B)/3.1416)*(11./6371.)/max(g0,.15);
- float cs=texture2D(uClouds,uv+drift+sh).r; cl=smoothstep(.06,.95,cl);
+ float cs=texture2D(uClouds,uv+drift+sh).r; cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5));
  { float fw=length(fwidth(o)); float w=1.-smoothstep(.2,.6,900.*fw); if(w>0.) cl*=1.+w*.5*(fbm(o*900.)-.5); }
  col*=1.-.6*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
  float day=smoothstep(-.1,.35,g0); vec3 cc=mix(vec3(1.,.62,.4),vec3(1.),smoothstep(0.,.3,g0))*max(0.,g0*.9+.06*day);
  col=mix(col,cc*sunC*1.35,cl*.94);
- vec3 nt2=texture2D(uNight,uv).rgb; col+=max(vec3(0.),nt2-vec3(.012,.013,.03))*vec3(1.5,1.1,.65)*2.4*smoothstep(.08,-.12,g0)*(1.-cl*.8);
+ vec3 nt2=texture2D(uNight,uv).rgb; col+=max(vec3(0.),nt2-vec3(.012,.013,.03))*vec3(1.5,1.1,.65)*2.4*smoothstep(.08,-.12,g0)*(1.-cl*.8)*uEra.w;
  #elif defined(PROC_ICE)
- float cl=smoothstep(.5,.78,fbm(o*4.+vec3(uTime*6.)+fbm(o*11.)*.9)+.12*dot(o,uSunO)); col+=sunC*glint*nl*(1.-cl);
+ float cl=smoothstep(.5,.78,fbm(os*4.+vec3(uTime*6.)+fbm(os*11.)*.9)+.12*dot(o,uSunO)); col+=sunC*glint*nl*(1.-cl);
  col=mix(col,sunC*max(0.,g0)*1.25,cl*.85);
  #endif
- col+=alb*uSky*(.5+.5*dot(G,V)); // faint starlight so night sides are not pure black
+ col+=glow; col+=alb*uSky*(.5+.5*dot(G,V)); // faint starlight so night sides are not pure black
  gl_FragColor=vec4(col,1.);
 }`
 export const atmoVert = LV + `
@@ -148,13 +154,13 @@ export const coronaFrag = LF + NOISE + `uniform vec3 uTint; uniform float uT,uK;
  float r=length(vQ)*uK; if(r<.97||length(vQ)>1.)discard; vec2 a=vQ/length(vQ); float n=fbm(vec3(a*3.,r*.35-uT*.02))*.7+fbm(vec3(a*9.,r*.2+uT*.01))*.5;
  float f=exp(-(r-1.)*5.)*.5+.07*n/(r*r); f*=smoothstep(1.,.55,length(vQ)); gl_FragColor=vec4(uTint*f,1.); }`
 const SPRITE = `varying vec3 vC; varying float vI,vS;`
-export const starVert = SPRITE + `attribute vec3 color; attribute float mag; uniform vec3 uCam,uBeta; uniform float uPr,uLim,uStretch;
-void main(){ vec3 d=position-uCam; float r=length(d); d/=r; float m=mag+5.*log(r/10.)/2.302585; float be=length(uBeta); vC=color;
+export const starVert = SPRITE + `attribute vec3 color,vel; attribute float mag; uniform vec3 uCam,uBeta; uniform float uPr,uLim,uStretch,uYears,uForm;
+void main(){ vec3 d=position+vel*uYears-uCam; float r=length(d); d/=r; float m=mag+5.*log(r/10.)/2.302585; float be=length(uBeta); vC=color;
  if(be>1e-4){ vec3 b=uBeta/be; float mu=dot(d,b),g=1./sqrt(1.-be*be),D=g*(1.+be*mu); float mm=(mu+be)/(1.+be*mu); vec3 p=d-b*mu; float pl=length(p);
   d=normalize(b*mm+(pl>1e-5?p/pl:vec3(0.))*sqrt(max(0.,1.-mm*mm))); m-=2.5*log(D)/2.302585*1.1; float k=clamp(log(D),-1.6,1.6);
   vC=k>0.?mix(vC,vec3(.5,.68,1.),k*.55):mix(vC,vec3(1.,.3,.1),-k*.6); }
  gl_Position=projectionMatrix*viewMatrix*vec4(d,1.); gl_Position.z=0.;
- float f=pow(10.,-.4*(m-uLim)); float s=1.5+1.15*pow(f,.23); s=min(s,13.); vS=s; vI=min(6.,.10*pow(f,.62)); if(f<.35)vI*=f/.35*.8;
+ float f=pow(10.,-.4*(m-uLim)); float s=1.5+1.15*pow(f,.23); s=min(s,13.); vS=s; vI=min(6.,.10*pow(f,.62)); if(f<.35)vI*=f/.35*.8; vI*=uForm; if(dot(position,position)>8e9&&dot(uCam,uCam)>2500.)vI=0.;
  gl_PointSize=s*uPr+1.; if(vI<.004)gl_Position=vec4(9.,9.,9.,1.); }`
 export const starFrag = SPRITE + `void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.)discard; float k=exp(-r*(vS>5.?9.:3.5))+.06*(1.-r)*step(5.,vS); gl_FragColor=vec4(mix(vC,vec3(1.),min(.6,vI*.12)*exp(-r*8.))*k*vI,1.); }`
 /** Solar-system bodies and nearby suns drawn as points when too small to resolve. */
@@ -169,10 +175,10 @@ export const dotFrag = LF + `varying vec3 vC; varying float vI,vS,vG; void main(
  gl_FragColor=vec4(mix(vC,vec3(1.),k*.5)*k*vI,1.); }`
 export const skyVert = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position.z=0.; }`
 /** The map is in galactic coordinates with latitude increasing downwards (checked against the Magellanic Clouds). */
-export const skyFrag = `uniform sampler2D uMap; uniform mat3 uGal; uniform float uK; uniform vec3 uBeta; varying vec3 vD; void main(){ vec3 d=normalize(vD); float be=length(uBeta),D=1.;
+export const skyFrag = `uniform sampler2D uMap; uniform mat3 uGal; uniform float uK; uniform vec3 uBeta,uGlow; varying vec3 vD; void main(){ vec3 d=normalize(vD); float be=length(uBeta),D=1.;
  if(be>1e-4){ vec3 b=uBeta/be; float m=dot(d,b),q=(m-be)/(1.-be*m); vec3 p=d-b*m; float l=length(p); d=normalize(b*q+(l>1e-5?p/l:vec3(0.))*sqrt(max(0.,1.-q*q))); D=(1.+be*q)/sqrt(1.-be*be); }
  vec3 g=uGal*d; vec2 uv=vec2(.5-atan(g.y,g.x)/6.2831853,.5-asin(clamp(g.z,-1.,1.))/3.1415927); vec3 c=texture2D(uMap,uv).rgb; float y=dot(c,vec3(.3,.5,.2));
- gl_FragColor=vec4(mix(c,y*vec3(1.05,1.,.95),.45)*uK*min(D*D*D,9.),1.); }`
+ gl_FragColor=vec4(mix(c,y*vec3(1.05,1.,.95),.45)*uK*min(D*D*D,9.)+uGlow,1.); }`
 export const plumeVert = LV + `varying vec3 vO,vN2,vV; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vV=-v.xyz; vN2=normalMatrix*normal; gl_Position=projectionMatrix*v;
  #include <logdepthbuf_vertex>
 }`

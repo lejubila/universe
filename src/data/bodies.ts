@@ -1,8 +1,9 @@
+import type { Deep } from './deep'
 export type L = { it: string; en: string }
 export interface Atmo { top: number; H: number; ray: [number, number, number]; mie: [number, number, number]; g: number; sun: number }
 export interface BodyDef {
-  id: string; kind: 'star' | 'planet' | 'dwarf' | 'moon' | 'exo'; parent?: string; R: number; flat?: [number, number, number]
-  tex?: string; max?: number; off?: number; color: [number, number, number]; albedo: number; proc?: 'ice' | 'haze' | 'rock'; rocky?: number; bump?: number; gain?: number; sat?: number
+  id: string; kind: 'star' | 'planet' | 'dwarf' | 'moon' | 'exo' | 'galaxy' | 'nebula' | 'hole'; deep?: Deep; seed?: number; exo?: { year: number; how: string; rEst: boolean }; parent?: string; R: number; flat?: [number, number, number]
+  tex?: string; max?: number; off?: number; color: [number, number, number]; albedo: number; proc?: 'ice' | 'haze' | 'rock' | 'gas' | 'lava'; rocky?: number; bump?: number; gain?: number; sat?: number
   atmo?: Atmo; ring?: [number, number]; kelvin?: number; absM?: number
   name: L; desc: L; hypo?: boolean
   mass?: number; g?: number; day?: number; year?: number; temp?: number; dist?: number // kg, m/s2, hours, days, C, km from parent
@@ -62,7 +63,7 @@ export const BODIES: BodyDef[] = [
     desc: { it: 'Più massiccio di Plutone: la sua scoperta nel 2005 portò alla definizione di “pianeta nano”. Aspetto ipotetico.', en: 'More massive than Pluto: its discovery in 2005 led to the definition of “dwarf planet”. Hypothetical appearance.' } }),
   b({ id: 'proxima', kind: 'star', R: 107280, tex: 'sun', max: 4, color: [1, .52, .28], albedo: 1, kelvin: 2992, absM: 15.5, mass: 2.43e29, day: 2150, temp: 2719, name: { it: 'Proxima Centauri', en: 'Proxima Centauri' },
     desc: { it: 'La stella più vicina al Sole, a 4,25 anni luce: una nana rossa grande poco più di Giove, soggetta a violenti brillamenti.', en: 'The closest star to the Sun, 4.25 light-years away: a red dwarf only slightly larger than Jupiter, prone to violent flares.' } }),
-  b({ id: 'proximab', kind: 'exo', parent: 'proxima', R: 6565, color: [.5, .55, .6], albedo: .3, proc: 'ice', hypo: true, rocky: .7, atmo: { top: 1.018, H: .0015, ray: [26, 60, 140], mie: [20, 20, 20], g: .76, sun: 6 }, mass: 6.39e24, day: 268.5, year: 11.187, temp: -39, dist: 7.2645e6, name: { it: 'Proxima b', en: 'Proxima b' },
+  b({ id: 'proximab', kind: 'exo', parent: 'proxima', R: 6565, color: [.5, .55, .6], albedo: .3, proc: 'ice', hypo: true, rocky: .7, atmo: { top: 1.018, H: .0015, ray: [26, 60, 140], mie: [20, 20, 20], g: .76, sun: 6 }, mass: 6.3e24, day: 268.5, year: 11.187, temp: -39, dist: 7.2645e6, name: { it: 'Proxima b', en: 'Proxima b' },
     desc: { it: 'Un pianeta di massa simile alla Terra nella zona abitabile della sua stella. Nessuno l’ha mai fotografato: l’oceano rivolto alla stella e i ghiacci sono un’ipotesi.', en: 'A planet of roughly Earth’s mass in its star’s habitable zone. Nobody has ever imaged it: the star-facing ocean and the ice are one hypothesis.' } }),
   b({ id: 'proximad', kind: 'exo', parent: 'proxima', R: 5160, color: [.5, .4, .34], albedo: .15, proc: 'rock', hypo: true, rocky: 1, mass: 1.55e24, day: 122.9, year: 5.122, temp: 87, dist: 4.316e6, name: { it: 'Proxima d', en: 'Proxima d' },
     desc: { it: 'Uno dei pianeti più leggeri mai trovati con il metodo delle velocità radiali: circa un quarto della massa terrestre. Aspetto ipotetico.', en: 'One of the lightest planets ever found with the radial-velocity method, at about a quarter of Earth’s mass. Hypothetical appearance.' } }),
