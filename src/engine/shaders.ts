@@ -24,6 +24,11 @@ uniform sampler2D uMap,uNight,uClouds,uNormal,uSpec,uRing; uniform vec3 uSun,uSu
 uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra,uBirth; uniform float uClock,uRingK;
 varying vec3 vP,vN,vO; varying vec2 vUv;
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
+#ifdef HD
+uniform sampler2D uHdA,uHdB; uniform vec4 uWinA,uWinB; uniform float uValA[16],uValB[16];
+// Weight of a tile window at this point: inside it, tile loaded, and only where a pixel is not larger than the map's own detail
+#define HDW(win,val,w) { vec2 p=vec2(fract(uv.x),1.-uv.y)*win.zw,r=vec2(mod(p.x-win.x,win.z),p.y-win.y),c=mod(floor(p),4.),d=win.zw*512.; float t=max(length(dx*d),length(dy*d)); vec2 e=min(r,4.-r); if(win.y<.5)e.y=4.-r.y; if(win.y>win.w-4.5)e.y=r.y; w=val[int(c.y*4.+c.x)]*smoothstep(0.,.2,min(e.x,e.y))*(1.-smoothstep(1.4,2.6,t)); }
+#endif
 // Slope of a random crater field: bowl, raised rim, soft apron
 vec3 craters(vec3 p){ vec3 b=floor(p-.5),s=vec3(0.); for(int i=0;i<8;i++){ vec3 c=b+vec3(i&1,(i>>1)&1,(i>>2)&1); float h=h31(c+3.7); if(h<.45)continue;
  vec3 d=p-(c+.5+.3*(vec3(h31(c+11.),h31(c+23.),h31(c+41.))-.5)); float r=.12+.3*fract(h*57.),l=length(d),t=l/r; if(t>1.6)continue;
@@ -32,7 +37,7 @@ void main(){
  #include <logdepthbuf_fragment>
  vec3 N=normalize(vN),V=-normalize(vP),L=uSun; vec2 uv=vUv+vec2(uOff,0.);
  vec3 E=normalize(cross(uNorth,N)+1e-6),B=cross(N,E); float coast=max(.02,length(N-uNorth*dot(N,uNorth)));
- vec3 alb=uColor; float ocean=0.,ice=0.;
+ vec3 alb=uColor; float ocean=0.,ice=0.,hw=0.,wat=0.,det=1.;
  vec3 o=normalize(vO),os=o+uSeed,glow=vec3(0.);
  #ifdef PROC_ICE
  { float sub=dot(o,uSunO), n=fbm(os*3.1+4.), n2=fbm(os*9.+n*2.); float t=sub+(n-.5)*.55;
@@ -49,10 +54,14 @@ void main(){
  #elif defined(PROC_HAZE)
  { alb=uColor*(.94+.06*sin(o.y*9.+vn(o*3.)))*mix(1.,.86,smoothstep(.1,.9,o.y)); }
  #else
- alb=mix(uColor*.6,texture2D(uMap,uv).rgb,uHasMap)*uGain; alb=mix(vec3(lum(alb)),alb,uSat);
+ alb=mix(uColor*.6,texture2D(uMap,uv).rgb,uHasMap);
+ #ifdef HD
+ { vec2 dx=dFdx(vUv),dy=dFdy(vUv); float a,b; HDW(uWinA,uValA,a) HDW(uWinB,uValB,b) vec2 q=vec2(uv.x,1.-uv.y); if(a>0.){ vec4 h=texture2D(uHdA,q*uWinA.zw*.25); alb=mix(alb,h.rgb,a); hw=a; wat=(1.-h.a)*1.275; } if(b>0.){ vec4 h=texture2D(uHdB,q*uWinB.zw*.25); alb=mix(alb,h.rgb,b); wat=mix(wat,(1.-h.a)*1.275,hw>0.?b:1.); hw=max(hw,b); } det=1.+a*(1.-b)+3.*b; }
+ #endif
+ alb*=uGain; alb=mix(vec3(lum(alb)),alb,uSat);
  #endif
  #ifdef EARTH
- float sea=texture2D(uSpec,uv).r; ocean=sea*uEra.y*(1.-uIce);
+ float sea=mix(texture2D(uSpec,uv).r,wat,hw); ocean=sea*uEra.y*(1.-uIce);
  { float la=lum(alb); vec3 bare=vec3(.4,.29,.2)*(.45+1.1*la)*(.8+.5*fbm(o*9.)); alb=mix(alb,bare,(1.-sea)*(1.-uEra.z)*(1.-smoothstep(.55,.75,la))); alb=mix(alb,vec3(.36,.3,.24)*(.55+.8*fbm(o*6.)),sea*(1.-uEra.y)); alb=mix(alb,vec3(.8,.86,.92)*(.8+.35*fbm(o*14.)),uIce*(.93-.12*(1.-sea)));
   if(uEra.x>0.){ float n=fbm(o*3.4+2.),m=fbm(o*11.+n*3.),k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.8*smoothstep(.45,.7,m); alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uEra.x); glow=vec3(2.6,.62,.1)*k*uEra.x; } }
  vec3 nt=texture2D(uNormal,uv).xyz*2.-1.; N=normalize(N+(E*nt.x-(-B)*nt.y)*2.2*(1.-ocean));
@@ -69,10 +78,10 @@ void main(){
   if(uBirth.z>0.) for(int i=0;i<5;i++){ float f=float(i),c=uClock*.45+f*.2,t=fract(c),s=floor(c)+f*17.; vec3 a=normalize(vec3(h31(vec3(s,1.,2.)),h31(vec3(s,5.,3.)),h31(vec3(s,9.,7.)))-.5); float d=length(o-a)/(.05+.13*h31(vec3(s,4.,4.))); glow+=uBirth.z*(vec3(4.,2.2,1.)*exp(-d*d*(1.5+t*3.))*exp(-t*5.)+vec3(1.8,.4,.06)*smoothstep(.35,0.,abs(d-.4-t*2.))*exp(-t*4.)); } }
  // Procedural fine relief appears only where the maps run out of resolution
  if(uRocky>0.&&uBirth.x<.6){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
-  for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; vec3 p=o*f; float e=.35,c=vn(p);
+  for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,f/420.); vec3 p=o*f; float e=.35,c=vn(p);
    g+=w*a*vec3(vn(p+Eo*e)-c,vn(p+Bo*e)-c,0.); s+=w*a*(c-.5); f*=2.07; a*=.72; }
   #ifdef AIRLESS
-  { float cf=150.,ca=.5; for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; vec3 q=craters(o*cf); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; } }
+  { float cf=150.,ca=.5; for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,cf/150.); vec3 q=craters(o*cf); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; } }
   #endif
   float k=uRocky*(1.-ocean)*(1.-.6*ice)*(1.-smoothstep(.3,.6,uBirth.x)); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }
  vec3 G=normalize(vN); float g0=dot(G,L),nl=max(0.,dot(N,L))*smoothstep(-.06,.06,g0),nv=max(.02,dot(G,V));
@@ -94,8 +103,8 @@ void main(){
  #ifdef EARTH
  vec2 drift=vec2(uTime,0.); vec2 par=vec2(dot(V,E)/coast/6.283,dot(V,B)/3.1416)*(9./6371.)/max(nv,.2);
  float cl=texture2D(uClouds,uv+drift-par).r; vec2 sh=vec2(dot(L,E)/coast/6.283,dot(L,B)/3.1416)*(11./6371.)/max(g0,.15);
- float cs=texture2D(uClouds,uv+drift+sh).r; cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5));
- { float fw=length(fwidth(o)); float w=1.-smoothstep(.2,.6,900.*fw); if(w>0.) cl*=1.+w*.5*(fbm(o*900.)-.5); }
+ float cs=texture2D(uClouds,uv+drift+sh).r; { float fw=length(fwidth(o)),w=1.-smoothstep(.2,.7,700.*fw); if(w>0.){ float a=-uTime*6.28318,ca=cos(a),sa=sin(a); vec3 q=vec3(o.x*ca-o.z*sa,o.y,o.x*sa+o.z*ca)*700.; float n=fbm(q)-.5; cl=clamp(cl+w*.75*n*smoothstep(0.,.3,cl)*(1.-.6*smoothstep(.45,.9,cl)),0.,1.); } } // torn edges where the cloud map runs out of detail, moving with the clouds
+ cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5));
  col*=1.-.6*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
  float day=smoothstep(-.1,.35,g0); vec3 cc=mix(vec3(1.,.62,.4),vec3(1.),smoothstep(0.,.3,g0))*max(0.,g0*.9+.06*day);
  col=mix(col,cc*sunC*1.35,cl*.94);

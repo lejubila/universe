@@ -16,6 +16,7 @@ import { Story, storiesFor } from '../data/stories'
 import { Form, Genesis } from './genesis'
 import { Ship, makeShip } from './ships'
 import { Sound } from './sound'
+import { Surface, hasTiles, tileUniforms } from './surface'
 import { OrbitLine } from './orbitLine'
 import { SHIP, ShipOutput } from './shipLayer'
 
@@ -76,7 +77,7 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' })
     this.light.layers.enable(SHIP); this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05; this.renderer.setClearColor(0x000000)
     const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; this.scene.environmentIntensity = .16; pm.dispose()
-    this.scene.add(this.light, this.light.target); for (const d of BODIES) this.addBody(d); this.deep = new DeepSky(this); this.genesis = new Genesis(this)
+    this.scene.add(this.light, this.light.target); for (const d of BODIES) this.addBody(d); this.deep = new DeepSky(this); this.genesis = new Genesis(this); this.hd = new Surface(this)
     this.snapshot(); this.buildComposer(); this.controls(); new ResizeObserver(() => this.resize()).observe(canvas.parentElement!)
   }
   async load() {
@@ -119,6 +120,7 @@ export class Engine {
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
     const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''
+    if (hasTiles(def.id)) { defines.HD = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
     const f = def.flat ?? [1, 1, 1]; group.scale.set(def.R * f[0], def.R * f[1], def.R * f[2]); this.scene.add(group)
     const b: Body = { R0: def.R, K0: def.kelvin, M0: def.absM, def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [] }
@@ -395,6 +397,7 @@ export class Engine {
   event(ev: Ev) { if (ev.id === 'sun') { this.play(this.stories('sun')[0]); return } if (ev.id === 'now') this.goTo((Date.now() - 946728000000) / 864e5, 1); else this.goTo(ev.gyr !== undefined ? ev.gyr * YG : ev.day!, ev.gyr !== undefined ? 0 : 1); if (ev.focus && (ev.focus !== this.focus || ev.dist || ev.focus === 'sun' || this.onShip)) this.flyTo(ev.focus, ev.dist ? ev.dist * LY : ev.focus === 'sun' ? 695700 * sunAt(ev.gyr!).R * 7 : 0)
     if (ev.id === 'eclipse' || ev.id === 'apollo') { const s = norm(mul(this.posAt(ev.focus!, ev.day!), -1)); this.setOrbit(mul(s, this.bodies.get(ev.focus!)!.def.R * 3.2)) } }
   /** Lowers cost until the typical frame is smooth. The median ignores one-off stalls; quality never creeps back up, to avoid oscillation. */
+  hd!: Surface
   private adapt(ms: number) {
     this.times.push(ms); if (this.times.length < 30 && !(this.times.length > 7 && this.times.reduce((a, b) => a + b) > 700)) return // reacts within a second even when very slow
     const m = this.times.sort((a, b) => a - b)[this.times.length >> 1]; this.times = []; if (m < 24) return
@@ -425,6 +428,7 @@ export class Engine {
       if (i < 400 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist) * Math.min(1, 1e15 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
       this.placeOrbit(b)
     }
+    this.hd.update(this.bodies.get(this.focus), dt)
     this.dots.geometry.setDrawRange(0, i); for (const k of ['position', 'color', 'mag', 'fade']) da[k].needsUpdate = true
     if (!this.ship) { this.power = 0; this.sound.update(null, dt) }
     this.starU.uCam.value.set(this.camPos[0] / PC, this.camPos[1] / PC, this.camPos[2] / PC)

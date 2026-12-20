@@ -59,7 +59,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - Compilazione interrotta con `Killed`: memoria finita. In prova la compilazione riesce con 1 GB; su una VPS più piccola aggiungi swap.
 - Versione vecchia dopo un aggiornamento: spegni la cache del proxy in aaPanel e svuotala; `index.html` non va tenuto in cache.
 - Non c'è login: chi conosce l'indirizzo entra. Per limitarlo, metti una password al sito in aaPanel.
-- Le mappe più dettagliate pesano fino a 11 MB l'una: con molte visite controlla il traffico incluso nella VPS.
+- Le mappe più dettagliate pesano fino a 11 MB l'una, e da vicino si aggiungono riquadri da circa 50 KB: con molte visite controlla il traffico incluso nella VPS.
 
 ## Sviluppo (Node 22 in Docker)
     alias n22='docker run --rm -it -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/app -w /app node:22-alpine'
@@ -72,6 +72,8 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/deepsky.py`: rigenera galassie (2MRS), quasar (SDSS DR16Q), esopianeti (NASA Exoplanet Archive) e moti stellari; gli indirizzi dei dati sono nel file.
 - `scripts/{live,layout,card,deepcheck,perf}.mjs <url> <cartella>`: controlli sull'app servita (perf va eseguito da solo).
 - `src/sim/life.ts`: nascita, crescita e fine di ogni corpo come funzioni del tempo. `src/data/stories.ts`: tappe e testi dei filmati. `src/engine/genesis.ts`, `genesisShaders.ts`: nubi, dischi, getti, detriti, esplosioni.
+- `scripts/hdprep.mjs`, `scripts/tiles.mjs`: rigenerano `public/tiles/` (dettaglio da vicino di Terra, Luna e Marte) dai riquadri NASA salvati in `raw/hd`; gli indirizzi sono nel primo file. `src/engine/surface.ts` carica solo i riquadri attorno al punto inquadrato.
+- `scripts/surface.mjs <url> <cartella> [phone]`: caricamento e rilascio dei riquadri da vicino.
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico.
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
