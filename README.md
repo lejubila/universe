@@ -2,7 +2,64 @@
 Esploratore 3D dell'universo nel browser (italiano/inglese). App statica: TypeScript, Three.js (WebGL2), React.
 
 ## Avvio
-`docker compose up -d` serve `dist/` su http://<host>:8099 (`PORT=…` cambia porta, `BIND=127.0.0.1` limita a questa macchina).
+In casa: `docker compose up -d` serve `dist/` su http://<host>:8099 (`PORT=…` cambia porta, `BIND=127.0.0.1` limita a questa macchina). `dist/` va prima generata, vedi Sviluppo. Per un server pubblico vedi la sezione seguente.
+
+## Pubblicazione su VPS (Docker + Apache, per esempio con aaPanel)
+Schema: Internet → Apache con HTTPS → `127.0.0.1:8099` → container nginx. Sono solo file statici: niente database, password o WebSocket. Servono Git, Docker con il plugin compose e circa 2 GB liberi su disco per la compilazione.
+
+**1. DNS.** Crea un record `A` (e `AAAA` se la VPS ha IPv6) per un sottodominio, per esempio `universo.example.com`, verso l'IP della VPS.
+
+**2. Container.**
+
+    git clone git@github.com:lejubila/universe.git
+    cd universe
+    docker compose -f docker-compose.vps.yml up -d --build
+    curl -I http://127.0.0.1:8099          # deve rispondere 200
+
+- Se il repository è privato, crea una chiave sulla VPS (`ssh-keygen -t ed25519`) e aggiungi la parte pubblica su GitHub in Settings → Deploy keys, in sola lettura.
+- Porta 8099 occupata: `echo PORT=8101 > .env`, poi ripeti `up` e usa la nuova porta anche nel proxy.
+- Il container ascolta solo su `127.0.0.1`. Non cambiarlo in `0.0.0.0`: le porte pubblicate da Docker di solito scavalcano il firewall.
+
+**3. Sito in aaPanel** (i nomi dei menu cambiano un po' tra le versioni).
+1. Website → Add site: il sottodominio, sito statico, senza database.
+2. SSL → Let's Encrypt: emetti il certificato, poi attiva Force HTTPS.
+3. Reverse proxy: destinazione `http://127.0.0.1:8099`, cache del proxy spenta (le regole di cache le manda già il container).
+
+Se il rinnovo del certificato fallisce, quasi sempre è il proxy che cattura la verifica: escludi `/.well-known/` come nell'esempio sotto.
+
+Senza pannello, l'equivalente in Apache (moduli `proxy`, `proxy_http`, `ssl`):
+
+    <VirtualHost *:443>
+      ServerName universo.example.com
+      SSLEngine on
+      SSLCertificateFile    /percorso/fullchain.pem
+      SSLCertificateKeyFile /percorso/privkey.pem
+      ProxyPreserveHost On
+      ProxyPass        /.well-known/ !
+      ProxyPass        / http://127.0.0.1:8099/
+      ProxyPassReverse / http://127.0.0.1:8099/
+    </VirtualHost>
+
+Funziona anche in una sottocartella di un sito esistente, se l'indirizzo finisce con `/`:
+
+    RedirectMatch ^/universo$ /universo/
+    ProxyPass        /universo/ http://127.0.0.1:8099/
+    ProxyPassReverse /universo/ http://127.0.0.1:8099/
+
+**4. Aggiornare.**
+
+    git pull && docker compose -f docker-compose.vps.yml up -d --build
+    docker image prune -f                  # facoltativo: toglie le immagini senza nome di tutta la VPS
+
+Se la compilazione fallisce, resta online la versione precedente. Per tornare indietro: `git checkout <commit>`, poi lo stesso comando `up`; `git checkout main` per riprendere.
+
+**5. Controlli e problemi.**
+- Stato e log: `docker compose -f docker-compose.vps.yml ps` (deve dire `healthy`) e `… logs --tail 50`. Le visite si vedono nei log di Apache.
+- Errore 502/503 da Apache: il container è fermo o la porta del proxy è diversa.
+- Compilazione interrotta con `Killed`: memoria finita. In prova la compilazione riesce con 1 GB; su una VPS più piccola aggiungi swap.
+- Versione vecchia dopo un aggiornamento: spegni la cache del proxy in aaPanel e svuotala; `index.html` non va tenuto in cache.
+- Non c'è login: chi conosce l'indirizzo entra. Per limitarlo, metti una password al sito in aaPanel.
+- Le mappe più dettagliate pesano fino a 11 MB l'una: con molte visite controlla il traffico incluso nella VPS.
 
 ## Sviluppo (Node 22 in Docker)
     alias n22='docker run --rm -it -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/app -w /app node:22-alpine'

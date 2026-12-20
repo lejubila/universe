@@ -1,0 +1,10 @@
+# Per il server pubblico: ascolta solo su questa macchina, davanti ci sta il reverse proxy con HTTPS.
+# docker compose -f docker-compose.vps.yml up -d --build
+name: universe-vps
+services:
+  web:
+    build: .
+    image: universe-vps
+    ports: ["127.0.0.1:${PORT:-8099}:80"]
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
