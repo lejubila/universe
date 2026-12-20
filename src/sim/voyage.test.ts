@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { totals, pathAt, easeEnds, moment } from './voyage'
+import { ShipId, totals, pathAt, easeEnds, moment, phaseOf, pilotSpeed, wormAt } from './voyage'
 import { bodyPos, eqRotation } from './ephemeris'
 import { LY, YEAR, DAY, C, AU, len, sub } from './units'
 const D = 4.2465 * LY
@@ -11,7 +11,22 @@ describe('voyage physics', () => {
     expect(totals('warp', D).t / DAY).toBeCloseTo(1.55, 2)
   })
   it('clocks are continuous and monotonic, also across the flip', () => {
-    let p = -1; for (let i = 0; i <= 1000; i++) { const x = D * i / 1000, m = moment('torch', x, D - x); expect(m.t).toBeGreaterThan(p); expect(m.v).toBeLessThan(C); p = m.t }
+    for (const ship of ['torch', 'fusion', 'sail'] as ShipId[]) for (const L of [D, 2e8]) { let p = -1, q = -1; for (let i = 0; i <= 1000; i++) { const x = L * i / 1000, m = moment(ship, x, L - x); expect(m.t).toBeGreaterThan(p); expect(m.tau).toBeGreaterThan(q); expect(m.v).toBeLessThan(C); expect(m.tau).toBeLessThanOrEqual(m.t * (1 + 1e-12)); p = m.t; q = m.tau } }
+  })
+  it('sail and fusion ships coast at their top speed', () => {
+    const s = totals('sail', D), f = totals('fusion', D)
+    expect(s.vmax / C).toBeCloseTo(.2, 6); expect(s.t / YEAR).toBeCloseTo(21.2, 1); expect(s.gamma).toBeCloseTo(1.0206, 3)
+    expect(f.vmax / C).toBeCloseTo(.1, 6); expect(f.t / YEAR).toBeCloseTo(44.4, 0)
+    expect(phaseOf('fusion', D * .01, D * .99)).toBe('acc'); expect(phaseOf('fusion', D / 2, D / 2)).toBe('cruise'); expect(phaseOf('fusion', D * .999, D * .001)).toBe('brake')
+    expect(totals('fusion', 2e8).vmax).toBeLessThan(.02 * C) // Mars is too close to reach top speed
+  })
+  it('the wormhole takes the same time to any distance and jumps while in the throat', () => {
+    expect(totals('worm', D).t).toBeCloseTo(totals('worm', 1e10 * LY).t, 6); expect(wormAt(0, D, 1e4, 1e4).x).toBe(0); expect(wormAt(1, D, 1e4, 1e4).rem).toBe(0)
+    expect(wormAt(.499, D, 1e4, 1e4).x).toBeLessThan(1e5); expect(wormAt(.5, D, 1e4, 1e4).rem).toBeLessThan(1e5)
+  })
+  it('manual flight never exceeds the ship, nor reaches the ground', () => {
+    const a = pilotSpeed('probe', 1, 1e6); expect(a.v).toBe(17); expect(a.rate).toBeCloseTo(9e5 / 17); expect(pilotSpeed('torch', 1, 1e3)).toEqual({ screen: 900, v: 900, rate: 1 })
+    let alt = 1e6; for (let i = 0; i < 3000; i++) alt -= pilotSpeed('warp', 1, alt).screen / 60; expect(alt).toBeGreaterThanOrEqual(0)
   })
   it('path is monotonic, hits both ends and is symmetric', () => {
     let p = -1

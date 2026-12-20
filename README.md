@@ -14,6 +14,9 @@ Esploratore 3D dell'universo nel browser (italiano/inglese). App statica: TypeSc
 - `src/sim/cosmos.ts`: espansione dell'universo, evoluzione del Sole, epoche della Terra. `src/engine/deep.ts`, `deepShaders.ts`: galassie, nebulose, buchi neri, cataloghi. `src/data/deep.ts`: oggetti del cielo profondo ed eventi della linea del tempo.
 - `scripts/deepsky.py`: rigenera galassie (2MRS), quasar (SDSS DR16Q), esopianeti (NASA Exoplanet Archive) e moti stellari; gli indirizzi dei dati sono nel file.
 - `scripts/{live,layout,card,deepcheck,perf}.mjs <url> <cartella>`: controlli sull'app servita (perf va eseguito da solo).
+- `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
+- `src/engine/ships.ts`: modelli delle navi e cabine. `src/engine/sound.ts`: suono sintetizzato nel browser, senza file audio.
+- `src/engine/shipLayer.ts`: disegna la nave a risoluzione piena sopra lo sfondo; sui dispositivi lenti si alleggerisce da solo.
 - `scripts/shots.mjs`: scatti di controllo con Playwright. Parametri URL: `?lang=it|en&q=low|med|high`.
 
 Fonti e licenze: vedi Crediti nell'app.

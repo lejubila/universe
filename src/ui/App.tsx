@@ -12,8 +12,11 @@ const store = { get: (k: string) => { try { return localStorage.getItem(k) } cat
 const q = new URLSearchParams(location.search)
 const SHIPS: { id: ShipId; name: string; tag: Key; d: [string, string] }[] = [
   { id: 'probe', name: 'Pioniera', tag: 'real', d: ['Sonda robotica a 17 km/s, come Voyager 1. Nessuno a bordo, solo pazienza.', 'A robotic probe at 17 km/s, like Voyager 1. Nobody on board, just patience.'] },
+  { id: 'sail', name: 'Brezza', tag: 'theory', d: ['Vela di pochi grammi spinta da un laser a terra, un quinto della velocità della luce. In realtà non avrebbe modo di frenare: l’arrivo è una licenza.', 'A sail of a few grams pushed by a laser on the ground, at a fifth of light speed. In reality it could not brake: the arrival is a liberty.'] },
+  { id: 'fusion', name: 'Dedalo', tag: 'theory', d: ['Fusione a impulsi: accelera per quasi due anni, poi procede a un decimo della velocità della luce. Per frenare si gira.', 'Pulsed fusion: it accelerates for almost two years, then coasts at a tenth of light speed. It turns around to brake.'] },
   { id: 'torch', name: 'Aurora', tag: 'theory', d: ['Propulsione ad antimateria, sempre a 1 g: accelera fino a metà strada, si gira e frena.', 'Antimatter drive at a constant 1 g: it accelerates to the midpoint, flips, and brakes.'] },
-  { id: 'warp', name: 'Meridiana', tag: 'fantasy', d: ['Nave a curvatura, 1.000 volte la velocità della luce. Pura immaginazione.', 'A warp ship at 1,000 times the speed of light. Pure imagination.'] } ]
+  { id: 'warp', name: 'Meridiana', tag: 'fantasy', d: ['Nave a curvatura, 1.000 volte la velocità della luce. Pura immaginazione.', 'A warp ship at 1,000 times the speed of light. Pure imagination.'] },
+  { id: 'worm', name: 'Soglia', tag: 'fantasy', d: ['Apre un wormhole ed esce altrove in un minuto, a qualsiasi distanza. Pura immaginazione.', 'It opens a wormhole and emerges elsewhere in a minute, at any distance. Pure imagination.'] } ]
 const FILMS = [30, 60, 120, 300]
 const nm = (e: Engine, id: string, l: Lang) => e.bodies.get(id)?.def.name[l] ?? ''
 
@@ -23,7 +26,7 @@ export function App() {
   useEffect(() => {
     let e: Engine, dead = false; const qual = (q.get('q') ?? store.get('quality') ?? (matchMedia('(pointer:coarse)').matches ? 'low' : 'med')) as Quality
     try { e = new Engine(cv.current!, lb.current!, ['low', 'med', 'high'].includes(qual) ? qual : 'med') } catch (x) { console.error(x); setErr('noGl'); return }
-    e.lang = lang; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
+    e.sound.on = store.get('sound') !== '0'; e.lang = lang; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
     return () => { dead = true; e.dispose() }
   }, [])
   useEffect(() => { document.documentElement.lang = lang; store.set('lang', lang); eng?.set({ lang }) }, [lang, eng])
@@ -36,14 +39,15 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
   const [info, setInfo] = useState(() => (store.get('info') ?? (innerWidth <= 760 ? '0' : '1')) === '1'), showInfo = (x: boolean) => { setInfo(x); store.set('info', x ? '1' : '0') }
   const flying = v.voyage?.state === 'flying', arrived = v.voyage?.state === 'arrived'
   const go = (id: string) => { setTrip(null); e.flyTo(id) }
+  const piloting = !!v.pilot, startPilot = () => { setTrip(null); e.sound.unlock(); e.pilot() }, sound = (x: boolean) => { store.set('sound', x ? '1' : '0'); e.setSound(x) }
   e.onPick = id => { if (!flying) { if (trip !== null) setTrip(id); else go(id) } }
-  const planning = trip !== null && !v.voyage, inFlight = !!v.voyage && !!v.ship
-  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || !info ? 0 : -.08, inFlight ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, info, eras, e])
-  const openTrip = (dest: string) => { setTrip(dest === v.focus ? (v.focus === 'proxima' ? 'sun' : 'proxima') : dest); e.park(e.ship?.id ?? 'torch') }
+  const planning = trip !== null && !v.voyage, inFlight = !!v.voyage && !!v.ship || piloting
+  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || !info ? 0 : -.08, piloting ? -.17 : inFlight ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, piloting, info, eras, e])
+  const openTrip = (dest: string) => { e.sound.unlock(); setTrip(dest === v.focus ? (v.focus === 'proxima' ? 'sun' : 'proxima') : dest); e.park(e.ship?.id ?? 'torch') }
   const closeTrip = () => { setTrip(null); e.leaveShip() }
-  useEffect(() => { const k = (x: KeyboardEvent) => { if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else e.set({ rate: v.rate ? 0 : 1 }) } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
+  useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else e.set({ rate: v.rate ? 0 : 1 }) } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
   return <>
-    {!flying && trip === null && <Finder e={e} v={v} lang={lang} go={go} />}
+    {!flying && !piloting && trip === null && <Finder e={e} v={v} lang={lang} go={go} />}
     {v.gone && !v.voyage && <p className="panel gone" role="status">{t(lang, 'gone', nm(e, v.focus, lang))}</p>}
     <div className="tools">
       <div className="seg" role="group" aria-label={t(lang, 'language')}>{(['it', 'en'] as Lang[]).map(l => <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
@@ -51,11 +55,13 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
       {menu && <div className="panel menu">
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
         <label><input type="checkbox" checked={v.orbits} onChange={x => e.set({ orbits: x.target.checked })} />{t(lang, 'orbits')}</label>
+        <label><input type="checkbox" checked={v.sound} onChange={x => sound(x.target.checked)} />{t(lang, 'sound')}</label>
         <div className="row"><span>{t(lang, 'quality')}</span><div className="seg">{(['low', 'med', 'high'] as Quality[]).map(k => <button key={k} aria-pressed={v.quality === k} onClick={() => { store.set('quality', k); e.set({ quality: k }) }}>{t(lang, k)}</button>)}</div></div>
         <p>{t(lang, 'help')}.</p><button className="link" onClick={() => { setCredits(true); setMenu(false) }}>{t(lang, 'credits')}</button></div>}
     </div>
-    {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} />}
-    {v.voyage && (flying || arrived && v.ship) && <Flight e={e} v={v} lang={lang} go={go} />}
+    {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} pilot={startPilot} />}
+    {v.pilot && <Pilot e={e} v={v} lang={lang} auto={() => openTrip(v.pilot!.aim ?? v.focus)} />}
+    {v.voyage && (flying || arrived && v.ship) && <Flight e={e} v={v} lang={lang} go={go} pilot={startPilot} />}
     {!v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
     {!flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
     {credits && <Credits lang={lang} close={() => setCredits(false)} />}
@@ -138,26 +144,37 @@ function Time({ e, v, lang, open, setOpen }: { e: Engine; v: View; lang: Lang; o
   return <>{open && <Eras e={e} v={v} lang={lang} close={() => setOpen(false)} />}<div className="time panel"><div className="date"><b>{d.date}</b><span>{d.time}</span></div><input type="range" min={0} max={RATES.length - 1} value={i} aria-label={t(lang, 'timeSpeed')} aria-valuetext={txt} onChange={x => e.set({ rate: RATES[+x.target.value] })} /><span className="rate">{txt}</span><button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(lang, 'eras')}</button><button className="btn" onClick={() => e.now()}>{t(lang, 'now')}</button></div></>
 }
 
-function Planner({ e, v, lang, dest, setDest, close, launched }: { e: Engine; v: View; lang: Lang; dest: string; setDest: (s: string) => void; close: () => void; launched: () => void }) {
+function Planner({ e, v, lang, dest, setDest, close, launched, pilot }: { pilot: () => void; e: Engine; v: View; lang: Lang; dest: string; setDest: (s: string) => void; close: () => void; launched: () => void }) {
   const [film, setFilm] = useState(60), ship = v.ship ?? 'torch', est = useMemo(() => Object.fromEntries(SHIPS.map(s => [s.id, e.estimate(dest, s.id)])) as Record<ShipId, ReturnType<Engine['estimate']>>, [dest, v.focus, v.ship]), c = est[ship]
   const near = useMemo(() => [...e.stars].filter(s => s.n !== 'Proxima Centauri').sort((a, b) => a.n.localeCompare(b.n)), [e])
   const choose = (x: string) => setDest(x.startsWith('*') ? e.ensureStar(near.find(s => s.i === +x.slice(1))!) : x), val = dest.startsWith('hyg') ? near.some(s => 'hyg' + s.i === dest) ? '*' + dest.slice(3) : dest : dest, long = c.t > 1e9 * 31557600, dd = e.bodies.get(dest)!.def, extra = !BODIES.includes(dd) && !DEEP.includes(dd) && !val.startsWith('*')
   const opts = (f: (b: BodyDef) => boolean, L = BODIES) => L.filter(b => b.id !== v.focus && !e.bodies.get(b.id)!.gone && f(b)).map(b => <option key={b.id} value={b.id}>{b.name[lang]}</option>)
-  return <aside className="panel plan"><header><h2>{t(lang, 'hangar')}</h2><button className="btn" onClick={close}>{t(lang, 'close')}</button></header>
-    <div className="ships">{SHIPS.map(s => <button key={s.id} aria-pressed={ship === s.id} onClick={() => e.park(s.id)}><b>{s.name}</b><small className={s.tag}>{t(lang, s.tag)}</small><span>{s.d[lang === 'it' ? 0 : 1]}</span><strong>{fmtDur(lang, est[s.id].t)}</strong></button>)}</div>
+  return <aside className="panel plan"><header><h2>{t(lang, 'hangar')}</h2><button className="btn" onClick={pilot}>{t(lang, 'pilot')}</button><button className="btn" onClick={close}>{t(lang, 'close')}</button></header>
+    <div className="ships">{SHIPS.map(s => <button key={s.id} aria-pressed={ship === s.id} onClick={() => e.park(s.id)}><b>{s.name}</b><small>{t(lang, s.tag)}</small><strong>{fmtDur(lang, est[s.id].t)}</strong>{ship === s.id && <span>{c.chase ? <i className="warn">{t(lang, 'chase', nm(e, dest, lang))}</i> : s.d[lang === 'it' ? 0 : 1]}</span>}</button>)}</div>
+    {c.chase && <p className="warn phone">{t(lang, 'chase', nm(e, dest, lang))}</p>}
     <label className="field">{t(lang, 'destination')}<select value={val} onChange={x => choose(x.target.value)}>{extra && <option value={dest}>{dd.name[lang]}</option>}<optgroup label={t(lang, 'holes')}>{opts(b => b.kind === 'hole', DEEP)}</optgroup><optgroup label={t(lang, 'galaxies')}>{opts(b => b.kind === 'galaxy', DEEP)}</optgroup><optgroup label={t(lang, 'nebulae')}>{opts(b => b.kind === 'nebula', DEEP)}</optgroup><optgroup label={t(lang, 'proximaSys')}>{opts(b => b.id.startsWith('proxima'))}</optgroup><optgroup label={t(lang, 'solar')}>{opts(b => !b.id.startsWith('proxima'))}</optgroup><optgroup label={t(lang, 'nearStars')}>{near.filter(s => 'hyg' + s.i !== v.focus).map(s => <option key={s.i} value={'*' + s.i}>{s.n}</option>)}</optgroup></select></label>
-    <div className="row"><span>{t(lang, 'film')}</span><div className="seg">{FILMS.map(f => <button key={f} aria-pressed={film === f} onClick={() => setFilm(f)}>{f < 60 ? `${f} s` : `${f / 60} min`}</button>)}</div></div>
-    <dl className="grid"><div><dt>{t(lang, 'distance')}</dt><dd>{fmtDist(lang, c.D)}</dd></div><div><dt>{t(lang, 'topSpeed')}</dt><dd>{fmtSpeed(lang, c.vmax)}</dd></div><div><dt>{t(lang, 'earthTime')}</dt><dd>{fmtDur(lang, c.t)}</dd></div><div><dt>{t(lang, 'shipTime')}</dt><dd>{fmtDur(lang, c.tau)}</dd></div></dl>
+    {ship !== 'worm' && <div className="row"><span>{t(lang, 'film')}</span><div className="seg">{FILMS.map(f => <button key={f} aria-pressed={film === f} onClick={() => setFilm(f)}>{f < 60 ? `${f} s` : `${f / 60} min`}</button>)}</div></div>}
+    <dl className="grid"><div><dt>{t(lang, 'distance')}</dt><dd>{fmtDist(lang, c.D)}</dd></div><div><dt>{t(lang, 'topSpeed')}</dt><dd>{ship === 'worm' ? t(lang, 'jump') : fmtSpeed(lang, c.vmax)}</dd></div><div><dt>{t(lang, 'earthTime')}</dt><dd>{fmtDur(lang, c.t)}</dd></div><div><dt>{t(lang, 'shipTime')}</dt><dd>{fmtDur(lang, c.tau)}</dd></div></dl>
     {long && <p className="warn" role="status">{t(lang, 'tooLong')}</p>}<button className="go" disabled={long} onClick={() => { e.start(dest, film); launched() }}>{t(lang, 'launch', nm(e, dest, lang))}</button></aside>
 }
 
-function Flight({ e, v, lang, go }: { e: Engine; v: View; lang: Lang; go: (id: string) => void }) {
+const Views = ({ e, v, lang }: { e: Engine; v: View; lang: Lang }) => <div className="seg" role="group" aria-label={t(lang, 'view')}>{[false, true].map(x => <button key={+x} aria-pressed={v.inside === x} onClick={() => e.setInside(x)}>{t(lang, x ? v.crew ? 'cabin' : 'camera_' : 'outside')}</button>)}</div>
+function Pilot({ e, v, lang, auto }: { e: Engine; v: View; lang: Lang; auto: () => void }) {
+  const p = v.pilot!, ship = SHIPS.find(s => s.id === v.ship)!, dt = fmtDate(lang, v.day), [hint, setHint] = useState(true); useEffect(() => { const h = setTimeout(() => setHint(false), 12000); return () => clearTimeout(h) }, [])
+  return <section className="flight pilot panel"><header><h2>{ship.name}</h2><p>{p.aim ? t(lang, 'aimed', nm(e, p.aim, lang)) : dt.date}</p></header>
+    <div className="clocks"><div><dt>{t(lang, 'speed')}</dt><dd>{fmtSpeed(lang, p.v)}</dd></div><div><dt>{t(lang, 'near', nm(e, p.near, lang))}</dt><dd>{fmtDist(lang, p.alt)}</dd></div>{p.rate > 1.5 && <div><dt>{t(lang, 'timeX')}</dt><dd>{fmtDur(lang, p.rate)} {t(lang, 'perSec')}</dd></div>}</div>
+    <div className="row throttle"><span>{t(lang, 'throttle')}</span><input type="range" min={0} max={1} step={.01} value={p.throttle} aria-label={t(lang, 'throttle')} aria-valuetext={`${Math.round(p.throttle * 100)}%`} onChange={x => e.throttle(+x.target.value)} /><button className="btn" onClick={() => e.throttle(0)}>{t(lang, 'stop')}</button></div>
+    {hint && <p className="hint">{t(lang, e.phone ? 'hintTouch' : 'hintKeys')}</p>}
+    <div className="acts"><Views e={e} v={v} lang={lang} /><button className="btn" onClick={auto}>{t(lang, 'autopilot')}</button><button className="btn" onClick={() => e.leaveShip()}>{t(lang, 'leave')}</button></div></section>
+}
+function Flight({ e, v, lang, go, pilot }: { pilot: () => void; e: Engine; v: View; lang: Lang; go: (id: string) => void }) {
   const y = v.voyage!, to = nm(e, y.dest, lang), done = y.state === 'arrived', dt = fmtDate(lang, v.day)
   return <section className={'flight panel' + (done ? ' done' : '')}>
-    <header><h2>{done ? t(lang, 'arrived', to) : `${nm(e, y.origin, lang)} → ${to}`}</h2><p>{done ? `${dt.date}${dt.time ? ', ' + dt.time : ''}` : t(lang, y.phase === 'acc' ? 'accelerating' : y.phase === 'brake' ? 'braking' : 'cruising')}</p></header>
-    <div className="clocks"><div><dt>{t(lang, 'shipTime')}</dt><dd>{fmtDur(lang, y.tau)}</dd></div><div><dt>{t(lang, 'earthTime')}</dt><dd>{fmtDur(lang, y.t)}</dd></div>{!done && <><div><dt>{t(lang, 'speed')}</dt><dd>{fmtSpeed(lang, y.v)}</dd></div><div><dt>{t(lang, 'remaining')}</dt><dd>{fmtDist(lang, y.rem)}</dd></div>{y.ship === 'torch' && <div><dt>{t(lang, 'dilation')}</dt><dd>{num(lang, y.gamma)}×</dd></div>}</>}</div>
+    <header><h2>{done ? t(lang, 'arrived', to) : `${nm(e, y.origin, lang)} → ${to}`}</h2><p>{done ? `${dt.date}${dt.time ? ', ' + dt.time : ''}` : t(lang, y.turn === 1 ? 'turning' : y.phase === 'acc' ? 'accelerating' : y.phase === 'brake' ? 'braking' : y.phase === 'cruise' ? 'cruising' : y.phase)}</p></header>
+    <div className="clocks"><div><dt>{t(lang, 'shipTime')}</dt><dd>{fmtDur(lang, y.tau)}</dd></div><div><dt>{t(lang, 'earthTime')}</dt><dd>{fmtDur(lang, y.t)}</dd></div>{!done && <><div><dt>{t(lang, 'speed')}</dt><dd>{y.ship === 'worm' ? t(lang, 'jump') : fmtSpeed(lang, y.v)}</dd></div><div><dt>{t(lang, 'remaining')}</dt><dd>{fmtDist(lang, y.rem)}</dd></div>{y.gamma > 1.005 && <div><dt>{t(lang, 'dilation')}</dt><dd>{num(lang, y.gamma)}×</dd></div>}</>}</div>
     {!done && <progress value={y.w} max={1} aria-label={to} />}
-    <div className="acts">{done ? <button className="go" onClick={() => go(y.dest)}>{t(lang, 'explore', to)}</button> : <><button className="btn" onClick={() => e.togglePause()}>{t(lang, y.paused ? 'resume' : 'pause')}</button><button className="btn" onClick={() => e.abort()}>{t(lang, 'abort')}</button></>}</div></section>
+    {y.turn > 0 && <p className="hint">{t(lang, v.inside ? 'turnedIn' : 'turned', to)}</p>}
+    <div className="acts">{done ? <><button className="go" onClick={() => go(y.dest)}>{t(lang, 'explore', to)}</button><button className="btn" onClick={pilot}>{t(lang, 'pilot')}</button></> : <><Views e={e} v={v} lang={lang} /><button className="btn" onClick={() => e.togglePause()}>{t(lang, y.paused ? 'resume' : 'pause')}</button><button className="btn" onClick={() => e.abort()}>{t(lang, 'abort')}</button></>}</div></section>
 }
 
 function Credits({ lang, close }: { lang: Lang; close: () => void }) {

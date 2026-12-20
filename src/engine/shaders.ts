@@ -194,3 +194,22 @@ export const streakVert = LV + `attribute float tip; uniform float uOff,uLen,uSp
 export const streakFrag = LF + `uniform float uPower; varying float vA; void main(){
  #include <logdepthbuf_fragment>
  gl_FragColor=vec4(vec3(.6,.78,1.)*vA*uPower,1.); }`
+
+const DREAM = `float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p,float per){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=mod(i.x,per),b=mod(i.x+1.,per);return mix(mix(h1(vec2(a,i.y)),h1(vec2(b,i.y)),f.x),mix(h1(vec2(a,i.y+1.)),h1(vec2(b,i.y+1.)),f.x),f.y);}`
+/** Inside of the wormhole: an imagined tunnel around the ship, seen from inside a long ellipsoid. */
+export const tunnelFrag = LF + DREAM + `uniform float uT,uPower; varying vec3 vO; void main(){
+ #include <logdepthbuf_fragment>
+ vec3 d=normalize(vO*vec3(1.,1.,4.)); float r=length(d.xy)+1e-4,a=atan(d.y,d.x)/6.2831853+.5,z=d.z/r; float tw=a+z*.018; vec2 p=vec2(tw*24.,z*1.1+uT*5.);
+ float n=vn(p,24.)*.55+vn(p*vec2(2.,2.)+7.,48.)*.3+vn(p*vec2(4.,3.)+3.,96.)*.15; float line=pow(vn(vec2(tw*160.,z*.35+uT*3.),160.),7.)*1.6; float k=smoothstep(.32,.85,n);
+ vec3 c=mix(vec3(.015,.03,.12),vec3(.16,.34,.95),k); c=mix(c,vec3(1.1,.62,.28),smoothstep(.62,.9,n)*.7); c+=vec3(.6,.8,1.2)*line; float end=exp(-r*9.); c=c*(1.-end)*smoothstep(0.,.35,r)+vec3(1.,.93,.82)*end*1.5; gl_FragColor=vec4(c*.8,uPower); }`
+/** Mouth of the wormhole: a sphere through which another sky shows. */
+export const mouthFrag = LF + DREAM + `uniform float uT,uPower; varying vec3 vO,vN2,vV; void main(){
+ #include <logdepthbuf_fragment>
+ vec3 n=normalize(vN2),v=normalize(vV); float m=clamp(dot(n,v),0.,1.); vec3 q=refract(-v,n,.55); q=reflect(q,n); vec2 p=q.xy/(1.35+q.z)+4.;
+ float g=vn(p*5.+vec2(0.,uT*.1),512.)*.6+vn(mat2(.8,.6,-.6,.8)*p*13.,512.)*.4; float s=0.; for(int i=0;i<2;i++){ vec2 w=p*(i==0?34.:71.)+float(i)*17.,k=floor(w); float h=h1(k); vec2 o=fract(w)-.5-(vec2(h1(k+3.1),h1(k+7.7))-.5)*.7; s+=step(.6,h)*exp(-dot(o,o)*(260.+400.*h))*2.2*h; } vec3 c=mix(vec3(.01,.015,.05),vec3(.35,.25,.6),smoothstep(.45,.9,g))+vec3(1.,.75,.45)*smoothstep(.68,.95,g)*.6+s;
+ float rim=pow(1.-m,3.); c+=mix(vec3(.4,.65,1.4),vec3(1.4,.95,.55),.5+.5*sin(uT*1.3+p.x*12.))*rim*1.5; gl_FragColor=vec4(c,uPower*smoothstep(0.,.12,m)); }`
+/** Light pushing the sail: a faint beam from behind. */
+export const beamFrag = LF + `uniform float uT,uPower; varying vec3 vO,vN2,vV; void main(){
+ #include <logdepthbuf_fragment>
+ float e=abs(dot(normalize(vN2),normalize(vV))); gl_FragColor=vec4(vec3(1.,.28,.16)*pow(e,2.5)*uPower*(.2+.025*sin(uT*31.+vO.y*9.))*smoothstep(1.,.1,-vO.y),1.); }`
