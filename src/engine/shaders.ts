@@ -26,6 +26,9 @@ varying vec3 vP,vN,vO; varying vec2 vUv;
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 #ifdef HD
 uniform sampler2D uHdA,uHdB; uniform vec4 uWinA,uWinB; uniform float uValA[16],uValB[16];
+#ifdef HD3
+uniform sampler2D uHdC; uniform vec4 uWinC; uniform float uValC[16];
+#endif
 // Weight of a tile window at this point: inside it, tile loaded, and only where a pixel is not larger than the map's own detail
 #define HDW(win,val,w) { vec2 p=vec2(fract(uv.x),1.-uv.y)*win.zw,r=vec2(mod(p.x-win.x,win.z),p.y-win.y),c=mod(floor(p),4.),d=win.zw*512.; float t=max(length(dx*d),length(dy*d)); vec2 e=min(r,4.-r); if(win.y<.5)e.y=4.-r.y; if(win.y>win.w-4.5)e.y=r.y; w=val[int(c.y*4.+c.x)]*smoothstep(0.,.2,min(e.x,e.y))*(1.-smoothstep(1.4,2.6,t)); }
 #endif
@@ -56,7 +59,11 @@ void main(){
  #else
  alb=mix(uColor*.6,texture2D(uMap,uv).rgb,uHasMap);
  #ifdef HD
- { vec2 dx=dFdx(vUv),dy=dFdy(vUv); float a,b; HDW(uWinA,uValA,a) HDW(uWinB,uValB,b) vec2 q=vec2(uv.x,1.-uv.y); if(a>0.){ vec4 h=texture2D(uHdA,q*uWinA.zw*.25); alb=mix(alb,h.rgb,a); hw=a; wat=(1.-h.a)*1.275; } if(b>0.){ vec4 h=texture2D(uHdB,q*uWinB.zw*.25); alb=mix(alb,h.rgb,b); wat=mix(wat,(1.-h.a)*1.275,hw>0.?b:1.); hw=max(hw,b); } det=1.+a*(1.-b)+3.*b; }
+ { vec2 dx=dFdx(vUv),dy=dFdy(vUv); float a,b; HDW(uWinA,uValA,a) HDW(uWinB,uValB,b) vec2 q=vec2(uv.x,1.-uv.y); if(a>0.){ vec4 h=texture2D(uHdA,q*uWinA.zw*.25); alb=mix(alb,h.rgb,a); hw=a; wat=(1.-h.a)*1.275; } if(b>0.){ vec4 h=texture2D(uHdB,q*uWinB.zw*.25); alb=mix(alb,h.rgb,b); wat=mix(wat,(1.-h.a)*1.275,hw>0.?b:1.); hw=max(hw,b); } det=1.+a*(1.-b)+3.*b;
+ #ifdef HD3
+ HDW(uWinC,uValC,a) if(a>0.){ vec4 h=texture2D(uHdC,q*uWinC.zw*.25); alb=mix(alb,h.rgb,a); wat=mix(wat,(1.-h.a)*1.275,hw>0.?a:1.); hw=max(hw,a); det=mix(det,8.,a); }
+ #endif
+ }
  #endif
  alb*=uGain; alb=mix(vec3(lum(alb)),alb,uSat);
  #endif
@@ -65,7 +72,8 @@ void main(){
  { float la=lum(alb); vec3 bare=vec3(.4,.29,.2)*(.45+1.1*la)*(.8+.5*fbm(o*9.)); alb=mix(alb,bare,(1.-sea)*(1.-uEra.z)*(1.-smoothstep(.55,.75,la))); alb=mix(alb,vec3(.36,.3,.24)*(.55+.8*fbm(o*6.)),sea*(1.-uEra.y)); alb=mix(alb,vec3(.8,.86,.92)*(.8+.35*fbm(o*14.)),uIce*(.93-.12*(1.-sea)));
   if(uEra.x>0.){ float n=fbm(o*3.4+2.),m=fbm(o*11.+n*3.),k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.8*smoothstep(.45,.7,m); alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uEra.x); glow=vec3(2.6,.62,.1)*k*uEra.x; } }
  vec3 nt=texture2D(uNormal,uv).xyz*2.-1.; N=normalize(N+(E*nt.x-(-B)*nt.y)*2.2*(1.-ocean));
- alb=mix(alb*1.1,alb*vec3(.45,.42,.4),ocean);
+ { vec3 lo=texture2D(uMap,uv,4.).rgb; float k=clamp((lum(alb)+.02)/(lum(lo)*uGain+.02),.62,1.6); // clarity: land stands out against its own surroundings, at any distance
+  vec3 land=pow(max(alb,0.),vec3(1.2))*1.08*mix(1.,pow(k,.75),uHasMap*uEra.z*(1.-uIce)); land*=1.-.34*smoothstep(.22,.6,lum(land)); alb=mix(land,alb*vec3(.45,.42,.4),ocean); }
  #endif
  #ifdef BUMP
  if(uBump>0.&&uHasMap>.5){ vec2 px=max(vec2(1./2048.),fwidth(vUv)*vec2(.7)); px=min(px,vec2(.01));

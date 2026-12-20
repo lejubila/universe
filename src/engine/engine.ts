@@ -16,7 +16,7 @@ import { Story, storiesFor } from '../data/stories'
 import { Form, Genesis } from './genesis'
 import { Ship, makeShip } from './ships'
 import { Sound } from './sound'
-import { Surface, hasTiles, tileUniforms } from './surface'
+import { Surface, hasThird, hasTiles, tileUniforms } from './surface'
 import { OrbitLine } from './orbitLine'
 import { SHIP, ShipOutput } from './shipLayer'
 
@@ -27,10 +27,11 @@ const orbOf = (day: number) => Math.abs(day) < 4e6 ? day : day % 36525
 export const RATES = [-1e8 * YR, -1e6 * YR, -1e3 * YR, -YR, -2592000, -86400, -3600, 0, 1, 60, 3600, 86400, 2592000, YR, 1e3 * YR, 1e6 * YR, 1e8 * YR]
 /** Pixel ratio cap, MSAA samples, atmosphere steps, texture size (k). Phones get their own budget. */
 /** Low quality on a computer draws at most this many pixels, whatever the screen size. */
-const LOW_PIXELS = 1e6
+/** Pixels drawn at low quality on a computer: gas clouds and galaxies cost much more per pixel than solid bodies. */
+const LOW_PIXELS = { heavy: 1e6, solid: 2.1e6 }
 interface Profile { pr: number; msaa: number; steps: number; tex: number }
 const DESKTOP: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 2 }, med: { pr: 1.5, msaa: 4, steps: 14, tex: 4 }, high: { pr: 2, msaa: 4, steps: 22, tex: 8 } }
-const PHONE: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 2 }, med: { pr: 1.3, msaa: 0, steps: 8, tex: 4 }, high: { pr: 1.6, msaa: 0, steps: 10, tex: 4 } }
+const PHONE: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 2 }, med: { pr: 1.3, msaa: 0, steps: 8, tex: 4 }, high: { pr: 2, msaa: 0, steps: 10, tex: 4 } }
 export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv: number; s: string; c: string }
 export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; turn: 0 | 1 | 2; phase: 'acc' | 'brake' | 'cruise' | 'opening' | 'throat' | 'leaving' }
 export interface PilotView { v: number; rate: number; throttle: number; aim: string | null; near: string; alt: number }
@@ -120,7 +121,7 @@ export class Engine {
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
     const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''
-    if (hasTiles(def.id)) { defines.HD = ''; Object.assign(U, tileUniforms()) }
+    if (hasTiles(def.id)) { defines.HD = ''; if (hasThird(def.id)) defines.HD3 = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
     const f = def.flat ?? [1, 1, 1]; group.scale.set(def.R * f[0], def.R * f[1], def.R * f[2]); this.scene.add(group)
     const b: Body = { R0: def.R, K0: def.kelvin, M0: def.absM, def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [] }
@@ -219,8 +220,9 @@ export class Engine {
   }
   private stream(b: Body) {
     const d = b.def, hi = this.prof.tex, big = b.px > 150 ? hi : b.px < 60 ? 2 : Math.min(hi, b.want || 2); b.want = big; if (!d.tex) return
-    this.request(b, 'uMap', d.tex, d.max!, big)
-    if (d.id === 'earth') { this.request(b, 'uNight', 'earth_night', 8, big); this.request(b, 'uClouds', 'earth_clouds', 8, big); this.request(b, 'uSpec', 'earth_spec', 2, 2); this.request(b, 'uNormal', 'earth_normal', 2, 2) }
+    const near = d.id === this.focus && b.px > 220 ? Math.max(big, 4) : big // even at low quality, the body that fills the screen gets a decent map
+    this.request(b, 'uMap', d.tex, d.max!, near)
+    if (d.id === 'earth') { this.request(b, 'uNight', 'earth_night', 8, big); this.request(b, 'uClouds', 'earth_clouds', 8, near); this.request(b, 'uSpec', 'earth_spec', 2, 2); this.request(b, 'uNormal', 'earth_normal', 2, 2) }
     if (d.ring && !b.level.ring) { b.level.ring = 1; this.texture('saturn_ring').then(t => { t.wrapS = THREE.ClampToEdgeWrapping; t.needsUpdate = true; b.mat.uniforms.uRing.value = t }) }
   }
 
@@ -248,6 +250,10 @@ export class Engine {
   }
   /** Nebulae and black holes cost more than planets: the resolution lost there is given back on leaving. */
   private rescale(id: string) { const a = this.bodies.get(this.focus)?.def.deep, b = this.bodies.get(id)!.def.deep; if (!a && b) this.fullScale = this.scale; else if (a && !b && this.scale < this.fullScale) { this.scale = this.fullScale; this.times = []; this.resize() } }
+  private heavy = false
+  private weigh() { const h = !!this.bodies.get(this.focus)?.def.deep; if (h === this.heavy) return; this.heavy = h; if (this.quality !== 'low' || this.phone) return; if (h) this.scale = Math.min(1, this.scale * 1.45); this.times = []; this.resize() }
+  /** Size of the picture really drawn, before it is stretched to the screen. */
+  get drawn() { return [Math.round(this.w * this.base), Math.round(this.h * this.base)] }
   private fullScale = 1; private lowered = -1e9; private raised = -1e9; private failures = 0
   /** A slow moment must not spoil the picture for good: when the scene changes, full quality is tried again. Devices that fail three times stay at the level that works. */
   private recover() { if (this.scale >= 1 && !this.noMsaa || this.failures >= 3 || this.T - this.lowered < 4) return; this.raised = this.T; this.scale = this.fullScale = 1; this.times = []; if (this.noMsaa) { this.noMsaa = false; this.buildComposer() } this.resize() }
@@ -428,7 +434,7 @@ export class Engine {
       if (i < 400 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist) * Math.min(1, 1e15 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
       this.placeOrbit(b)
     }
-    this.hd.update(this.bodies.get(this.focus), dt)
+    this.weigh(); this.hd.update(this.bodies.get(this.focus), dt)
     this.dots.geometry.setDrawRange(0, i); for (const k of ['position', 'color', 'mag', 'fade']) da[k].needsUpdate = true
     if (!this.ship) { this.power = 0; this.sound.update(null, dt) }
     this.starU.uCam.value.set(this.camPos[0] / PC, this.camPos[1] / PC, this.camPos[2] / PC)
@@ -490,7 +496,7 @@ export class Engine {
   /** Pixels of the background image; the canvas itself can be larger when a ship is on screen. */
   frameSize() { return new THREE.Vector2(Math.floor(this.w * this.base), Math.floor(this.h * this.base)) }
   resize() {
-    const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.prof.pr, this.quality === 'low' && !this.phone ? Math.sqrt(LOW_PIXELS / (this.w * this.h)) : 9) * this.scale
+    const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.prof.pr, this.quality === 'low' && !this.phone ? Math.sqrt((this.heavy ? LOW_PIXELS.heavy : LOW_PIXELS.solid) / (this.w * this.h)) : 9) * this.scale
     this.cam.aspect = this.w / this.h; this.cam.fov = this.w < this.h ? 58 : 45; this.cam.updateProjectionMatrix(); const full = this.out.ratio(this.w, this.h, this.phone); this.base = pr; this.sharp = !!this.ship && !this.out.off && (pr < full * .98 || !this.composer.renderTarget1.samples); const cr = this.sharp ? Math.max(pr, full) : pr; if (this.sharp) this.out.fit(this.w * cr, this.h * cr); this.renderer.setPixelRatio(cr); this.renderer.setSize(this.w, this.h, false); this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); this.starU.uPr.value = pr; this.lineRes.value.set(this.w * pr, this.h * pr); this.lineW.value = Math.max(1, 1.15 * pr)
   }
 }
