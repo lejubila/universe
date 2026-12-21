@@ -20,10 +20,12 @@ const EXO: Record<string, [number, number, number]> = { proximab: [.04856 * AU, 
 export const period = (id: string): number => P[id]?.[1] ?? GAL[id] ?? (id === 'moon' ? 27.321661 : MOONS[id]?.[2] ?? EXO[id]?.[1] ?? (KEP[id] ? 365.256 * KEP[id][0] ** 1.5 : 0))
 const wrap = (t: number, p: number) => Math.abs(t) <= SPAN ? t : t - Math.round(t / p) * p
 
+/** IAU (WGCCRE 2015) pole and prime meridian for bodies astronomy-engine does not orient: [ra, dec, W0, degrees per day]. Ceres: Kait crater on longitude 0, as in the Dawn maps. */
+const IAU: Record<string, number[]> = { ceres: [291.418, 66.764, 170.65, 952.1532714] }
 export function eqRotation(id: string, t: number) {
-  const b = id === 'sun' ? Body.Sun : id === 'moon' ? Body.Moon : P[id]?.[0]; if (!b) return null
-  const ax = RotationAxis(b, MakeTime(Math.abs(t) > SPAN ? t % SPAN : t)), a = ax.ra * 15 * RAD, w = ax.spin * RAD
-  const n: V3 = [ax.north.x, ax.north.y, ax.north.z], q: V3 = [-Math.sin(a), Math.cos(a), 0], e = cross(n, q), c = Math.cos(w), s = Math.sin(w)
+  const I = IAU[id], b = id === 'sun' ? Body.Sun : id === 'moon' ? Body.Moon : P[id]?.[0]; if (!b && !I) return null
+  const d = Math.abs(t) > SPAN ? t % SPAN : t, ax = I ? null : RotationAxis(b!, MakeTime(d)), a = (I ? I[0] : ax!.ra * 15) * RAD, dc = I ? I[1] * RAD : 0, w = (I ? (I[2] + I[3] * d) % 360 : ax!.spin) * RAD
+  const n: V3 = I ? [Math.cos(dc) * Math.cos(a), Math.cos(dc) * Math.sin(a), Math.sin(dc)] : [ax!.north.x, ax!.north.y, ax!.north.z], q: V3 = [-Math.sin(a), Math.cos(a), 0], e = cross(n, q), c = Math.cos(w), s = Math.sin(w)
   return { north: eqToWorld(...n), prime: eqToWorld(q[0] * c + e[0] * s, q[1] * c + e[1] * s, q[2] * c + e[2] * s) }
 }
 const planes: Record<string, { u: V3; v: V3; n: V3 }> = {}
@@ -63,6 +65,6 @@ export function rotation(id: string, t: number): { north: V3; prime: V3 } {
     let n: V3 = MOONS[id] ? plane(p, MOONS[id][3]).n : EXO[id] ? [0, 1, 0] : eqRotation(p, t)!.north
     const k = dot(n, to); n = norm([n[0] - to[0] * k, n[1] - to[1] * k, n[2] - to[2] * k]); return { north: n, prime: to }
   }
-  const h = ({ ceres: 9.07, haumea: 3.915, makemake: 22.83, eris: 378.9 } as Record<string, number>)[id] ?? 600, a = (t * 24 / h % 1) * 2 * Math.PI
+  const h = ({ haumea: 3.915, makemake: 22.83, eris: 378.9 } as Record<string, number>)[id] ?? 600, a = (t * 24 / h % 1) * 2 * Math.PI
   return { north: [0, 1, 0], prime: [Math.cos(a), 0, -Math.sin(a)] }
 }

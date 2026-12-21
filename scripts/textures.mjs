@@ -5,7 +5,7 @@ const O='public/textures'; mkdirSync(O,{recursive:true})
 const M={sun:['8k_sun.jpg',4],mercury:['8k_mercury.jpg',8],venus:['4k_venus_atmosphere.jpg',4],earth:['8k_earth_daymap.jpg',8],
 earth_night:['8k_earth_nightmap.jpg',8],earth_clouds:['8k_earth_clouds.jpg',8,'g'],earth_normal:['2k_earth_normal_map.tif',2,'n'],earth_spec:['2k_earth_specular_map.tif',2,'g'],
 moon:['8k_moon.jpg',8],mars:['8k_mars.jpg',8],jupiter:['8k_jupiter.jpg',8],saturn:['8k_saturn.jpg',8],uranus:['2k_uranus.jpg',2],neptune:['2k_neptune.jpg',2],
-ceres:['4k_ceres_fictional.jpg',4],eris:['4k_eris_fictional.jpg',4],haumea:['4k_haumea_fictional.jpg',4],makemake:['4k_makemake_fictional.jpg',4],
+ceres:['ceres_dawn.jpg',8],eris:['4k_eris_fictional.jpg',4],haumea:['4k_haumea_fictional.jpg',4],makemake:['4k_makemake_fictional.jpg',4],
 europa:['europa.jpg',8],ganymede:['ganymede.jpg',2],iapetus:['iapetus.jpg',4],pluto:['pluto.jpg',4,'fill'],charon:['charon.jpg',4,'fill'],io:['io.jpg',2,'fill'],
 enceladus:['enceladus.jpg',4],triton:['triton.jpg',4,'fill'],callisto:['callisto.png',4],rhea:['rhea.jpg',4]}
 // Never-imaged regions are black in the source maps: fill them with colour diffused from nearby terrain

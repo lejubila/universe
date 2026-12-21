@@ -1,10 +1,10 @@
-// Fine surface tiles around the point in view: node scripts/tiles.mjs [earth|moon|mars|mercury] [--finest]. Needs raw/hd (see hdprep.mjs) and raw/tex.
+// Fine surface tiles around the point in view: node scripts/tiles.mjs [earth|moon|mars|mercury|ceres] [--finest]. Needs raw/hd (see hdprep.mjs) and raw/tex.
 // Colours stay those of the 8k base map: only the detail the base cannot hold is added, so tiles and base join without seams.
 // --finest writes only the most detailed level and leaves the others as they are.
 import sharp from 'sharp'; import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync } from 'fs'
 sharp.concurrency(3); sharp.cache(false)
 const T = 512, S = 8192, big = { limitInputPixels: false }, OUT = 'src/data/tiles.json', fit = { fit: 'fill' }
-const M = { earth: ['earth_32k.tif', '8k_earth_daymap.jpg', 64, 72, 1.4], moon: ['moon_32k.tif', '8k_moon.jpg', 32, 66, 1.2], mars: ['mars_32k.tif', '8k_mars.jpg', 32, 70, 1.2], mercury: ['mercury_32k.tif', '8k_mercury.jpg', 32, 66, 1.2] }
+const M = { earth: ['earth_32k.tif', '8k_earth_daymap.jpg', 64, 72, 1.4], moon: ['moon_32k.tif', '8k_moon.jpg', 32, 66, 1.2], mars: ['mars_32k.tif', '8k_mars.jpg', 32, 70, 1.2], mercury: ['mercury_32k.tif', '8k_mercury.jpg', 32, 66, 1.2], ceres: ['ceres_16k.tif', 'ceres_dawn.jpg', 16, 66, 1.2] }
 const finest = process.argv.includes('--finest'), only = process.argv.slice(2).filter(x => x in M)
 for (const [id, [src, base, K, q, min]] of Object.entries(M)) {
   if (only.length && !only.includes(id)) continue

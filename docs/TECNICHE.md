@@ -24,12 +24,14 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 ## 3. Sistema solare
 
 - **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
-- **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
-- **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte e Mercurio ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
+- **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, Eris, Haumea, Makemake, anelli e Via Lattea; le mappe di questi tre pianeti nani sono inventate, perché nessuna sonda li ha visitati. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
+- **Cerere:** mosaico globale della sonda Dawn, camera FC, elaborato dal DLR (febbraio 2016, 140 m per pixel, pubblico dominio, distribuito dall'USGS). È in bianco e nero, come Cerere appare quasi grigia. Le ombre vicino ai poli sono quelle delle foto, scattate con il Sole basso. L'orientamento segue l'IAU (rapporto WGCCRE 2015): il meridiano zero passa per il cratere Kait, come nella mappa e nel catalogo dei nomi.
+- **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte, Mercurio e Cerere ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
   - Terra: NASA GIBS Blue Marble Shaded Relief.
   - Luna: NASA Moon Trek, mosaico LRO WAC.
   - Marte: NASA Mars Trek, mosaico Viking MDIM 2.1.
   - Mercurio: NASA Mercury Trek, mosaico MESSENGER MDIS BDR a 166 m per pixel, in bianco e nero: il colore resta quello della mappa di base.
+  - Cerere: lo stesso mosaico Dawn della mappa di base, a 16k (circa 180 m per pixel).
   - Sono tutte fonti di pubblico dominio. `scripts/hdprep.mjs` unisce i riquadri scaricati e `scripts/tiles.mjs` produce `public/tiles/`.
   - Dei riquadri si tiene solo il dettaglio che la mappa di base non contiene; i colori restano quelli della mappa di base, così non si vedono giunture. Nascono solo dove il dettaglio aggiunto conta. L'elenco di quelli esistenti è in `src/data/tiles.json`.
 - **Atmosfere:** diffusione della luce (Rayleigh e Mie, singola diffusione) calcolata nello shader. I coefficienti sono in `src/data/bodies.ts`.
@@ -37,7 +39,7 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
   - Fuori dalla Terra: Gazetteer of Planetary Nomenclature dell'IAU, curato dall'USGS (pubblico dominio), per 16 corpi. Sono i nomi ufficiali con tipo, coordinate, diametro misurato e origine del nome; si tralasciano i crateri minori indicati con una lettera (per esempio "Tycho R"). L'origine del nome esiste solo in inglese.
   - Terra: Natural Earth 10m (pubblico dominio): oceani e mari, regioni fisiche, vette, laghi, capitali e città sopra i 2 milioni di abitanti, con i nomi italiani del dataset. La dimensione usata per decidere quali nomi mostrare è stimata dal contorno, dall'altezza o dalla popolazione, e non compare nella scheda.
   - Sulla superficie si vedono i nomi dei luoghi abbastanza grandi sullo schermo e rivolti verso chi guarda, senza sovrapporsi. Compaiono solo per il corpo com'è oggi; le città solo tra il 1900 e il 2200.
-  - Cerere ha una mappa ipotetica: i suoi luoghi sono nell'elenco ma non scritti sulla superficie. Su Venere e Titano i nomi stanno sopra le nubi, perché la superficie è stata mappata con radar e infrarosso.
+  - Su Venere e Titano i nomi stanno sopra le nubi, perché la superficie è stata mappata con radar e infrarosso.
 - **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali.
 - **Nuvole terrestri:** mappa reale, con bordi resi più frastagliati dal rumore.
 - **Dati delle schede:** valori fisici pubblicati (masse, raggi, periodi, temperature) in `src/data/bodies.ts` e `src/data/details.ts`.
