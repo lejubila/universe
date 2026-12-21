@@ -26,12 +26,19 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
 - **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, Eris, Haumea, Makemake, anelli e Via Lattea; le mappe di questi tre pianeti nani sono inventate, perché nessuna sonda li ha visitati. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
 - **Cerere:** mosaico globale della sonda Dawn, camera FC, elaborato dal DLR (febbraio 2016, 140 m per pixel, pubblico dominio, distribuito dall'USGS). È in bianco e nero, come Cerere appare quasi grigia. Le ombre vicino ai poli sono quelle delle foto, scattate con il Sole basso. L'orientamento segue l'IAU (rapporto WGCCRE 2015): il meridiano zero passa per il cratere Kait, come nella mappa e nel catalogo dei nomi.
-- **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte, Mercurio e Cerere ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
+- **Lune di Giove e Saturno, Tritone, Plutone e Caronte:** mappe a 8k preparate da `scripts/moonprep.mjs`.
+  - Il dettaglio viene dai mosaici globali USGS in bianco e nero (pubblico dominio): Io e Ganimede 1 km per pixel (Galileo e Voyager), Callisto 1 km, Encelado 110 m (Cassini), Plutone e Caronte 300 m (New Horizons).
+  - Il colore resta quello delle mappe già in uso, che hanno meno dettaglio ma colori uniformi: ogni punto è colore × (grigio / grigio sfocato alla risoluzione della mappa a colori). Io usa il mosaico USGS a colori; Encelado resta in bianco e nero, come appare a occhio.
+  - Le longitudini sono riportate tutte a −180° sul bordo sinistro, leggendo il meridiano centrale di ogni GeoTIFF, e controllate con i nomi dei luoghi.
+  - Io ed Europa hanno superfici giovani, rinnovate da vulcani e ghiaccio: da vicino non si aggiungono crateri inventati (`young` in `src/data/bodies.ts`).
+  - Titano resta com'è: l'unica mappa dettagliata è radar e non mostra l'aspetto visibile.
+- **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte, Mercurio, Cerere, Europa, Ganimede, Callisto, Encelado, Tritone, Plutone e Caronte ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
   - Terra: NASA GIBS Blue Marble Shaded Relief.
   - Luna: NASA Moon Trek, mosaico LRO WAC.
   - Marte: NASA Mars Trek, mosaico Viking MDIM 2.1.
   - Mercurio: NASA Mercury Trek, mosaico MESSENGER MDIS BDR a 166 m per pixel, in bianco e nero: il colore resta quello della mappa di base.
   - Cerere: lo stesso mosaico Dawn della mappa di base, a 16k (circa 180 m per pixel).
+  - Lune: le mappe di `moonprep.mjs` a 16k. Plutone e Caronte sono nitidi solo sull'emisfero fotografato da vicino.
   - Sono tutte fonti di pubblico dominio. `scripts/hdprep.mjs` unisce i riquadri scaricati e `scripts/tiles.mjs` produce `public/tiles/`.
   - Dei riquadri si tiene solo il dettaglio che la mappa di base non contiene; i colori restano quelli della mappa di base, così non si vedono giunture. Nascono solo dove il dettaglio aggiunto conta. L'elenco di quelli esistenti è in `src/data/tiles.json`.
 - **Atmosfere:** diffusione della luce (Rayleigh e Mie, singola diffusione) calcolata nello shader. I coefficienti sono in `src/data/bodies.ts`.

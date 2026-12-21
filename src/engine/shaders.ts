@@ -88,7 +88,7 @@ void main(){
  if(uRocky>0.&&uBirth.x<.6){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
   for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,f/420.); vec3 p=o*f; float e=.35,c=vn(p);
    g+=w*a*vec3(vn(p+Eo*e)-c,vn(p+Bo*e)-c,0.); s+=w*a*(c-.5); f*=2.07; a*=.72; }
-  #ifdef AIRLESS
+  #if defined(AIRLESS) && !defined(YOUNG)
   { float cf=150.,ca=.5; for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,cf/150.); vec3 q=craters(o*cf); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; } }
   #endif
   float k=uRocky*(1.-ocean)*(1.-.6*ice)*(1.-smoothstep(.3,.6,uBirth.x)); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }

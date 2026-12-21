@@ -28,20 +28,18 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - Mercurio nitido da vicino (`f008e9e`);
    - nomi dei luoghi su 17 corpi, Terra compresa: nomi sulla superficie, scheda Luoghi e ricerca (`0a89bf2`);
    - Cerere reale: mosaico Dawn, riquadri da vicino, orientamento IAU, nomi sulla superficie (`1f045fd`);
-   - numero di versione e registro delle modifiche nell'app (0.14.0).
+   - numero di versione e registro delle modifiche nell'app (0.14.0);
+   - lune nitide: mappe a 8k e riquadri da vicino per le lune principali, Plutone e Caronte (0.15.0).
 
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
-1. **Più dettaglio su altri corpi.**
-   - Riquadri ravvicinati per le lune di Giove e di Saturno, Plutone, dove esistono mappe NASA pubbliche.
-   - Il repository cresce: va stimato e comunicato prima di generare i riquadri.
-2. **Volo radente e rilievo vero.**
+1. **Volo radente e rilievo vero.**
    - Scendere fino a pochi km dalla superficie, con il rilievo in 3D dai modelli di elevazione e non solo disegnato.
    - Prima su Terra, Luna e Marte, dove ci sono i dati.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
-3. **Viaggi più ricchi.**
+2. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
 

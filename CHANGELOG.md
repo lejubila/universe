@@ -2,6 +2,12 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.15.0] - 2026-12-21
+
+### Changed
+- Sharper moons: Io, Europa, Ganymede, Callisto, Enceladus, Rhea, Iapetus, Triton, Pluto and Charon get detailed maps from the Galileo, Voyager, Cassini and New Horizons mosaics, and most of them load extra detail up close.
+- Io and Europa no longer show invented craters up close: their young surfaces have almost none.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added
