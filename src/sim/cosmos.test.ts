@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BIRTHS, GROWN, STAR_LIFE, SUN_BORN, galaxySize, moonOrbit, planetAt, saturnRing, starAt, tritonOrbit } from './life'
+import { BIRTHS, CYGX1, GROWN, SGRA_SEED, STAR_LIFE, SUN_BORN, galaxySize, holeAt, moonOrbit, planetAt, saturnRing, starAt, tritonOrbit } from './life'
 import { BODIES } from '../data/bodies'
 import { entries, starBirth, starEnd, storiesFor } from '../data/stories'
 import { AGE, ENGULF, SUN_LIFE, YG, ageAt, comoving, exists, lookback, scaleAt, scaleOfDay, sunAt, zOf, earthAt, andromeda } from './cosmos'
@@ -22,4 +22,7 @@ describe('births and ends', () => {
     const all = BODIES.flatMap(b => storiesFor(b, b.R, b.id === 'sun' ? SUN_LIFE : b.id === 'proxima' ? STAR_LIFE['Proxima Centauri'] : null, BIRTHS[b.id] ?? null, ENGULF[b.id] ?? Infinity)); for (const [n, l] of Object.entries(STAR_LIFE)) { all.push(starBirth(n, { it: n, en: n }, l, 2)); const e = starEnd(n, { it: n, en: n }, l, 2); if (e) all.push(e) }
     for (const s of all) { let g = -14; for (const x of [...s.steps, s.end]) { expect(x.g, s.id).toBeGreaterThan(g); expect(x.cam).toBeGreaterThan(0); g = x.g } } })
   it('a massive star ends as a neutron star, a light one as a white dwarf', () => { const b = STAR_LIFE.Betelgeuse; expect(starAt(b, b.end + 1e-9 * 2, 764, 3600).R * 695700).toBeCloseTo(12, 3); expect(starAt(b, b.end + 1e-9 * 500, 764, 3600).shell).toBeGreaterThan(.9); const v = STAR_LIFE.Vega; expect(starAt(v, v.end + .2, 2.5, 9600).stage).toBe('dwarf') })
+  it('the heaviest stars leave a black hole', () => { const r = STAR_LIFE.Rigel, s = starAt(r, r.end + 1e-9 * 500, 79, 12100); expect(s.stage).toBe('hole'); expect(s.R * 695700).toBeGreaterThan(20); expect(starEnd('*Rigel', { it: 'Rigel', en: 'Rigel' }, r, 79)!.title.en).toContain('black hole') })
+  it('black holes are born, grow and are as catalogued today', () => { expect(holeAt('cygx1', CYGX1 - 1e-6)).toMatchObject({ born: false, star: 1 }); expect(holeAt('cygx1', 0)).toMatchObject({ born: true, star: 0, mass: 1 }); expect(holeAt('cygx1', 0).disc).toBeCloseTo(1, 2)
+    expect(holeAt('sgra', SGRA_SEED - .01).born).toBe(false); let m = 0; for (let g = SGRA_SEED; g <= 0; g += .05) { const h = holeAt('sgra', g); expect(h.mass).toBeGreaterThanOrEqual(m); m = h.mass } expect(holeAt('sgra', 0).mass).toBe(1); expect(holeAt('sgra', 0).disc).toBeCloseTo(1, 2); expect(holeAt('m87bh', -5)).toMatchObject({ born: true, mass: 1, disc: 1 }) })
 })

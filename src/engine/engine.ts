@@ -11,7 +11,7 @@ import * as S from './shaders'
 import { DeepSky, isVol, NebulaPass } from './deep'
 import type { Ev } from '../data/deep'
 import { DAY_MAX, DAY_MIN, ENGULF, SUN_LIFE, YG, ageOfDay, earthAt, sunAt } from '../sim/cosmos'
-import { BIRTHS, Birth, GROWN, STAR_LIFE, StarLife, TRITON_END, exoBirth, galaxySize, guessLife, moonOrbit, nebSize, planetAt, saturnRing, starAt, swallowed, tritonOrbit } from '../sim/life'
+import { BIRTHS, Birth, GROWN, holeAt, STAR_LIFE, StarLife, TRITON_END, exoBirth, galaxySize, guessLife, moonOrbit, nebSize, planetAt, saturnRing, starAt, swallowed, tritonOrbit } from '../sim/life'
 import { Story, storiesFor } from '../data/stories'
 import { Form, Genesis } from './genesis'
 import { Ship, makeShip } from './ships'
@@ -167,7 +167,7 @@ export class Engine {
       b.group.scale.setScalar(d.R); (b.corona!.material as THREE.ShaderMaterial).uniforms.uSize.value = d.R * 12; const c = kToRgb(d.kelvin), m = Math.max(...c); b.mat.uniforms.uTint.value.setRGB(c[0] / m, c[1] / m, c[2] / m) }
     for (const b of this.bodies.values()) {
       const d = b.def; if (d.kind === 'star') continue
-      if (d.deep) { if (d.deep.gal) d.R = b.R0! * (g > -.01 ? 1 : galaxySize(ageOfDay(this.day))); else if (d.deep.neb) d.R = b.R0! * Math.max(1e-3, nebSize(d.id, 2000 + this.day / 365.25)); b.gone = g < -13.55; continue }
+      if (d.deep) { if (d.kind === 'hole') { const hs = holeAt(d.id, g); b.form = { hole: hs }; d.R = b.R0! * hs.mass } if (d.deep.gal) d.R = b.R0! * (g > -.01 ? 1 : galaxySize(ageOfDay(this.day))); else if (d.deep.neb) d.R = b.R0! * Math.max(1e-3, nebSize(d.id, 2000 + this.day / 365.25)); b.gone = g < -13.55; continue }
       const h = this.bodies.get(this.starOf(d.id))!, hs = h.form?.star, solar = h.def.id === 'sun'
       if (b.birth === undefined) { b.birth = solar ? BIRTHS[d.id] ?? null : h.life ? exoBirth(h.life, b.R0! > 2.2e4) : null; b.eaten = solar ? ENGULF[d.id] ?? Infinity : this.eatenAt(h, b.orb?.a ?? d.dist ?? 1e99) }
       const p = b.birth && !calm ? planetAt(b.birth, g) : GROWN; b.gone = h.gone || p.gone || g >= b.eaten! || !!hs?.sn && !solar || d.id === 'triton' && g > TRITON_END + .004; b.form = p === GROWN ? undefined : { planet: p }
@@ -227,7 +227,7 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- camera
-  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
+  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
   private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
   private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP, this.lookY, 0, 'YXZ'))) }
   private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = 0 }
@@ -417,6 +417,7 @@ export class Engine {
       const d = b.def; b.rel = this.frel && d.id === this.relId ? this.frel : sub(b.pos, this.camPos); b.dist = len(b.rel); b.px = d.R / b.dist * f }
     for (const b of this.bodies.values()) {
       const d = b.def; if (d.deep) continue; if (b.gone) { b.group.visible = false; if (b.ring) b.ring.visible = false; if (b.corona) b.corona.visible = false; if (b.orbit) b.orbit.visible = false; continue }
+      if (b.form?.star?.stage === 'hole') { b.group.visible = false; if (b.corona) b.corona.visible = false; continue } // drawn by the black-hole pass
       const star = d.kind === 'star', sid = this.starOf(d.id), sb = this.bodies.get(sid)!, vis = b.px > .5; b.group.visible = vis; const U = b.mat.uniforms, sv = sub(sb.pos, b.pos), sd = len(sv) || 1
       if (vis) {
         if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); b.mesh.geometry = b.px > 140 ? this.sphere : this.ball

@@ -18,6 +18,8 @@ interface Vol { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; size: number; y: V3
 /** Runs before the scene is drawn, only on frames that are really drawn. */
 export class NebulaPass extends Pass { constructor(private e: Engine) { super(); this.needsSwap = false } setSize() {} render(_r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget) { this.e.deep?.prepass() } }
 const STRIPS = 8
+/** A hole left by a star of the catalogue: nothing falls into it. */
+const LONE = { disc: 0, T: 4000, tilt: .4 }
 
 export class DeepSky {
   private neb: Vol | null = null; private nebS = new THREE.Scene(); private nebM!: THREE.Mesh; private view!: THREE.Mesh; private low!: THREE.WebGLRenderTarget; private hi!: THREE.WebGLRenderTarget; private seen: { v: Vol; a: number[] } | null = null; strip = 0; private dt = 0; private flying = false; private rest = 0; private times: number[] = []; private top = 1; moveScale = .85; private volMat!: THREE.ShaderMaterial; private volRt = new Map<string, THREE.WebGL3DRenderTarget>()
@@ -197,12 +199,14 @@ export class DeepSky {
   }
   /** While this holds, slow frames are answered here and not by lowering the resolution of the whole view. */
   get busy() { return !!this.neb && this.strip === 0 && this.moveScale > .5 }
+  private dayWas = 0
   private hole(dt: number, f: number, live: Vol[]) {
-    const e = this.e; let h: Body | null = null; for (const b of e.bodies.values()) if (b.def.kind === 'hole' && b.dist < b.def.R * 400 && (!h || b.dist / b.def.R < h.dist / h.def.R)) h = b
-    this.dome.visible = !!h; this.holeActive = h?.def.id ?? ''; if (!h) { this.envAt = null; return } const hd = h.def.deep!.hole!, u = (this.dome.material as THREE.ShaderMaterial).uniforms, t = hd.tilt, y: V3 = [0, Math.cos(t), Math.sin(t)], x: V3 = [1, 0, 0], z = cross(x, y), M = u.uM.value as THREE.Matrix3; M.set(...x, ...y, ...z)
-    u.uCam.value.set(-h.rel[0] / h.def.R, -h.rel[1] / h.def.R, -h.rel[2] / h.def.R).applyMatrix3(M); u.uDisc.value = hd.disc; u.uTemp.value = hd.T; u.uT.value += dt; u.uN.value = e.phone ? 64 : 170; u.uS.value = e.phone ? 1.6 : 1; u.uAlpha.value = 1 - smooth(220, 400, h.dist / h.def.R)
+    const e = this.e; let h: Body | null = null; for (const b of e.bodies.values()) if ((b.def.kind === 'hole' ? b.form?.hole?.born ?? true : b.form?.star?.stage === 'hole') && b.dist < b.def.R * 400 && (!h || b.dist / b.def.R < h.dist / h.def.R)) h = b
+    this.dome.visible = !!h; this.holeActive = h?.def.id ?? ''; if (!h) { this.envAt = null; return } const hd = h.def.deep?.hole ?? LONE, u = (this.dome.material as THREE.ShaderMaterial).uniforms, t = hd.tilt, y: V3 = [0, Math.cos(t), Math.sin(t)], x: V3 = [1, 0, 0], z = cross(x, y), M = u.uM.value as THREE.Matrix3; M.set(...x, ...y, ...z)
+    u.uCam.value.set(-h.rel[0] / h.def.R, -h.rel[1] / h.def.R, -h.rel[2] / h.def.R).applyMatrix3(M); u.uDisc.value = hd.disc * (h.form?.hole?.disc ?? 1); u.uTemp.value = hd.T; u.uT.value += dt; u.uN.value = e.phone ? 64 : 170; u.uS.value = e.phone ? 1.6 : 1; u.uAlpha.value = 1 - smooth(220, 400, h.dist / h.def.R)
+    const slow = Math.abs(e.day - this.dayWas) < Math.max(dt, 1e-3) * 2; this.dayWas = e.day // with time racing the companion would only flicker, and every capture is a heavy frame
     const comp = [...e.bodies.values()].find(b => b.def.parent === h!.def.id), dir = comp ? norm(comp.rel) : [0, 0, 0] as V3, key = h.def.id + this.vols.size + (this.gal ? 1 : 0) + (this.qso ? 1 : 0) + (comp?.mat.uniforms.uHasMap.value ?? 0)
-    this.envAge += dt; if (key !== this.envKey || !this.envAt || this.envAge > .3 && ( len(sub(this.envAt, e.camPos)) > Math.max(.01 * LY, 0) || comp && dot(dir, this.envDir) < .99996)) { this.envAge = 0; this.envKey = key; this.envAt = e.camPos; this.envDir = dir; if (comp) { const l = comp.mesh; l.layers.enable(1); comp.corona?.layers.enable(1) } for (const v of live) v.mesh.visible = true; this.sizePix(this.env.width, () => this.camE.update(e.renderer, e.scene)) }
+    this.envAge += dt; if (key !== this.envKey || !this.envAt || this.envAge > .3 && ( len(sub(this.envAt, e.camPos)) > Math.max(.01 * LY, 0) || comp && slow && dot(dir, this.envDir) < .99996)) { this.envAge = 0; this.envKey = key; this.envAt = e.camPos; this.envDir = dir; if (comp) { const l = comp.mesh; l.layers.enable(1); comp.corona?.layers.enable(1) } for (const v of live) v.mesh.visible = true; this.sizePix(this.env.width, () => this.camE.update(e.renderer, e.scene)) }
     if (comp && u.uAlpha.value > .5) { comp.group.visible = false; if (comp.corona) comp.corona.visible = false } // its lensed image is already in the environment
   }
   // ------------------------------------------------------------ picking

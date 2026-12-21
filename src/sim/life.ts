@@ -10,8 +10,8 @@ export function track(T: number[][], g: number): [number, number] { if (g <= T[0
 const PRE = [[0, 4.6, .48], [.03, 2.9, .72], [.12, 1.9, .75], [.4, 1.35, .78], [1, 1, 1]]
 /** White dwarf: Gyr after the envelope is lost, radius (Suns), K. */
 const DWARF = [[0, 215, 2800], [.003 * MYR, 40, 6500], [.008 * MYR, .4, 45000], [.012 * MYR, .03, 110000], [.1 * MYR, .0125, 95000], [.48, .0125, 22000], [4.3, .0125, 6800], [22, .0125, 3800], [102, .0125, 2000]]
-export interface StarLife { born: number; end: number; fate: 'wd' | 'sn'; M: number; est?: boolean; giant?: boolean }
-export interface StarState { gone: boolean; R: number; K: number; cloud: number; cloudR: number; disc: number; gap: number; hole: number; jet: number; shell: number; shellR: number; sn: boolean; stage: 'cloud' | 'proto' | 'young' | 'main' | 'giant' | 'blast' | 'dwarf' | 'neutron' }
+export interface StarLife { born: number; end: number; fate: 'wd' | 'sn' | 'bh'; M: number; est?: boolean; giant?: boolean }
+export interface StarState { gone: boolean; R: number; K: number; cloud: number; cloudR: number; disc: number; gap: number; hole: number; jet: number; shell: number; shellR: number; sn: boolean; stage: 'cloud' | 'proto' | 'young' | 'main' | 'giant' | 'blast' | 'dwarf' | 'neutron' | 'hole' }
 /** Young stars evolve faster the heavier they are. */
 const pace = (M: number) => clamp(1 / M, .06, 1)
 export const settle = (l: StarLife) => l.born + 40 * MYR * pace(l.M) ** 2
@@ -21,8 +21,8 @@ export function starAt(l: StarLife, g: number, R0: number, K0: number, main?: (g
   if (after >= 0) {
     const y = after / YR
     if (l.fate === 'wd') { [o.R, o.K] = track(DWARF, after); o.stage = after < .003 * MYR ? 'giant' : 'dwarf'; o.shellR = AU * 4 + 20 * 31557600 * y; o.shell = smooth(150, 2500, y) * (1 - smooth(2e4, 6e4, y)) }
-    else { // photosphere of the explosion, then the remnant: 12 km across, far too small to see by its own light
-      const days = after / DAYS; if (days < 420) { o.stage = 'blast'; o.sn = true; o.R = mix(R0, 5000 * 86400 * Math.min(days, 110) / 695700, smooth(0, 6, days)) * (1 - smooth(180, 420, days) * .999); o.K = mix(16000, 5200, smooth(0, 60, days)) } else { o.stage = 'neutron'; o.R = 12 / 695700; o.K = 110000 }
+    else { // photosphere of the explosion, then the remnant: a neutron star 12 km across, or a black hole
+      const days = after / DAYS; if (days < 420) { o.stage = 'blast'; o.sn = true; o.R = mix(R0, 5000 * 86400 * Math.min(days, 110) / 695700, smooth(0, 6, days)) * (1 - smooth(180, 420, days) * .999); o.K = mix(16000, 5200, smooth(0, 60, days)) } else if (l.fate === 'bh') { o.stage = 'hole'; o.R = holeKm(l.M) / 695700; o.K = 3000 } else { o.stage = 'neutron'; o.R = 12 / 695700; o.K = 110000 }
       o.sn = true; o.shellR = 5000 * 31557600 * (y < 300 ? y : 300 * (y / 300) ** .45); o.shell = smooth(.25, 1.2, y) * (1 - smooth(1.5e4, 6e4, y)) }
     return o
   }
@@ -78,11 +78,29 @@ export const galaxySize = (age: number) => age > 13 ? 1 : .22 + .78 * smooth(.2,
 export const STAR_LIFE: Record<string, StarLife> = {
   'Proxima Centauri': { born: -4.85, end: 4000, fate: 'wd', M: .12 }, 'Rigil Kentaurus': { born: -5.3, end: 4, fate: 'wd', M: 1.08 }, Toliman: { born: -5.3, end: 14, fate: 'wd', M: .91 }, "Barnard's Star": { born: -10, end: 4000, fate: 'wd', M: .16 },
   Sirius: { born: -.24, end: .9, fate: 'wd', M: 2.06 }, Procyon: { born: -2.7, end: .3, fate: 'wd', M: 1.48 }, Vega: { born: -.45, end: .6, fate: 'wd', M: 2.14 }, Altair: { born: -.1, end: 1.1, fate: 'wd', M: 1.86 },
-  Betelgeuse: { born: -.01, end: 1e-4, fate: 'sn', M: 17, giant: true }, Antares: { born: -.015, end: 1e-3, fate: 'sn', M: 14, giant: true }, Rigel: { born: -.008, end: 2e-3, fate: 'sn', M: 21, giant: true }, Spica: { born: -.0125, end: 6e-3, fate: 'sn', M: 11.4 }, Deneb: { born: -.01, end: 3e-3, fate: 'sn', M: 19, giant: true },
+  Betelgeuse: { born: -.01, end: 1e-4, fate: 'sn', M: 17, giant: true }, Antares: { born: -.015, end: 1e-3, fate: 'sn', M: 14, giant: true }, Rigel: { born: -.008, end: 2e-3, fate: 'bh', M: 21, giant: true }, Spica: { born: -.0125, end: 6e-3, fate: 'sn', M: 11.4 }, Deneb: { born: -.01, end: 3e-3, fate: 'sn', M: 19, giant: true },
   Polaris: { born: -.05, end: .01, fate: 'wd', M: 5.4, giant: true }, Canopus: { born: -.025, end: .004, fate: 'sn', M: 9.8, giant: true }, Aldebaran: { born: -6.4, end: .2, fate: 'wd', M: 1.16, giant: true }, Arcturus: { born: -7.1, end: .15, fate: 'wd', M: 1.08, giant: true }, Capella: { born: -.62, end: .06, fate: 'wd', M: 2.5, giant: true }, Pollux: { born: -1.2, end: .3, fate: 'wd', M: 1.9, giant: true },
 }
 /** Typical life for a star of unknown age, from its size and light. */
 export function guessLife(R: number, K: number): StarLife {
   const L = R * R * (K / 5772) ** 4; if (R < .05) return { born: -3, end: -1, fate: 'wd', M: 1, est: true, giant: false } // already a white dwarf
   const giant = R > 6 && K < 7500 || R > 25, M = giant ? L > 2e4 ? 12 : L > 2000 ? 5 : 1.5 : clamp(L ** (1 / 3.6), .09, 40), life = clamp(10.5 * M ** -2.5, .004, 20000)
-  return { born: -(giant ? .93 * life : Math.min(.5 * life, 5)), end: giant ? .07 * life : life - Math.min(.5 * life, 5), fate: M > 8 ? 'sn' : 'wd', M, est: true, giant } }
+  return { born: -(giant ? .93 * life : Math.min(.5 * life, 5)), end: giant ? .07 * life : life - Math.min(.5 * life, 5), fate: M >= BH_MASS ? 'bh' : M > 8 ? 'sn' : 'wd', M, est: true, giant } }
+
+// ---------------------------------------------------------------- black holes
+/** Above about this initial mass (Suns) the core is expected to collapse into a black hole; the boundary is uncertain. */
+export const BH_MASS = 20
+/** Horizon radius (km) of the hole left by a star of initial mass M: the remnant keeps roughly 40% of it. */
+export const holeKm = (M: number) => 2.953 * clamp(M * .4, 5, 25)
+/** Cygnus X-1 collapsed "in the dark", with almost no explosion: date estimated from its birth cluster, Cyg OB3. */
+export const CYGX1 = -5 * MYR, SGRA_SEED = -13.4, FERMI = -3.5 * MYR
+export interface HoleState { born: boolean; mass: number; disc: number; star: number; flash: number }
+/** mass and disc relative to today's; star: the progenitor still shining; flash: the faint glow of the collapse. */
+const SGRA = [[SGRA_SEED, .023, 1], [-12.6, .09, 1], [-11, .35, 1], [-9, .72, 1], [-6, .93, 1], [0, 1, 1]]
+export function holeAt(id: string, g: number): HoleState {
+  if (id === 'cygx1') { const y = (g - CYGX1) / YR; return { born: y >= 0, mass: 1, star: y < 0 ? 1 : 0, flash: y < -.6 ? 0 : y < 0 ? smooth(-.6, 0, y) * .6 : Math.exp(-y / .25) * .6, disc: y < 0 ? 0 : smooth(40, 250, y) * .35 + smooth(1e4, 3e6, y) * .65 } }
+  if (id === 'sgra') { if (g < SGRA_SEED) return { born: false, mass: SGRA[0][1], disc: 0, star: 0, flash: 0 }
+    const [m] = track(SGRA, g), early = 1 - smooth(-10, -7, g), fermi = Math.exp(-(((g - FERMI) / (.6 * MYR)) ** 2))
+    return { born: true, mass: m, disc: smooth(SGRA_SEED, SGRA_SEED + .02, g) * (1 + early * 1.1 + fermi * 1.2), star: 0, flash: 0 } }
+  return { born: true, mass: 1, disc: 1, star: 0, flash: 0 }
+}

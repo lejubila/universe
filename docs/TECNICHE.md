@@ -1,0 +1,100 @@
+# Come è fatto Universe
+
+Questo documento spiega con quali tecniche è costruita l'app, da dove vengono i dati e le immagini, e che cosa è reale, che cosa è ricostruito e che cosa è inventato. Va tenuto aggiornato a ogni modifica che cambia una di queste cose.
+
+Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (`src/ui/App.tsx`, funzione `Credits`).
+
+## 1. Architettura
+
+- **App statica:** non c'è un server applicativo né un database. Vite compila TypeScript e React in `dist/`, poi nginx serve i file.
+- **Rendering:** Three.js con WebGL2, quasi tutto in shader scritti a mano (`src/engine/shaders.ts`, `deepShaders.ts`, `genesisShaders.ts`).
+- **Profondità:** si va dai metri di un'astronave ai miliardi di anni luce. Per questo il depth buffer è logaritmico e le posizioni sono calcolate in km rispetto alla telecamera, così le schede grafiche non perdono precisione.
+- **Post-produzione:** EffectComposer con bloom e tone mapping ACES.
+- **Lingue:** italiano e inglese (`src/i18n.ts`, e testi `{ it, en }` direttamente nei dati).
+- **Tempo:** tutto è funzione di un unico orologio (`day`, giorni da J2000). Posizioni, nascite, fini ed epoche si ricalcolano da quell'orologio, così linea del tempo, filmati e schede dicono sempre la stessa cosa.
+
+## 2. Qualità e prestazioni
+
+- Tre livelli di qualità (Bassa, Media, Alta), con profili separati per PC e telefono (`PHONE` e `DESKTOP` in `src/engine/engine.ts`).
+- **Risoluzione adattiva:** se i fotogrammi sono lenti, l'app abbassa da sola la risoluzione e la rialza quando può. Il valore attuale è in Impostazioni, alla voce "Risoluzione effettiva".
+- Le nebulose si disegnano a bassa risoluzione mentre la vista si muove e a piena risoluzione da ferme, a strisce, per non bloccare un fotogramma.
+- Le mappe più grandi vengono caricate in un momento di calma, perché il caricamento sulla scheda grafica ferma un fotogramma.
+- Dispositivi di riferimento: un telefono e un PC con Intel HD 5500 a 1080p.
+
+## 3. Sistema solare
+
+- **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
+- **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
+- **Dettaglio da vicino (riquadri):** per Terra, Luna e Marte ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
+  - Terra: NASA GIBS Blue Marble Shaded Relief.
+  - Luna: NASA Moon Trek, mosaico LRO WAC.
+  - Marte: NASA Mars Trek, mosaico Viking MDIM 2.1.
+  - Sono tutte fonti di pubblico dominio. `scripts/hdprep.mjs` unisce i riquadri scaricati e `scripts/tiles.mjs` produce `public/tiles/`.
+  - Dei riquadri si tiene solo il dettaglio che la mappa di base non contiene; i colori restano quelli della mappa di base, così non si vedono giunture. Nascono solo dove il dettaglio aggiunto conta. L'elenco di quelli esistenti è in `src/data/tiles.json`.
+- **Atmosfere:** diffusione della luce (Rayleigh e Mie, singola diffusione) calcolata nello shader. I coefficienti sono in `src/data/bodies.ts`.
+- **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali.
+- **Nuvole terrestri:** mappa reale, con bordi resi più frastagliati dal rumore.
+- **Dati delle schede:** valori fisici pubblicati (masse, raggi, periodi, temperature) in `src/data/bodies.ts` e `src/data/details.ts`.
+
+## 4. Stelle, galassie e universo
+
+- **Stelle:** [HYG Database 4.1](https://github.com/astronexus/HYG-Database) (CC BY-SA 4.0), 119.626 stelle con posizione, luminosità, colore e moto proprio (`scripts/stars.py`, `scripts/deepsky.py`). Il colore viene dall'indice B-V convertito in temperatura.
+- **Galassie:** posizioni reali dal 2MASS Redshift Survey (43.412 galassie).
+- **Quasar:** posizioni reali da un campione di SDSS DR16Q (40.584 quasar).
+- **Esopianeti:** [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu), 6.451 pianeti in 4.842 sistemi. Orbite e dimensioni sono reali; l'aspetto della superficie è inventato in base a temperatura e dimensione.
+- **Cosmologia:** modello ΛCDM piatto con i parametri Planck 2018 (`src/sim/cosmos.ts`). Lo usano espansione dell'universo, età, redshift e distanze comoventi.
+- **Galassie viste da vicino:** non sono fotografie. Ogni galassia ha una mappa vista di faccia generata da parametri (bracci, barra, rigonfiamento, polvere), percorsa poi come un volume sottile. Le stelle al loro interno sono inventate una per una, ma con la densità giusta nel complesso.
+- **Nebulose:** volumi di rumore 3D precalcolati e percorsi dal raggio di vista (ray marching). Le forme sono illustrative; colori e dimensioni seguono la descrizione dell'oggetto reale.
+- **Buchi neri:** per ogni pixel si integra all'indietro il percorso della luce nello spazio curvo di un buco nero che non ruota (Schwarzschild), con il disco di accrescimento, l'effetto Doppler e lo spostamento verso il rosso gravitazionale. Lo sfondo piegato viene da una cubemap catturata attorno al buco nero. Masse e distanze sono reali; aspetto e luminosità del disco sono adattati per essere visibili.
+- **Confine dell'universo osservabile:** la sfera è illustrativa.
+
+## 5. Tempo, nascite e fini
+
+- `src/sim/life.ts` descrive nascita, crescita e fine di ogni corpo come funzioni pure del tempo.
+- `src/data/stories.ts` contiene le tappe e i testi dei filmati.
+- `src/engine/genesis.ts` disegna nubi, dischi, getti, detriti ed esplosioni.
+- **Date:** per il sistema solare vengono dalla cronologia delle meteoriti e dalla letteratura. Per le stelle sono età pubblicate o valori tipici. I filmati con date incerte sono segnati come "stima".
+- **Aspetto durante la formazione:** è una ricostruzione basata sui modelli scientifici, non un'osservazione.
+- **Buchi neri:**
+  - Le stelle sopra circa 20 masse solari finiscono in un buco nero (`BH_MASS`); il confine reale è incerto.
+  - Cygnus X-1 nasce da un collasso quasi senza esplosione, circa 5 milioni di anni fa (stima).
+  - Sagittarius A\* cresce da un seme di circa 100.000 masse solari. Il seme e la sua crescita sono una ricostruzione indicativa.
+- **Epoche della Terra:** oceano di magma, oceani, vita, luci delle città e glaciazioni globali (`earthAt` in `src/sim/cosmos.ts`). Nel passato i continenti restano nella posizione di oggi.
+- **Futuro:** è uno scenario plausibile. Per esempio, la fusione con Andromeda ha circa una probabilità su due.
+
+## 6. Astronavi e viaggi
+
+- **Modelli:** tutte le navi sono costruite nel codice con geometrie semplici (`src/engine/ships.ts`). Le texture degli scafi (pannelli, rivetti, tubi dei radiatori) sono disegnate su canvas, senza file esterni.
+- **Fisica dei viaggi:** è in `src/sim/voyage.ts`.
+  - Accelerazione propria costante con la relatività speciale: tempo a bordo e tempo sulla Terra sono calcolati separatamente.
+  - Le stelle si spostano e cambiano colore per l'aberrazione e l'effetto Doppler.
+  - Le navi con motore si girano a metà strada per frenare.
+- **Tabella delle navi:**
+
+| Nave | Tipo | Base |
+|---|---|---|
+| Pioniera | reale | sonda a 17 km/s, come Voyager 1 |
+| Brezza | teorica | vela spinta da laser a 0,2 c; in realtà non potrebbe frenare |
+| Dedalo | teorica | fusione a impulsi, 0,1 c, ispirata al Progetto Daedalus |
+| Aurora | teorica | antimateria a 1 g costante |
+| Meridiana | fantasia | curvatura a 1.000 c |
+| Soglia | fantasia | wormhole, un minuto per qualsiasi distanza |
+
+- **Interni:** cabine, tunnel del wormhole e bocca del wormhole sono inventati.
+- **Suono:** sintetizzato nel browser (`src/engine/sound.ts`), senza file audio.
+
+## 7. Come sono state prodotte le immagini
+
+Nessuna immagine è stata generata con intelligenza artificiale.
+
+| Tipo di immagine | Provenienza |
+|---|---|
+| Mappe di pianeti e lune | mappe pubblicate (vedi sezione 3), solo convertite, ridimensionate e, per i riquadri, fuse con la mappa di base |
+| Galassie, nebulose, buchi neri, nubi di formazione, dischi, getti ed esplosioni | calcolate in tempo reale dagli shader |
+| Rilievo fine, crateri piccoli, superfici degli esopianeti, dettaglio delle nuvole | procedurali |
+| Texture delle navi | disegnate dal codice su canvas |
+
+## 8. Dati pesanti fuori da git
+
+- **`raw/`:** è escluso da git. Contiene i file originali scaricati: mappe, cataloghi e riquadri NASA (`raw/hd`, circa 2,7 GB). Gli indirizzi per riscaricarli sono in testa agli script che li usano.
+- **`public/`:** contiene i file già pronti che l'app carica (`textures/`, `tiles/`, cataloghi `.bin`). Questi sono in git.

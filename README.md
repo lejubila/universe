@@ -74,11 +74,13 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `src/sim/life.ts`: nascita, crescita e fine di ogni corpo come funzioni del tempo. `src/data/stories.ts`: tappe e testi dei filmati. `src/engine/genesis.ts`, `genesisShaders.ts`: nubi, dischi, getti, detriti, esplosioni.
 - `scripts/hdprep.mjs`, `scripts/tiles.mjs`: rigenerano `public/tiles/` (dettaglio da vicino di Terra, Luna e Marte) dai riquadri NASA salvati in `raw/hd`; gli indirizzi sono nel primo file. `src/engine/surface.ts` carica solo i riquadri attorno al punto inquadrato.
 - `scripts/surface.mjs <url> <cartella> [phone]`: caricamento e rilascio dei riquadri da vicino.
-- `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico.
+- `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
 - `src/engine/ships.ts`: modelli delle navi e cabine. `src/engine/sound.ts`: suono sintetizzato nel browser, senza file audio.
 - `src/engine/shipLayer.ts`: disegna la nave a risoluzione piena sopra lo sfondo; sui dispositivi lenti si alleggerisce da solo.
 - `scripts/shots.mjs`: scatti di controllo con Playwright. Parametri URL: `?lang=it|en&q=low|med|high`.
 
-Fonti e licenze: vedi Crediti nell'app.
+Tecniche, fonti dei dati e delle immagini, cosa è reale e cosa è inventato: [docs/TECNICHE.md](docs/TECNICHE.md). Licenze: vedi anche Crediti nell'app.
+
+Piano di sviluppo, con cosa è fatto e cosa viene dopo: [docs/PIANO.md](docs/PIANO.md).

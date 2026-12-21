@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import type { Body, Engine } from './engine'
 import { AU, V3, dot, len, mul, norm, smooth, sub } from '../sim/units'
 import { YG } from '../sim/cosmos'
-import { IMPACT, PlanetState, StarState, TRITON_END, saturnDebris, theiaAt, tritonRing } from '../sim/life'
+import { CYGX1, HoleState, IMPACT, PlanetState, SGRA_SEED, StarState, TRITON_END, saturnDebris, theiaAt, tritonRing } from '../sim/life'
 import { rotation } from '../sim/ephemeris'
 import * as G from './genesisShaders'
 
 /** What is happening to a body now. */
-export interface Form { star?: StarState; planet?: PlanetState }
+export interface Form { star?: StarState; planet?: PlanetState; hole?: HoleState }
 const RE = 6371, DISC = 120 * AU, v3 = (a: V3) => new THREE.Vector3(...a), u = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }])) as Record<string, THREE.IUniform>
 /** Clouds, discs, jets and debris around the body in view while it forms or dies. One set of objects, reused: nothing is drawn, or costs anything, in quiet times. */
 export class Genesis {
@@ -39,7 +39,7 @@ export class Genesis {
       if (s.disc > .003) { const M = Math.max(1, h.def.R / 4e6), k = s.disc * (h === f ? 1 : .55); this.disc.visible = true; this.disc.position.set(...h.rel); this.disc.scale.setScalar(DISC * Math.min(M, 3)); this.face(this.disc, n); this.set(this.disc, { uT: this.T, uK: k, uGap: s.gap, uHole: s.hole, uIn: Math.max(2.6 * R / DISC, 3e-4), uNorth: v3(n), uTint: new THREE.Color(1, 1, 1).lerp(tint, .35) }) }
       if (s.jet > .003) { this.jets.visible = true; this.jets.position.set(...h.rel); this.jets.scale.setScalar(700 * AU); this.face(this.jets, n); this.set(this.jets, { uT: this.T, uK: s.jet }) }
       if (s.cloud > .004 && h === f) this.cloud(h.rel, s.cloudR, 0, { uK: s.cloud, uUp: v3(n), uTint: new THREE.Color(1.3, .55, .22).multiplyScalar(s.stage === 'cloud' ? .35 + .65 * Math.min(1, R / 5e5) : 1), uBody: 0 })
-      if (s.shell > .003 && h === f) this.cloud(h.rel, s.shellR, s.sn ? 2 : 1, { uK: s.shell * (s.sn ? 1 : 1.2), uUp: v3(n), uSeed: h.def.R % 1 * .5 + .2 })
+      if (s.shell > .003 && h === f && !(s.stage === 'hole' && h.dist < h.def.R * 400)) this.cloud(h.rel, s.shellR, s.sn ? 2 : 1, { uK: s.shell * (s.sn ? 1 : 1.2), uUp: v3(n), uSeed: h.def.R % 1 * .5 + .2 })
       if (s.stage === 'blast' && h === f) this.burst(h.rel, Math.max(h.def.R * 7, len(h.rel) * .5), .35, new THREE.Color(.8, .88, 1))
       else if (s.stage === 'neutron' && h === f) this.burst(h.rel, len(h.rel) * .05, .5, new THREE.Color(.65, .8, 1))
     }
@@ -69,6 +69,11 @@ export class Genesis {
   private nebula(f: Body) {
     const y = 2000 + this.e.day / 365.25, d = len(f.rel); if (f.def.id === 'crab') { const t = y - 1054.5; if (t < 0) { if (t > -300) this.burst(f.rel, d * .12, .9, new THREE.Color(.7, .8, 1)) } else if (t < 60) this.burst(f.rel, d * (.12 + 1.5 * Math.exp(-t * 1.6)), 1.3 * Math.exp(-t / 9), new THREE.Color(.85, .9, 1)) }
     if (f.def.id === 'milkyway') { const t = this.e.day / YG + 13.787, k = smooth(.12, .4, t) * (1 - smooth(3, 6, t)); if (k > .01) { const R = f.R0!, n = f.def.deep!.gal!.n ?? [0, 1, 0] as V3; this.cloud(f.rel, R * 1.25, 0, { uK: .35 * (1 - smooth(.8, 3.5, t)), uUp: v3(n), uTint: new THREE.Color(.25, .32, .6), uSeed: .7 }); this.rocks.visible = true; const d0 = len(f.rel); this.rocks.position.set(f.rel[0] / d0, f.rel[1] / d0, f.rel[2] / d0); this.rocks.scale.setScalar(R * .45 / d0); this.face(this.rocks, n); this.set(this.rocks, { uT: this.T * 2.2, uK: .035 * k, uMode: 2, uOut: 3.4, uPx: this.e.focal() * this.e.starU.uPr.value, uTint: new THREE.Color(.55, .68, 1) }) } }
+    const hs = f.form?.hole
+    if (f.def.id === 'cygx1' && hs) { const n: V3 = [0, Math.cos(1.2), Math.sin(1.2)], yr = (this.e.day / YG - CYGX1) * 1e9 // the progenitor, wrapped in its own wind, then the faint glow of the collapse
+      if (hs.star > 0 && yr > -3000) { this.burst(f.rel, 3.5e7 * (1 - .35 * smooth(-.6, 0, yr)), 1.25 * (1 - smooth(-.3, 0, yr)), new THREE.Color(.62, .76, 1)); this.cloud(f.rel, 4.5e7, 1, { uK: .3 * (1 - smooth(-.5, 0, yr)), uUp: v3(n), uSeed: .55 }) }
+      if (hs.flash > .01) this.burst(f.rel, 1.5e7, hs.flash, new THREE.Color(1, .55, .35)) }
+    if (f.def.id === 'sgra') { const t = this.e.day / YG - SGRA_SEED; if (t < .004 && t > -.05) { const R = f.R0! * .023; this.burst(f.rel, R * 220 * (3 - 2 * smooth(-.05, 0, t)), .7 * smooth(-.05, -.03, t) * (1 - smooth(0, .004, t)), new THREE.Color(.75, .82, 1)) } } // gas falling together into the seed
     if (f.def.id === 'ring' && y < -2500 && y > -6000) this.burst(f.rel, d * .12, y < -5000 ? .8 : .8 * (1 - (y + 5000) / 2500), y < -5000 ? new THREE.Color(1, .5, .25) : new THREE.Color(.7, .85, 1))
   }
   /** Plane of the disc: the one of the planets that will form in it. */
