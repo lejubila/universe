@@ -4,16 +4,18 @@
 import sharp from 'sharp'; import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync } from 'fs'
 sharp.concurrency(3); sharp.cache(false)
 const T = 512, S = 8192, big = { limitInputPixels: false }, OUT = 'src/data/tiles.json', fit = { fit: 'fill' }
-const M = { earth: ['earth_32k.tif', '8k_earth_daymap.jpg', 64, 72, 1.4], moon: ['moon_32k.tif', '8k_moon.jpg', 32, 66, 1.2], mars: ['mars_32k.tif', '8k_mars.jpg', 32, 70, 1.2], mercury: ['mercury_32k.tif', '8k_mercury.jpg', 32, 66, 1.2], ceres: ['ceres_16k.tif', 'ceres_dawn.jpg', 16, 66, 1.2],
+const M = { earth: ['earth_32k.tif', '8k_earth_daymap.jpg', 64, 72, 1.4], moon: ['moon_32k.tif', '8k_moon.jpg', 64, 66, 1.2], mars: ['mars_32k.tif', '8k_mars.jpg', 32, 70, 1.2], mercury: ['mercury_32k.tif', '8k_mercury.jpg', 32, 66, 1.2], ceres: ['ceres_16k.tif', 'ceres_dawn.jpg', 16, 66, 1.2],
   europa: ['europa_16k.tif', '../hd/europa_16k.tif', 16, 66, 1.2], ganymede: ['ganymede_16k.tif', '../hd/ganymede_16k.tif', 16, 66, 1.2], callisto: ['callisto_16k.tif', '../hd/callisto_16k.tif', 16, 66, 1.2], enceladus: ['enceladus_16k.tif', '../hd/enceladus_16k.tif', 16, 66, 1.2], triton: ['triton_16k.tif', '../hd/triton_16k.tif', 16, 66, 1.2], pluto: ['pluto_16k.tif', '../hd/pluto_16k.tif', 16, 66, 1.2], charon: ['charon_16k.tif', '../hd/charon_16k.tif', 16, 66, 1.2] } // moons: see moonprep.mjs
+// Finest level from tiles: [folder in raw/hd, columns, tile px, source px per output px]
+const RAW = { earth: ['e7', 160, 512, 1.25], moon: ['l7', 256, 256, 1] }
 const finest = process.argv.includes('--finest'), only = process.argv.slice(2).filter(x => x in M)
 for (const [id, [src, base, K, q, min]] of Object.entries(M)) {
   if (only.length && !only.includes(id)) continue
   const W = K * 1024, H = W / 2, f = W / S, file = 'raw/hd/' + src, raw8 = p => sharp(p, big).toColourspace('srgb').removeAlpha().resize(S, S / 2, fit).raw().toBuffer(), small = await raw8(file), bas = await raw8('raw/tex/' + base)
   const up = async (m, y) => { const h = T / f, y0 = Math.max(0, y / f - 4), y1 = Math.min(S / 2, y / f + h + 4), b = await sharp(m.subarray(y0 * S * 3, y1 * S * 3), { raw: { width: S, height: y1 - y0, channels: 3 } }).resize(W, (y1 - y0) * f, fit).raw().toBuffer(), a = (y - y0 * f) * W * 3; return b.subarray(a, a + W * T * 3) }
-  // Earth at 64k is never whole on disk: each strip comes from the 160 x 80 NASA tiles (81920 px wide), with a margin so that strips join exactly
-  const strip = id === 'earth' ? async y => { const a = Math.max(0, y * 1.25 - 40), b = Math.min(40960, (y + T) * 1.25 + 40), r0 = Math.floor(a / 512), r1 = Math.ceil(b / 512), files = []; for (let r = r0; r < r1; r++) for (let c = 0; c < 160; c++) files.push(`raw/hd/e7/${r}_${c}.jpg`)
-    const px = await sharp(files, { join: { across: 160 }, ...big }).removeAlpha().extract({ left: 0, top: a - r0 * 512, width: 81920, height: b - a }).resize(W, (b - a) * .8, fit).toColourspace('srgb').raw().toBuffer(), o = (y - a * .8) * W * 3; return px.subarray(o, o + W * T * 3) }
+  // Earth and Moon at 64k are never whole on disk: each strip comes from the downloaded tiles (Earth 160 x 80 of 512 px, Moon 256 x 128 of 256 px), with a margin so that strips join exactly
+  const raw = RAW[id], strip = raw ? async y => { const [dir, C, P, sc] = raw, SW = C * P, a = Math.max(0, y * sc - 40), b = Math.min(SW / 2, (y + T) * sc + 40), r0 = Math.floor(a / P), r1 = Math.ceil(b / P), files = []; for (let r = r0; r < r1; r++) for (let c = 0; c < C; c++) files.push(`raw/hd/${dir}/${r}_${c}.jpg`)
+    const px = await sharp(files, { join: { across: C }, ...big }).removeAlpha().extract({ left: 0, top: a - r0 * P, width: SW, height: b - a }).resize(W, (b - a) / sc, fit).toColourspace('srgb').raw().toBuffer(), o = (y - a / sc) * W * 3; return px.subarray(o, o + W * T * 3) }
   : y => sharp(file, big).extract({ left: 0, top: y, width: W, height: T }).toColourspace('srgb').removeAlpha().raw().toBuffer()
   if (!finest) rmSync('public/tiles/' + id, { recursive: true, force: true }); const bits = {}, half = {}; let bytes = 0, count = 0
   const write = async (buf, k, ty) => {

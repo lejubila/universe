@@ -2,6 +2,17 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.16.0] - 2026-12-21
+
+### Added
+- Low flight over the Moon: go down to about a kilometre above the surface and see real mountains, crater walls and valleys in 3D, from the LRO laser altimeter heights. The view tilts towards the horizon as you descend.
+- Look around while flying low: right mouse button, or two fingers on phones.
+- Sharper Moon close up: real photos down to about 166 m per pixel, twice the detail of before.
+
+### Changed
+- Moon shading now follows the real slopes of the ground at every distance.
+- The invented craters drawn on the Moon very close up are fewer, fainter and irregular, and appear only below about 15 km, where the real photos run out. The Moon's card says so.
+
 ## [0.15.1] - 2026-12-21
 
 ### Fixed

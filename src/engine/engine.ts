@@ -17,6 +17,7 @@ import { Form, Genesis } from './genesis'
 import { Ship, makeShip } from './ships'
 import { Sound } from './sound'
 import { Surface, hasThird, hasTiles, tileUniforms } from './surface'
+import { DEM_BODIES, Dem, heightAt, loadDem, patchGeometry } from './terrain'
 import { OrbitLine } from './orbitLine'
 import { PLACE_BODIES, Place, loadPlaces, placeDir, placeName } from '../data/places'
 import { SHIP, ShipOutput } from './shipLayer'
@@ -39,7 +40,7 @@ export interface PilotView { v: number; rate: number; throttle: number; aim: str
 export interface FilmView { id: string; body: string; kind: 'birth' | 'end'; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean }
 export interface View { film: FilmView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
-export interface Body { R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
+export interface Body { dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
 interface Film { s: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number }
 interface Pilot { throttle: number; v: number; rate: number; aim: string | null; near: string; alt: number; st: V3; chase: THREE.Quaternion }
 interface Voyage { az?: number; ship: ShipId; dest: string; origin: string; D: number; dir: V3; P0: V3; P1: V3; off0: V3; off1: V3; O0: V3; O1: V3; day0: number; film: number; w: number; paused: boolean; done: boolean; avoid: V3 | null; q0: THREE.Quaternion; x: number; rem: number }
@@ -64,6 +65,7 @@ export class Engine {
   private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion } | null = null
   ship: Ship | null = null; shipPos: V3 = [0, 0, 0]; private shipOff: V3 = [0, 0, 0]; private shipBody = 'earth'; private ships: Partial<Record<ShipId, Ship>> = {}
   private voy: Voyage | null = null; private man: Pilot | null = null; private cab = false; private camOff: V3 = [0, 0, 0]; private power = 0; private keys = new Set<string>(); private stick: [number, number] = [0, 0]; sound = new Sound(); private unkey = () => {}
+  private patchGeo?: THREE.BufferGeometry; private tilt = 0
   private sphere = matchMedia('(pointer:coarse)').matches ? new THREE.SphereGeometry(1, 256, 128) : new THREE.SphereGeometry(1, 512, 256); private ball = new THREE.SphereGeometry(1, 64, 32); private shell = new THREE.SphereGeometry(1, 160, 80)
   starU = { uCam: { value: new THREE.Vector3() }, uBeta: { value: new THREE.Vector3() }, uPr: { value: 1 }, uLim: { value: 7 }, uStretch: { value: 0 }, uYears: { value: 0 }, uForm: { value: 1 } }
   private starMag!: THREE.BufferAttribute; private sky!: THREE.Mesh; private dots!: THREE.Points; private light = new THREE.DirectionalLight(0xffffff, 3)
@@ -121,11 +123,14 @@ export class Engine {
       uMap: { value: null }, uHasMap: { value: 0 }, uNight: { value: null }, uClouds: { value: null }, uNormal: { value: null }, uSpec: { value: null }, uRing: { value: null }, uScale: { value: new THREE.Vector3(...(def.flat ?? [1, 1, 1])) },
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
-    const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''
+    // with real heights, real slopes replace the ones guessed from the map's shades
+    const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump && !DEM_BODIES.has(def.id)) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''
+    const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = ''; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 } }) }
     if (hasTiles(def.id)) { defines.HD = ''; if (hasThird(def.id)) defines.HD3 = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
+    let patch: THREE.Mesh | undefined; if (dem) { patch = new THREE.Mesh(this.patchGeo ??= patchGeometry(this.phone ? 150 : 220, this.phone ? 192 : 288), new THREE.ShaderMaterial({ vertexShader: S.terrainVert, fragmentShader: S.planetFrag, uniforms: U, defines: { ...defines, TERRAIN: '' }, side: THREE.DoubleSide })); patch.frustumCulled = false; patch.renderOrder = -1; patch.visible = false; group.add(patch) }
     const f = def.flat ?? [1, 1, 1]; group.scale.set(def.R * f[0], def.R * f[1], def.R * f[2]); this.scene.add(group)
-    const b: Body = { R0: def.R, K0: def.kelvin, M0: def.absM, def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [] }
+    const b: Body = { R0: def.R, K0: def.kelvin, M0: def.absM, def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [], patch }
     if (def.atmo) { const a = def.atmo; b.atmo = new THREE.Mesh(this.shell, new THREE.ShaderMaterial({ vertexShader: S.atmoVert, fragmentShader: S.atmoFrag, defines: { STEPS: 12 }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uCam: { value: new THREE.Vector3() }, uSunO: U.uSunO, uRay: { value: new THREE.Vector3(...a.ray) }, uMie: { value: new THREE.Vector3(...a.mie) }, uSunCol: U.uSunCol, uTop: { value: a.top }, uH: { value: a.H }, uG: { value: a.g }, uPow: { value: a.sun }, uFade: U.uFade } })); b.atmo.scale.setScalar(a.top * 1.003); b.atmo.renderOrder = 1; group.add(b.atmo) }
     if (def.ring) { const g = new THREE.RingGeometry(def.ring[0] * .99, def.ring[1] * 1.01, 256, 1).rotateX(-Math.PI / 2); b.ring = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.ringVert, fragmentShader: S.ringFrag, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uRing: U.uRing, uSun: U.uSun, uCenter: U.uCenter, uNorth: U.uNorth, uRingR: U.uRingR, uR: U.uR, uRingK: U.uRingK, uFlat: U.uScale, uScale: { value: new THREE.Vector3(1, 1, 1) } } })); b.ring.renderOrder = 2; b.ring.visible = false; this.scene.add(b.ring) }
@@ -228,9 +233,21 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- camera
-  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
+  /** Relief from real heights: loaded once the body is close, then a patch of rings under the camera takes the place of the sphere. It reaches past the horizon, so nothing of the sphere would show. */
+  private terrain(b: Body) {
+    const U = b.mat.uniforms, R = b.def.R, p = b.patch!
+    if (b.dem === undefined && b.def.id === this.focus && b.px > 60) { b.dem = null; loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1 }) }
+    const alt = b.dist - R, on = !!b.dem && b.def.id === this.focus && !b.gone && !b.form && alt < R * .12, k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
+    if (!on) return
+    const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
+    U.uPc.value.copy(c); U.uPe1.value.copy(e1); U.uPe2.value.crossVectors(c, e1); U.uRho.value = Math.acos(clamp(R / b.dist, -1, 1)) + .1 // past the horizon, so that far peaks still show
+  }
+  /** Height of the ground under the camera (km over the reference sphere), when the body has an elevation model. */
+  private ground(id: string, spread = 1) { const b = this.bodies.get(id); if (!b?.dem || this.onShip) return 0; const o = v3(this.offset()).applyQuaternion(b.q.clone().invert()); return heightAt(b.dem, o.x, o.y, o.z, spread) }
+  /** Closest the camera may come; in low flight, 300 m over the highest ground nearby. */
+  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (this.bodies.get(id)!.dem && !this.onShip && !this.film) return d.R + this.ground(id) + .3; if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
   private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
-  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP, this.lookY, 0, 'YXZ'))) }
+  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))) }
   private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = 0 }
   /** Camera offset for a fresh visit: lit side, slightly past the terminator. */
   private arrive(id: string): V3 {
@@ -261,6 +278,7 @@ export class Engine {
   private anchor(k: string): V3 { return k === 'ship' ? this.shipPos : this.bodies.get(k)!.pos }
   private updateCamera(dt: number) {
     if (!this.onShip && !this.trans && !this.bodies.get(this.focus)!.def.deep) { const m = this.minDist(this.focus); this.gDist = Math.max(this.gDist, m); this.dist = Math.max(this.dist, m) } // a growing body can swell past the camera
+    { const b = this.bodies.get(this.focus)!, a = this.dist - b.def.R - this.ground(this.focus, 0), want = b.dem && !this.onShip && !this.film ? 1.25 * smooth(0, 1, Math.log(150 / Math.max(a, .01)) / Math.log(150 / 2.5)) : 0; this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * 3)) } // close to the ground the view turns towards the horizon
     const e = 1 - Math.exp(-dt * 9); this.yaw += (this.gYaw - this.yaw) * e; this.pitch += (this.gPitch - this.pitch) * e; this.dist *= (this.gDist / this.dist) ** e
     const tgt = this.anchor(this.onShip ? 'ship' : this.focus); let off = this.offset(), q = this.lookQ(mul(off, -1)), pos = add(tgt, off)
     const voy = this.voy && !this.voy.done ? this.voy : null; this.relId = voy ? voy.dest : this.onShip ? this.shipBody : this.focus; if (this.onShip && this.ship && (this.cab || this.man) && !this.trans) { // view tied to the ship: from the cabin, or from behind while piloting
@@ -285,11 +303,11 @@ export class Engine {
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 1) from = [e.clientX, e.clientY]; this.touching = true; moved = 0; btn = e.button || (e.shiftKey ? 2 : 0); pinch = 0 })
     c.addEventListener('pointermove', e => {
       const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy)
-      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(Math.log(pinch / d) * 1.4); pinch = d; return }
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(Math.log(pinch / d) * 1.4); pinch = d; if (!this.man) { this.lookY = clamp(this.lookY + dx * .0011, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0011, -1.4, 1.4) } return } // two fingers moving together look around
       if (btn === 2) { this.lookY = clamp(this.lookY + dx * .0022, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0022, -1.4, 1.4); return }
       if (this.man) { if (moved > 6) { this.stick = [clamp((e.clientX - from[0]) / 130, -1, 1), clamp((e.clientY - from[1]) / 130, -1, 1)]; this.man.aim = null } return }
       if (this.cab && this.onShip) { this.lookY = clamp(this.lookY + dx * .0035, -2.8, 2.8); this.lookP = clamp(this.lookP + dy * .0035, -1.4, 1.4); return }
-      const R = this.onShip ? 0 : this.bodies.get(this.focus)!.def.R, k = .0052 * (this.onShip || this.bodies.get(this.focus)!.def.deep ? 1 : clamp((this.dist - R) / R, .004, 1)); this.gYaw += dx * k; this.gPitch = clamp(this.gPitch + dy * k, -1.5, 1.5) })
+      const fb = this.bodies.get(this.focus)!, R = this.onShip ? 0 : fb.def.R + this.ground(this.focus, 0), k = .0052 * (this.onShip || fb.def.deep ? 1 : clamp((this.dist - R) / fb.def.R, fb.dem ? .0002 : .004, 1)); this.gYaw += dx * k; this.gPitch = clamp(this.gPitch + dy * k, -1.5, 1.5) })
     const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId); this.touching = pts.size > 0; if (!this.touching) this.stick = [0, 0]; if (had && moved < 6 && e.type === 'pointerup' && btn === 0) this.pick(e.offsetX, e.offsetY) }
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up)
     c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016) }, { passive: false })
@@ -301,7 +319,7 @@ export class Engine {
   zoom(k: number) {
     if (this.film && !this.film.done) { this.film.k = clamp(this.film.k * Math.exp(k), .2, 6); return }
     if (this.onShip) { if (this.cab) return; const s = this.ship!.size / 1000; this.gDist = clamp(this.gDist * Math.exp(k), s * 1.15, s * 40); return }
-    const fd = this.bodies.get(this.focus)!.def, m = this.minDist(this.focus), R = isVol(fd) ? 0 : fd.R; if (this.gDist > R * 1e3) k *= 1.8; this.gDist = clamp(R + (this.gDist - R) * Math.exp(k), m, 1.3e24)
+    const fd = this.bodies.get(this.focus)!.def, m = this.minDist(this.focus), R = isVol(fd) ? 0 : fd.R + this.ground(this.focus, 0); if (this.gDist > R * 1e3) k *= 1.8; this.gDist = clamp(R + (this.gDist - R) * Math.exp(k), m, 1.3e24)
   }
   private project(rel: V3): [number, number, boolean] { const v = v3(rel).applyQuaternion(this.cam.quaternion.clone().invert()); const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); return [this.w * (.5 + this.sx) + v.x / -v.z * f, this.h * (.5 + this.sy) - v.y / -v.z * f, v.z < 0] }
   private pick(x: number, y: number) {
@@ -423,6 +441,7 @@ export class Engine {
       if (vis) {
         if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); b.mesh.geometry = b.px > 140 ? this.sphere : this.ball
         const r = b.orb && !star ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.orb), z = cross(r.prime, r.north); b.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z)))
+        if (b.patch) this.terrain(b)
         if (star) U.uT.value = this.T; else {
           const s = norm(sv), fl = d.flat ?? [1, 1, 1]; U.uSun.value.set(...s); U.uNorth.value.set(...r.north); U.uCenter.value.set(...b.rel); U.uSunAng.value = sb.def.R / sd; U.uClock.value = this.T; U.uTime.value = d.id === 'earth' ? (this.day * .012) % 1 : (this.day * .003) % 10
           inv.copy(b.q).invert(); tmp.set(...s).applyQuaternion(inv); U.uSunO.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]).normalize()
@@ -482,20 +501,20 @@ export class Engine {
   private placeLabels(out: { id: string; text: string; x: number; y: number; cls: string; pr: number; go?: () => void }[]) {
     const b = this.bodies.get(this.focus), P = this.places, D = this.placeDirs, g = this.day / YG; if (!b || !P || !D || b.gone || b.form || b.def.hypo || b.px < 140 || this.film || this.onShip) return // no real names on an invented map
     const earth = b.def.id === 'earth', year = 2000 + this.day / 365.25; if (earth && Math.abs(g) > 1e-3) return
-    b.mesh.updateWorldMatrix(true, false); const m = b.mesh.matrixWorld.elements, f = this.focal(), R = b.def.R, r = b.rel, pick: [number, number][] = []
+    b.mesh.updateWorldMatrix(true, false); const m = b.mesh.matrixWorld.elements, f = this.focal(), R = b.def.R, r = b.rel, pick: [number, number][] = [], low = b.patch?.visible ? .02 : .3, lift = (i: number) => b.patch?.visible && b.dem ? R + heightAt(b.dem, D[i * 3], D[i * 3 + 1], D[i * 3 + 2]) * b.mat.uniforms.uLift.value : R
     for (let i = 0; i < P.length; i++) {
       const x = D[i * 3], y = D[i * 3 + 1], z = D[i * 3 + 2]; let nx = m[0] * x + m[4] * y + m[8] * z, ny = m[1] * x + m[5] * y + m[9] * z, nz = m[2] * x + m[6] * y + m[10] * z; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l
-      const px = r[0] + nx * R, py = r[1] + ny * R, pz = r[2] + nz * R, d = Math.hypot(px, py, pz); if (-(nx * px + ny * py + nz * pz) / d < .3) continue // on the far side or near the edge
+      const H = lift(i), px = r[0] + nx * H, py = r[1] + ny * H, pz = r[2] + nz * H, d = Math.hypot(px, py, pz); if (-(nx * px + ny * py + nz * pz) / d < low) continue // on the far side or near the edge
       const t = P[i][1]; if (earth && (t === 'cc' || t === 'ci' || t === 'sb') && (year < 1900 || year > 2200)) continue
       const s = P[i][4] / d * f; if (s > 34) pick.push([i, s])
     }
-    pick.sort((a, c) => c[1] - a[1]); for (const [i, s] of pick.slice(0, 40)) { const p = P[i], n = D.subarray(i * 3, i * 3 + 3), w = this.surfaceAt(r, m, n, R); const [x, y, front] = this.project(w); if (front) out.push({ id: 'pl' + this.focus + i, text: placeName(p, this.lang), x, y: y - 13, cls: 'place', pr: 1.5 + 1 / (1 + s), go: () => this.visitPlace(p) }) }
+    pick.sort((a, c) => c[1] - a[1]); for (const [i, s] of pick.slice(0, 40)) { const p = P[i], n = D.subarray(i * 3, i * 3 + 3), w = this.surfaceAt(r, m, n, lift(i)); const [x, y, front] = this.project(w); if (front) out.push({ id: 'pl' + this.focus + i, text: placeName(p, this.lang), x, y: y - 13, cls: 'place', pr: 1.5 + 1 / (1 + s), go: () => this.visitPlace(p) }) }
   }
   private surfaceAt(r: V3, m: number[], n: Float32Array, R: number): V3 { const x = m[0] * n[0] + m[4] * n[1] + m[8] * n[2], y = m[1] * n[0] + m[5] * n[1] + m[9] * n[2], z = m[2] * n[0] + m[6] * n[1] + m[10] * n[2], l = Math.hypot(x, y, z); return [r[0] + x / l * R, r[1] + y / l * R, r[2] + z / l * R] }
   private drawLabels() {
     const out: { id: string; text: string; x: number; y: number; cls: string; s?: StarRec; pr: number; go?: () => void }[] = [], fly = this.voy && !this.voy.done
     this.ensurePlaces(); if (this.names && !fly) this.placeLabels(out)
-    const big = [...this.bodies.values()].filter(b => b.px > 12 && !b.def.deep && !b.gone), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.atan(o.def.R / o.dist)))
+    const big = [...this.bodies.values()].filter(b => b.px > 12 && !b.def.deep && !b.gone), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.asin(Math.min(1, o.def.R / o.dist))))
     if (this.labels) {
       for (const b of this.bodies.values()) { const d = b.def; if (this.film && (d.kind === 'dwarf' || d.kind === 'nebula' || d.kind === 'hole' || d.id === this.focus || (b.form?.planet?.size ?? 1) < .3) || b.gone || b.px > (d.deep ? 260 : 46) || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
         const [x, y, f] = this.project(b.rel); if (!f || hid(b.rel, b.dist)) continue; if (d.parent) { const p = this.project(this.bodies.get(d.parent)!.rel), pp = this.bodies.get(d.parent)!.px; if (Math.hypot(p[0] - x, p[1] - y) < Math.min(pp, 400) + 14) continue }

@@ -19,10 +19,23 @@ void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
+/** Relief near the camera: rings around the point below it (uPc, with uPe1 and uPe2 across), raised by the real heights. */
+export const terrainVert = LV + `
+uniform vec3 uPc,uPe1,uPe2; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO; varying vec2 vUv;
+void main(){ float a=position.x*uRho,f=position.y; vec3 d=normalize(cos(a)*uPc+sin(a)*(cos(f)*uPe1+sin(f)*uPe2));
+ vec2 uv=vec2(atan(-d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415927+.5); float uc=atan(-uPc.z,uPc.x)/6.2831853+.5; uv.x=uc+(uv.x-uc-floor(uv.x-uc+.5)); // continuous across longitude 180: the maps repeat sideways
+ float h=textureLod(uDem,vec2(uv.x,1.-uv.y),0.).r;
+ vO=d; vUv=uv; vec4 w=modelMatrix*vec4(d*(1.+uLift*h/uR),1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*d);
+ gl_Position=projectionMatrix*viewMatrix*w;
+ #include <logdepthbuf_vertex>
+}`
 export const planetFrag = LF + NOISE + `
 uniform sampler2D uMap,uNight,uClouds,uNormal,uSpec,uRing; uniform vec3 uSun,uSunCol,uNorth,uCenter,uColor,uSunO; uniform vec4 uOcc[4];
 uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra,uBirth; uniform float uClock,uRingK;
 varying vec3 vP,vN,vO; varying vec2 vUv;
+#ifdef DEM
+uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uDemK;
+#endif
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 #ifdef HD
 uniform sampler2D uHdA,uHdB; uniform vec4 uWinA,uWinB; uniform float uValA[16],uValB[16];
@@ -38,8 +51,14 @@ vec3 craters(vec3 p){ vec3 b=floor(p-.5),s=vec3(0.); for(int i=0;i<8;i++){ vec3 
  float m=t<1.?1.5*t*smoothstep(1.02,.86,t):-1.3*smoothstep(.98,1.06,t)*pow(1.6-t,2.)*2.2; s+=d/max(l,1e-4)*m; } return s; }
 void main(){
  #include <logdepthbuf_fragment>
+ vec2 tdx=dFdx(vUv),tdy=dFdy(vUv);
  vec3 N=normalize(vN),V=-normalize(vP),L=uSun; vec2 uv=vUv+vec2(uOff,0.);
  vec3 E=normalize(cross(uNorth,N)+1e-6),B=cross(N,E); float coast=max(.02,length(N-uNorth*dot(N,uNorth)));
+ #ifdef DEM
+ if(uDemK>0.){ vec2 q=vec2(uv.x,1.-uv.y),t=max(1./uDemSize,max(abs(tdx),abs(tdy))*.7),gx=vec2(t.x,0.),gy=vec2(0.,t.y); // slope of the real terrain, measured over at least one pixel
+  float h0=texture2D(uDem,q).r,hx=texture2D(uDem,q+gx).r-h0,hy=texture2D(uDem,q-gy).r-h0;
+  N=normalize(N-uDemK*(E*hx/(t.x*6.2831853*uR*coast)+B*hy/(t.y*3.1415927*uR))); }
+ #endif
  vec3 alb=uColor; float ocean=0.,ice=0.,hw=0.,wat=0.,det=1.;
  vec3 o=normalize(vO),os=o+uSeed,glow=vec3(0.);
  #ifdef PROC_ICE
@@ -59,7 +78,7 @@ void main(){
  #else
  alb=mix(uColor*.6,texture2D(uMap,uv).rgb,uHasMap);
  #ifdef HD
- { vec2 dx=dFdx(vUv),dy=dFdy(vUv); float a,b; HDW(uWinA,uValA,a) HDW(uWinB,uValB,b) vec2 q=vec2(uv.x,1.-uv.y); if(a>0.){ vec4 h=texture2D(uHdA,q*uWinA.zw*.25); alb=mix(alb,h.rgb,a); hw=a; wat=(1.-h.a)*1.275; } if(b>0.){ vec4 h=texture2D(uHdB,q*uWinB.zw*.25); alb=mix(alb,h.rgb,b); wat=mix(wat,(1.-h.a)*1.275,hw>0.?b:1.); hw=max(hw,b); } det=1.+a*(1.-b)+3.*b;
+ { vec2 dx=tdx,dy=tdy; float a,b; HDW(uWinA,uValA,a) HDW(uWinB,uValB,b) vec2 q=vec2(uv.x,1.-uv.y); if(a>0.){ vec4 h=texture2D(uHdA,q*uWinA.zw*.25); alb=mix(alb,h.rgb,a); hw=a; wat=(1.-h.a)*1.275; } if(b>0.){ vec4 h=texture2D(uHdB,q*uWinB.zw*.25); alb=mix(alb,h.rgb,b); wat=mix(wat,(1.-h.a)*1.275,hw>0.?b:1.); hw=max(hw,b); } det=1.+a*(1.-b)+3.*b;
  #ifdef HD3
  HDW(uWinC,uValC,a) if(a>0.){ vec4 h=texture2D(uHdC,q*uWinC.zw*.25); alb=mix(alb,h.rgb,a); wat=mix(wat,(1.-h.a)*1.275,hw>0.?a:1.); hw=max(hw,a); det=mix(det,8.,a); }
  #endif
@@ -89,7 +108,12 @@ void main(){
   for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,f/420.); vec3 p=o*f; float e=.35,c=vn(p);
    g+=w*a*vec3(vn(p+Eo*e)-c,vn(p+Bo*e)-c,0.); s+=w*a*(c-.5); f*=2.07; a*=.72; }
   #if defined(AIRLESS) && !defined(YOUNG)
-  { float cf=150.,ca=.5; for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,cf/150.); vec3 q=craters(o*cf); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; } }
+  #ifdef DEM
+  float cf=150.,ca=.38,cw=.4; // with real heights: fewer, fainter, worn craters with warped outlines, only where the photos run out
+  #else
+  float cf=150.,ca=.5,cw=0.;
+  #endif
+  for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,cf/150.); vec3 p=o*cf; if(cw>0.) p+=cw*(vn(p*.8)-.5)*vec3(1.,-.8,.6); vec3 q=craters(p); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; }
   #endif
   float k=uRocky*(1.-ocean)*(1.-.6*ice)*(1.-smoothstep(.3,.6,uBirth.x)); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }
  vec3 G=normalize(vN); float g0=dot(G,L),nl=max(0.,dot(N,L))*smoothstep(-.06,.06,g0),nv=max(.02,dot(G,V));

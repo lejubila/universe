@@ -34,7 +34,7 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
   - Titano resta com'è: l'unica mappa dettagliata è radar e non mostra l'aspetto visibile.
 - **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte, Mercurio, Cerere, Europa, Ganimede, Callisto, Encelado, Tritone, Plutone e Caronte ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
   - Terra: NASA GIBS Blue Marble Shaded Relief.
-  - Luna: NASA Moon Trek, mosaico LRO WAC.
+  - Luna: NASA Moon Trek, mosaico LRO WAC, fino a 64k (circa 166 m per pixel). Il livello più fine si costruisce a strisce direttamente dai riquadri scaricati, come per la Terra.
   - Marte: NASA Mars Trek, mosaico Viking MDIM 2.1.
   - Mercurio: NASA Mercury Trek, mosaico MESSENGER MDIS BDR a 166 m per pixel, in bianco e nero: il colore resta quello della mappa di base.
   - Cerere: lo stesso mosaico Dawn della mappa di base, a 16k (circa 180 m per pixel).
@@ -47,7 +47,12 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
   - Terra: Natural Earth 10m (pubblico dominio): oceani e mari, regioni fisiche, vette, laghi, capitali e città sopra i 2 milioni di abitanti, con i nomi italiani del dataset. La dimensione usata per decidere quali nomi mostrare è stimata dal contorno, dall'altezza o dalla popolazione, e non compare nella scheda.
   - Sulla superficie si vedono i nomi dei luoghi abbastanza grandi sullo schermo e rivolti verso chi guarda, senza sovrapporsi. Compaiono solo per il corpo com'è oggi; le città solo tra il 1900 e il 2200.
   - Su Venere e Titano i nomi stanno sopra le nubi, perché la superficie è stata mappata con radar e infrarosso.
-- **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali.
+- **Volo radente sulla Luna (rilievo vero):** altezze dal modello globale LRO LOLA dell'USGS (128 punti per grado, pubblico dominio), ridotto da `scripts/demprep.mjs` a 16 punti per grado, circa 1,9 km, in `public/dem/moon.bin`. Ogni altezza è salvata come differenza da quella prevista dai vicini, poi compressa con gzip; l'app la decomprime con `DecompressionStream`.
+  - Sotto i 210 km di quota, attorno al punto sotto la camera si disegna una griglia ad anelli, fitta vicino e rada verso l'orizzonte, sollevata dalle altezze vere nello shader (`src/engine/terrain.ts`, `terrainVert`). La griglia arriva oltre l'orizzonte, quindi prende il posto della sfera, che intanto non si disegna. Le altezze crescono gradualmente tra 210 e 120 km, senza salti.
+  - La luce segue la pendenza reale del terreno a ogni distanza, anche dall'orbita. Per questo sulla Luna è spento il rilievo ricavato dai chiari e scuri della mappa: da vicino scambiava i mari scuri per buche.
+  - La camera resta 300 m sopra il punto più alto lì attorno. Scendendo, la vista si alza verso l'orizzonte; lo zoom e il trascinamento si misurano dal suolo.
+  - Non ci sono ombre proiettate: una montagna non oscura la valle accanto. Il dettaglio più fine di 1,9 km viene dalle foto (fino a circa 166 m per pixel); sotto, grana e piccoli crateri sono illustrativi.
+- **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali. Sulla Luna, che ha il rilievo vero, i crateri inventati sono più radi, deboli e consumati, con il bordo irregolare, e compaiono solo dove finiscono le foto reali (circa 166 m per pixel), cioè sotto i 15 km di quota; la scheda lo dice.
 - **Nuvole terrestri:** mappa reale, con bordi resi più frastagliati dal rumore.
 - **Dati delle schede:** valori fisici pubblicati (masse, raggi, periodi, temperature) in `src/data/bodies.ts` e `src/data/details.ts`.
 

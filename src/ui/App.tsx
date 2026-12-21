@@ -7,6 +7,7 @@ import { CONSTELLATIONS, DETAILS, STAR_NOTES, starType } from '../data/details'
 import { Entry, Story, entries } from '../data/stories'
 import { derive, lightTime } from '../data/physics'
 import { Era, ageOf, eraOf } from '../data/epochs'
+import { DEM_BODIES } from '../engine/terrain'
 import { PLACE_BODIES, PLACE_TYPES, Place, VEILED, isEarthly, loadPlaces, placeName } from '../data/places'
 import type { ShipId } from '../sim/voyage'
 import { Key, Lang, big, fmtDate, fmtDist, fmtDur, fmtMass, fmtSpeed, num, t } from '../i18n'
@@ -155,6 +156,7 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
   const texts: [Key, string][] = x ? (['made', 'notable', 'explored'] as const).filter(k => k !== 'made' || !dp).map(k => [k, x[k][lang]]) : []
   if (d.id === 'sun') texts.splice(Math.max(0, texts.length - 1), 0, ['sunColour', t(lang, 'sunColourText')])
   if (dp?.gal && d.id !== 'milkyway') texts.push(['within', t(lang, 'withinText')])
+  if (DEM_BODIES.has(d.id)) texts.push(['lowFly', t(lang, 'lowFlyText')])
   if (dp?.hole) texts.unshift(['whatHole', t(lang, dp.hole.disc ? 'holeText' : 'darkHole')])
   if (star && host) texts.push(...(dead ? [] : [['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')]] as [Key, string][]), ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...host.deep!.pos))))])
   if (own) { const n = b.star && STAR_NOTES[b.star.n]; if (n) texts.push(['story', n[lang]]); texts.push(...(dead ? [] : [['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')]] as [Key, string][]), ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...b.fixed!))))]) }
@@ -290,6 +292,7 @@ function Credits({ lang, close }: { lang: Lang; close: () => void }) {
   return <dialog ref={ref} className="panel credits" onClose={close}><h2>{t(lang, 'credits')}</h2><ul>
     <li><A h="https://www.solarsystemscope.com/textures/" c="Solar System Scope" />, CC BY 4.0: {it ? 'mappe di Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea (convertite e, per la Via Lattea, elaborate)' : 'maps of the Sun, planets, Moon, dwarf planets, rings and Milky Way (converted and, for the Milky Way, processed)'}</li>
     <li>{it ? 'Dettaglio da vicino, pubblico dominio' : 'Close-up detail, public domain'}: <A h="https://earthdata.nasa.gov/gibs" c="NASA GIBS, Blue Marble" /> {it ? '(Terra)' : '(Earth)'}, <A h="https://trek.nasa.gov/moon/" c="NASA Moon Trek, LRO WAC" /> {it ? '(Luna)' : '(Moon)'}, <A h="https://trek.nasa.gov/mars/" c="NASA Mars Trek / USGS, Viking" /> {it ? '(Marte)' : '(Mars)'}, <A h="https://trek.nasa.gov/mercury/" c="NASA Mercury Trek, MESSENGER MDIS" /> {it ? '(Mercurio)' : '(Mercury)'}, <A h="https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_140m" c="NASA/JPL/DLR Dawn FC, USGS" /> {it ? '(Cerere, anche mappa di base)' : '(Ceres, base map too)'}, <A h="https://astrogeology.usgs.gov/search" c="USGS Astrogeology, Galileo / Voyager / Cassini / New Horizons" /> {it ? '(Io, Ganimede, Callisto, Encelado, Plutone, Caronte)' : '(Io, Ganymede, Callisto, Enceladus, Pluto, Charon)'}; {it ? 'colori adattati alle mappe di base' : 'colours matched to the base maps'}</li>
+    <li>{it ? 'Altezze per il volo radente, pubblico dominio' : 'Heights for low flight, public domain'}: <A h="https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m" c="NASA LRO LOLA / USGS" /> {it ? '(Luna)' : '(Moon)'}</li>
     <li>{it ? 'Nomi dei luoghi, pubblico dominio' : 'Place names, public domain'}: <A h="https://planetarynames.wr.usgs.gov" c="IAU/USGS Gazetteer of Planetary Nomenclature" />, <A h="https://www.naturalearthdata.com" c="Natural Earth" /> {it ? '(Terra)' : '(Earth)'}</li>
     <li><A h="https://github.com/astronexus/HYG-Database" c="HYG Database 4.1" />, David Nash, CC BY-SA 4.0: {it ? '119.626 stelle' : '119,626 stars'}</li>
     <li><A h="https://tdc-www.harvard.edu/2mrs/" c="2MASS Redshift Survey" />, Huchra et al. 2012: {it ? '43.412 galassie' : '43,412 galaxies'}</li>

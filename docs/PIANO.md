@@ -29,15 +29,17 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - nomi dei luoghi su 17 corpi, Terra compresa: nomi sulla superficie, scheda Luoghi e ricerca (`0a89bf2`);
    - Cerere reale: mosaico Dawn, riquadri da vicino, orientamento IAU, nomi sulla superficie (`1f045fd`);
    - numero di versione e registro delle modifiche nell'app (0.14.0);
-   - lune nitide: mappe a 8k e riquadri da vicino per le lune principali, Plutone e Caronte (0.15.0).
+   - lune nitide: mappe a 8k e riquadri da vicino per le lune principali, Plutone e Caronte (0.15.0);
+   - volo radente sulla Luna con il rilievo vero LRO LOLA a 1,9 km, vista che si alza verso l'orizzonte, sguardo attorno con due dita, riquadri LRO WAC a 64k (166 m per pixel) e crateri inventati più discreti (0.16.0).
 
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 1. **Volo radente e rilievo vero.**
-   - Scendere fino a pochi km dalla superficie, con il rilievo in 3D dai modelli di elevazione e non solo disegnato.
-   - Prima su Terra, Luna e Marte, dove ci sono i dati.
+   - Fatto sulla Luna (0.16.0). Restano Marte (MOLA) e la Terra (rilievo e fondali), poi Mercurio (MESSENGER).
+   - Per ogni corpo basta un file di altezze come `public/dem/moon.bin` e il suo id in `DEM_BODIES`.
+   - Possibili miglioramenti: ombre proiettate dai rilievi, altezze più fitte caricate a riquadri vicino al suolo. Sotto i 15 km le foto globali della Luna non bastano: il mosaico Kaguya (circa 60 m) peserebbe diversi GB.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
 2. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.

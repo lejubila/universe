@@ -43,6 +43,7 @@ Gli script Playwright si eseguono così:
   3. confronta le due cartelle;
   4. ferma `universe-test`, cancella `raw/dist` e controlla il sito sulla porta 8099.
   - Se cambia `nginx.conf`: `docker exec universe-web-1 nginx -s reload`.
+- **Prima di ogni push** che aggiunge file letti dalla build (fuori da `src/` e `public/`): aggiungili a `Dockerfile` e `.dockerignore` e prova l'immagine della VPS con `docker build --cpu-quota 300000 -t universe-vps-check .`, poi cancellala. La build di casa usa tutta la cartella e non se ne accorge.
 - **Sito pubblico** (https://universe.4allis.it, una VPS con aaPanel e Apache come reverse proxy): lo aggiorna il proprietario con `git pull && docker compose -f docker-compose.vps.yml up -d --build`. Istruzioni complete nel README.
 
 ## Git
