@@ -2,6 +2,11 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.15.1] - 2026-12-21
+
+### Fixed
+- Publishing on the server failed from 0.14.0, because the changelog was left out of the server build.
+
 ## [0.15.0] - 2026-12-21
 
 ### Changed

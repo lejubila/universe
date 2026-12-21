@@ -4,6 +4,7 @@
 !index.html
 !tsconfig.json
 !vite.config.ts
+!CHANGELOG.md
 !nginx.conf
 !public
 !src
