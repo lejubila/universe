@@ -25,10 +25,11 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 
 - **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
 - **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
-- **Dettaglio da vicino (riquadri):** per Terra, Luna e Marte ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
+- **Dettaglio da vicino (riquadri):** per Terra, Luna, Marte e Mercurio ci sono riquadri da 512 px caricati solo attorno al punto inquadrato (`src/engine/surface.ts`).
   - Terra: NASA GIBS Blue Marble Shaded Relief.
   - Luna: NASA Moon Trek, mosaico LRO WAC.
   - Marte: NASA Mars Trek, mosaico Viking MDIM 2.1.
+  - Mercurio: NASA Mercury Trek, mosaico MESSENGER MDIS BDR a 166 m per pixel, in bianco e nero: il colore resta quello della mappa di base.
   - Sono tutte fonti di pubblico dominio. `scripts/hdprep.mjs` unisce i riquadri scaricati e `scripts/tiles.mjs` produce `public/tiles/`.
   - Dei riquadri si tiene solo il dettaglio che la mappa di base non contiene; i colori restano quelli della mappa di base, così non si vedono giunture. Nascono solo dove il dettaglio aggiunto conta. L'elenco di quelli esistenti è in `src/data/tiles.json`.
 - **Atmosfere:** diffusione della luce (Rayleigh e Mie, singola diffusione) calcolata nello shader. I coefficienti sono in `src/data/bodies.ts`.
