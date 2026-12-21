@@ -48,6 +48,11 @@ Gli script Playwright si eseguono così:
 ## Git
 
 - Fai commit e push solo quando il proprietario lo chiede.
+- **Ogni commit pubblicato è una versione.** Nello stesso commit:
+  - alza la versione in `package.json` e `package-lock.json`: il numero di mezzo per una novità, l'ultimo per una correzione;
+  - aggiungi in cima a `CHANGELOG.md` una voce in inglese, scritta per chi usa l'app (cosa vede di nuovo, non come è fatto), divisa in Added, Changed, Fixed;
+  - dopo il push crea e pubblica il tag: `git tag v<versione> && git push origin v<versione>`.
+  - L'app mostra versione e registro in Impostazioni → Novità.
 - Il remote è `origin` e il ramo è `main`.
 - `raw/` (file originali, circa 2,7 GB), `dist/` e `node_modules/` sono fuori da git.
 - `public/tiles/` è in git ed è grande: rigeneralo solo se serve e avvisa di quanto cresce il repository.

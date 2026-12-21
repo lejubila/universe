@@ -27,7 +27,8 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - schede che seguono l'epoca mostrata: fase del corpo, età e valori che cambiano con la data (`45bbcc3`);
    - Mercurio nitido da vicino (`f008e9e`);
    - nomi dei luoghi su 17 corpi, Terra compresa: nomi sulla superficie, scheda Luoghi e ricerca (`0a89bf2`);
-   - Cerere reale: mosaico Dawn, riquadri da vicino, orientamento IAU, nomi sulla superficie.
+   - Cerere reale: mosaico Dawn, riquadri da vicino, orientamento IAU, nomi sulla superficie (`1f045fd`);
+   - numero di versione e registro delle modifiche nell'app (0.14.0).
 
 ## Prossimi passi
 

@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
+
+## [0.14.0] - 2026-12-21
+
+### Added
+- Version number in Settings, and this changelog inside the app ("What's new").
+
+## [0.13.0] - 2026-12-21
+
+### Changed
+- Ceres now shows its real surface: the Dawn mosaic (140 m per pixel) replaces the imagined map, with sharp close-up tiles.
+- Ceres turns with its official IAU orientation, so place names now appear on its surface too.
+
+## [0.12.0] - 2026-12-21
+
+### Added
+- Names of places on the surface of 17 bodies, Earth included: craters, mountains, valleys, seas, cities.
+- "Places" tab in the info card, with search and a filter by type; tapping a place flies over it and tells where its name comes from.
+- The main search finds places on any body.
+- Setting to show or hide the surface names.
+
+## [0.11.0] - 2026-12-21
+
+### Added
+- Sharp close-up surface of Mercury, from the MESSENGER mosaic.
+
+## [0.10.0] - 2026-12-21
+
+### Added
+- Info cards follow the date shown: the stage of the body in that era, its age, and a mark on values known only for today.
+- Note in the Sun's card on why it looks white here.
+
+## [0.9.0] - 2026-12-21
+
+### Added
+- Birth of black holes: the direct collapse of Cygnus X-1 and the growth of Sagittarius A*.
+- Stars above about 20 solar masses end as black holes.
+
+## [0.8.0] - 2026-12-20
+
+### Changed
+- Sharper Earth, with a third level of close-up detail; more detail for the Moon and Mars.
+- Low quality on PC keeps full resolution for planets and moons, lowering it only when slow.
+- "Actual resolution" shown in Settings.
+
+## [0.7.0] - 2026-12-20
+
+### Added
+- Sharp close-up surfaces for Earth, the Moon and Mars, loaded only around the point in view.
+
+## [0.6.0] - 2026-12-20
+
+### Added
+- Ready to publish on a server with Docker.
+
+## [0.5.0] - 2026-12-20
+
+### Added
+- Films of the birth, end and transformation of stars, planets, moons, Saturn's rings, the Milky Way and nebulae, with "Watch" buttons in the cards.
+- Stars inside galaxies.
+- Mouse wheel on lists and on the time slider; play/pause button for time.
+
+### Fixed
+- Orbit lines stay continuous at every quality level.
+
+## [0.4.0] - 2026-12-20
+
+### Added
+- Three more ships, cockpit view, manual piloting and sound.
+
+### Fixed
+- Ships are drawn sharper, and the flip at mid-journey to brake is explained instead of looking like flying backwards.
+
+## [0.3.0] - 2026-12-20
+
+### Fixed
+- Nebulae move smoothly on phones and on PCs with integrated graphics, and zoom updates at every frame.
+
+## [0.2.0] - 2026-12-20
+
+### Added
+- Deep universe from real catalogues: galaxies, quasars and exoplanet systems.
+- Nebulae and six black holes with real-time gravitational lensing.
+- Time travel from the Big Bang to the far future.
+- Richer descriptive and scientific info cards, which can be hidden on phones.
+
+## [0.1.0] - 2026-12-20
+
+### Added
+- First version: the Solar System in real time, 119,626 stars, the Proxima system, three starships with real journey physics, in Italian and English.

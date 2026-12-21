@@ -11,6 +11,9 @@ import { PLACE_BODIES, PLACE_TYPES, Place, VEILED, isEarthly, loadPlaces, placeN
 import type { ShipId } from '../sim/voyage'
 import { Key, Lang, big, fmtDate, fmtDist, fmtDur, fmtMass, fmtSpeed, num, t } from '../i18n'
 
+/** The version seen at the last visit: a newer one marks Settings until its changes are opened. A first visit has nothing to catch up on. */
+const SEEN = (() => { const k = 'version', s = localStorage.getItem(k); if (!s) try { localStorage.setItem(k, __VERSION__) } catch { /* private mode */ } return s ?? __VERSION__ })
+
 const store = { get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } } }
 const q = new URLSearchParams(location.search)
 const SHIPS: { id: ShipId; name: string; tag: Key; d: [string, string] }[] = [
@@ -45,7 +48,7 @@ export function App() {
 }
 
 function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) => void }) {
-  const v = useSyncExternalStore(e.subscribe, e.getView), [trip, setTrip] = useState<string | null>(null), [menu, setMenu] = useState(false), [credits, setCredits] = useState(false), [eras, setEras] = useState(false)
+  const v = useSyncExternalStore(e.subscribe, e.getView), [trip, setTrip] = useState<string | null>(null), [menu, setMenu] = useState(false), [credits, setCredits] = useState(false), [news, setNews] = useState(false), [fresh, setFresh] = useState(() => { try { return SEEN() !== __VERSION__ } catch { return false } }), [eras, setEras] = useState(false)
   const [info, setInfo] = useState(() => (store.get('info') ?? (innerWidth <= 760 ? '0' : '1')) === '1'), showInfo = (x: boolean) => { setInfo(x); store.set('info', x ? '1' : '0') }
   const flying = v.voyage?.state === 'flying', arrived = v.voyage?.state === 'arrived'
   const go = (id: string) => { setTrip(null); e.flyTo(id) }
@@ -61,7 +64,7 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
     {v.gone && !v.voyage && <div className="panel gone" role="status"><p>{t(lang, 'gone', nm(e, v.focus, lang))}</p><Tales e={e} id={v.focus} lang={lang} /></div>}
     <div className="tools">
       <div className="seg" role="group" aria-label={t(lang, 'language')}>{(['it', 'en'] as Lang[]).map(l => <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
-      <button className="btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>{t(lang, 'settings')}</button>
+      <button className={'btn' + (fresh ? ' fresh' : '')} aria-expanded={menu} onClick={() => setMenu(!menu)}>{t(lang, 'settings')}</button>
       {menu && <div className="panel menu">
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
         <label><input type="checkbox" checked={v.orbits} onChange={x => e.set({ orbits: x.target.checked })} />{t(lang, 'orbits')}</label>
@@ -69,7 +72,7 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
         <label><input type="checkbox" checked={v.sound} onChange={x => sound(x.target.checked)} />{t(lang, 'sound')}</label>
         <label><input type="checkbox" checked={v.follow} onChange={x => { store.set('follow', x.target.checked ? '1' : '0'); e.set({ follow: x.target.checked }) }} />{t(lang, 'follow')}</label>
         <div className="row"><span>{t(lang, 'quality')}</span><div className="seg">{(['low', 'med', 'high'] as Quality[]).map(k => <button key={k} aria-pressed={v.quality === k} onClick={() => { store.set('quality', k); e.set({ quality: k }) }}>{t(lang, k)}</button>)}</div></div>
-        <p>{t(lang, 'drawn', e.drawn.join(' × '))}</p><p>{t(lang, 'help')}.</p><button className="link" onClick={() => { setCredits(true); setMenu(false) }}>{t(lang, 'credits')}</button></div>}
+        <p>{t(lang, 'drawn', e.drawn.join(' × '))}</p><p>{t(lang, 'help')}.</p><div className="row ver"><span>{t(lang, 'version', __VERSION__)}</span><button className={'link' + (fresh ? ' fresh' : '')} onClick={() => { setNews(true); setMenu(false); setFresh(false); store.set('version', __VERSION__) }}>{t(lang, 'news')}</button><button className="link" onClick={() => { setCredits(true); setMenu(false) }}>{t(lang, 'credits')}</button></div></div>}
     </div>
     {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} pilot={startPilot} />}
     {v.pilot && <Pilot e={e} v={v} lang={lang} auto={() => openTrip(v.pilot!.aim ?? v.focus)} />}
@@ -78,6 +81,7 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
     {!v.film && !v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
     {!v.film && !flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
     {credits && <Credits lang={lang} close={() => setCredits(false)} />}
+    {news && <News lang={lang} close={() => setNews(false)} />}
   </>
 }
 
@@ -264,6 +268,20 @@ function Flight({ e, v, lang, go, pilot }: { pilot: () => void; e: Engine; v: Vi
     {!done && <progress value={y.w} max={1} aria-label={to} />}
     {y.turn > 0 && <p className="hint">{t(lang, v.inside ? 'turnedIn' : 'turned', to)}</p>}
     <div className="acts">{done ? <><button className="go" onClick={() => go(y.dest)}>{t(lang, 'explore', to)}</button><button className="btn" onClick={pilot}>{t(lang, 'pilot')}</button></> : <><Views e={e} v={v} lang={lang} /><button className="btn" onClick={() => e.togglePause()}>{t(lang, y.paused ? 'resume' : 'pause')}</button><button className="btn" onClick={() => e.abort()}>{t(lang, 'abort')}</button></>}</div></section>
+}
+
+/** The changelog, kept in English in CHANGELOG.md and loaded only when asked for. */
+function News({ lang, close }: { lang: Lang; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null), [md, setMd] = useState<string | null>(null)
+  useEffect(() => { ref.current?.showModal(); import('../../CHANGELOG.md?raw').then(m => setMd(m.default)).catch(() => setMd('')) }, [])
+  const out: ReactNode[] = []; let items: string[] = []
+  const flush = () => { if (items.length) out.push(<ul key={out.length}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>); items = [] }
+  for (const l of (md ?? '').split('\n')) {
+    const v = l.match(/^## \[(.+?)\] - (.+)/), h = l.match(/^### (.+)/)
+    if (l.startsWith('- ')) { items.push(l.slice(2)); continue } flush()
+    if (v) out.push(<h3 key={out.length}>{v[1]} <small>{new Date(v[2]).toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</small></h3>); else if (h) out.push(<h4 key={out.length}>{h[1]}</h4>)
+  } flush()
+  return <dialog ref={ref} className="panel credits news" onClose={close}><h2>{t(lang, 'news')}</h2><p>{t(lang, 'newsNote')}</p>{md === null ? <p>…</p> : out}<button className="btn" onClick={() => ref.current?.close()}>{t(lang, 'close')}</button></dialog>
 }
 
 function Credits({ lang, close }: { lang: Lang; close: () => void }) {

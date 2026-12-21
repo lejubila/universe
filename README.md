@@ -74,6 +74,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `src/sim/life.ts`: nascita, crescita e fine di ogni corpo come funzioni del tempo. `src/data/stories.ts`: tappe e testi dei filmati. `src/engine/genesis.ts`, `genesisShaders.ts`: nubi, dischi, getti, detriti, esplosioni.
 - `scripts/hdprep.mjs`, `scripts/tiles.mjs`: rigenerano `public/tiles/` (dettaglio da vicino di Terra, Luna, Marte, Mercurio e Cerere) dai riquadri NASA e dal mosaico Dawn salvati in `raw/hd`; gli indirizzi sono nel primo file. `src/engine/surface.ts` carica solo i riquadri attorno al punto inquadrato.
 - `scripts/surface.mjs <url> <cartella> [phone]`: caricamento e rilascio dei riquadri da vicino.
+- `CHANGELOG.md`: le novità di ogni versione, in inglese; l'app le mostra in Impostazioni → Novità. La versione è in `package.json`.
 - `scripts/names.py`: rigenera `public/names/` (nomi dei luoghi) dai file IAU e Natural Earth salvati in `raw/names`; gli indirizzi sono in testa allo script.
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
