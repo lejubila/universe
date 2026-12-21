@@ -21,11 +21,11 @@ void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
 }`
 /** Relief near the camera: rings around the point below it (uPc, with uPe1 and uPe2 across), raised by the real heights. */
 export const terrainVert = LV + `
-uniform vec3 uPc,uPe1,uPe2; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO; varying vec2 vUv;
+uniform vec3 uPc,uPe1,uPe2,uScale; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO; varying vec2 vUv;
 void main(){ float a=position.x*uRho,f=position.y; vec3 d=normalize(cos(a)*uPc+sin(a)*(cos(f)*uPe1+sin(f)*uPe2));
  vec2 uv=vec2(atan(-d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415927+.5); float uc=atan(-uPc.z,uPc.x)/6.2831853+.5; uv.x=uc+(uv.x-uc-floor(uv.x-uc+.5)); // continuous across longitude 180: the maps repeat sideways
  float h=textureLod(uDem,vec2(uv.x,1.-uv.y),0.).r;
- vO=d; vUv=uv; vec4 w=modelMatrix*vec4(d*(1.+uLift*h/uR),1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*d);
+ vO=d; vUv=uv; vec4 w=modelMatrix*vec4(d*(1.+uLift*h/uR),1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*(d/(uScale*uScale)));
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
@@ -34,7 +34,7 @@ uniform sampler2D uMap,uNight,uClouds,uNormal,uSpec,uRing; uniform vec3 uSun,uSu
 uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRingR; uniform vec3 uSky; uniform float uSat,uSeed,uIce; uniform vec4 uEra,uBirth; uniform float uClock,uRingK;
 varying vec3 vP,vN,vO; varying vec2 vUv;
 #ifdef DEM
-uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uDemK;
+uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uDemK; uniform vec4 uFog; uniform vec2 uFogH;
 #endif
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 #ifdef HD
@@ -146,6 +146,10 @@ void main(){
  col=mix(col,sunC*max(0.,g0)*1.25,cl*.85);
  #endif
  col+=glow; col+=alb*uSky*(.5+.5*dot(G,V)); // faint starlight so night sides are not pure black
+ #if defined(TERRAIN) && defined(DEM)
+ if(uFog.a>0.){ float hp=texture2D(uDem,vec2(uv.x-uOff,1.-uv.y)).r,H=uFogH.y,dh=hp-uFogH.x,ea=exp(-uFogH.x/H),eb=exp(-hp/H),avg=abs(dh)<.05?ea:H*(ea-eb)/dh; // mean density along the line of sight, exponential with height
+  float f=1.-exp(-uFog.a*length(vP)*avg); col=mix(col,uFog.rgb*uSunCol*smoothstep(-.15,.35,g0)*(.32+1.4*pow(max(0.,dot(normalize(vP),L)),6.)),f); } // dust scatters mostly forwards: bright towards the Sun, dim away from it // the air between eye and ground: thin from high up, thick in the valleys
+ #endif
  gl_FragColor=vec4(col,1.);
 }`
 export const atmoVert = LV + `
@@ -154,20 +158,22 @@ uniform float uTop; varying vec3 vO; void main(){ vO=position*uTop*1.003; gl_Pos
 }`
 /** Single scattering, marched in the body's own unit-sphere space. */
 export const atmoFrag = LF + `
-uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade; varying vec3 vO;
+uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade,uDust,uIn; varying vec3 vO;
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 q=o-d*b;float h=r*r-dot(q,q);if(h<0.)return vec2(1.,-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
 float opt(vec3 p,vec3 l){ float e=hit(p,l,uTop).y,s=0.,dt=e/5.; for(int j=0;j<5;j++){ s+=exp(-max(0.,length(p+l*dt*(float(j)+.5))-1.)/uH); } return s*dt; }
 void main(){
  #include <logdepthbuf_fragment>
- vec3 d=normalize(vO-uCam); vec2 a=hit(vO,d,uTop); if(a.y<a.x)discard; vec2 s=hit(vO,d,1.); if(s.y>s.x)a.y=min(a.y,s.x);
- float dt=(a.y-a.x)/float(STEPS),od=0.; vec3 R=vec3(0.),M=vec3(0.),ext=uRay+uMie*1.1;
+ vec3 d=normalize(vO-uCam); vec2 a=hit(vO,d,uTop); if(a.y<a.x)discard; a.x=max(a.x,-length(vO-uCam)); // inside the air the ray starts at the camera
+ vec2 s=hit(vO,d,min(1.,length(uCam)*.99999)); if(s.y>s.x&&s.x>a.x)a.y=min(a.y,s.x); if(a.y<=a.x)discard; // a camera in a valley below the reference sphere still sees the horizon
+ vec3 mie=uMie*uDust; // seen from the ground the dust is thicker than the limb from orbit suggests
+ float dt=(a.y-a.x)/float(STEPS),od=0.; vec3 R=vec3(0.),M=vec3(0.),ext=uRay+mix(mie,vec3(dot(mie,vec3(.3333))),uIn)*1.1; // from the ground, grey dust dimming: no blue band on the horizon
  float j=.5+.35*(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5);
  for(int i=0;i<STEPS;i++){ vec3 p=vO+d*(a.x+dt*(float(i)+j)); float h=max(0.,length(p)-1.),q=exp(-h/uH)*dt;  od+=q;
   float b=dot(p,uSunO),m=length(p-uSunO*b); float lit=b>0.?1.:smoothstep(1.-uH*1.5,1.+uH*2.,m); if(lit<=0.)continue;
   vec3 T=exp(-ext*(od+opt(p,uSunO)))*lit*q; R+=T; M+=T; }
  float mu=dot(d,uSunO),g=uG; float pr=.0597*(1.+mu*mu),pm=.1194*(1.-g*g)*(1.+mu*mu)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
- vec3 c=(R*uRay*pr+M*uMie*pm)*uPow*uSunCol; vec3 T=exp(-ext*od);
- gl_FragColor=vec4(c,1.-dot(T,vec3(.333)))*uFade;
+ vec3 c=(R*uRay*pr+M*mie*(pm+.25*uIn))*uPow*uSunCol; vec3 T=exp(-ext*od); // inside the dust, light scattered many times brightens the whole sky
+ gl_FragColor=vec4(c,max(1.-dot(T,vec3(.333)),uIn*smoothstep(0.,.25,dot(c,vec3(.333)))))*uFade; // and a bright day sky hides the stars, as it does to the eye
 }`
 export const ringVert = planetVert
 export const ringFrag = LF + NOISE + `

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 /** Real heights for low flight (public/dem, from scripts/demprep.mjs). Bodies listed here get relief from their elevation model. */
-export const DEM_BODIES = new Set(['moon'])
+export const DEM_BODIES = new Set(['moon', 'mars'])
 export interface Dem { w: number; h: number; km: Float32Array; tex: THREE.DataTexture; lo: number }
 const cache = new Map<string, Promise<Dem | null>>()
 

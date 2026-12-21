@@ -2,6 +2,12 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.17.0] - 2026-12-21
+
+### Added
+- Low flight over Mars: fly over the real Olympus Mons, the Valles Marineris canyons and Gale crater, with heights from the Mars Global Surveyor laser altimeter.
+- The Martian sky seen from the ground: butterscotch by day with no stars, and dust haze that thickens towards the horizon and in deep valleys.
+
 ## [0.16.0] - 2026-12-21
 
 ### Added

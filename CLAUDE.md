@@ -43,7 +43,7 @@ Gli script Playwright si eseguono così:
   3. confronta le due cartelle;
   4. ferma `universe-test`, cancella `raw/dist` e controlla il sito sulla porta 8099.
   - Se cambia `nginx.conf`: `docker exec universe-web-1 nginx -s reload`.
-- **Prima di ogni push** che aggiunge file letti dalla build (fuori da `src/` e `public/`): aggiungili a `Dockerfile` e `.dockerignore` e prova l'immagine della VPS con `docker build --cpu-quota 300000 -t universe-vps-check .`, poi cancellala. La build di casa usa tutta la cartella e non se ne accorge.
+- **Prima di ogni push** che aggiunge file letti dalla build (fuori da `src/` e `public/`): aggiungili a `Dockerfile` e `.dockerignore`: la build di casa usa tutta la cartella e non se ne accorge. Non costruire l'immagine della VPS per provarla: il proprietario non lo vuole (riempie il disco con la cache di Docker).
 - **Sito pubblico** (https://universe.4allis.it, una VPS con aaPanel e Apache come reverse proxy): lo aggiorna il proprietario con `git pull && docker compose -f docker-compose.vps.yml up -d --build`. Istruzioni complete nel README.
 
 ## Git
@@ -55,7 +55,7 @@ Gli script Playwright si eseguono così:
   - dopo il push crea e pubblica il tag: `git tag v<versione> && git push origin v<versione>`.
   - L'app mostra versione e registro in Impostazioni → Novità.
 - Il remote è `origin` e il ramo è `main`.
-- `raw/` (file originali, circa 2,7 GB), `dist/` e `node_modules/` sono fuori da git.
+- `raw/` (file originali; i dati grandi in `raw/hd` e `raw/dem` si riscaricano quando servono, gli indirizzi sono negli script), `dist/` e `node_modules/` sono fuori da git.
 - `public/tiles/` è in git ed è grande: rigeneralo solo se serve e avvisa di quanto cresce il repository.
 
 ## Convenzioni
