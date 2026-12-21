@@ -24,14 +24,16 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - superfici nitide da vicino per Terra, Luna e Marte (`0d47520`, `57f46ad`);
    - pubblicazione su VPS (`b6be3d4`);
    - nascita dei buchi neri: Cygnus X-1, Sagittarius A\*, supernova con buco nero oltre circa 20 masse solari (`d9297b5`);
-   - schede che seguono l'epoca mostrata: fase del corpo, età e valori che cambiano con la data (`45bbcc3`).
+   - schede che seguono l'epoca mostrata: fase del corpo, età e valori che cambiano con la data (`45bbcc3`);
+   - Mercurio nitido da vicino (`f008e9e`);
+   - nomi dei luoghi su 17 corpi, Terra compresa: nomi sulla superficie, scheda Luoghi e ricerca.
 
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 1. **Più dettaglio su altri corpi.**
-   - Riquadri ravvicinati per Mercurio (in corso), le lune di Giove e di Saturno, Plutone, dove esistono mappe NASA pubbliche.
+   - Riquadri ravvicinati per le lune di Giove e di Saturno, Plutone, dove esistono mappe NASA pubbliche.
    - Il repository cresce: va stimato e comunicato prima di generare i riquadri.
 2. **Volo radente e rilievo vero.**
    - Scendere fino a pochi km dalla superficie, con il rilievo in 3D dai modelli di elevazione e non solo disegnato.
@@ -43,6 +45,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 ## Da valutare
 
+- **Mappa reale di Cerere:** oggi è ipotetica; il mosaico della sonda Dawn (pubblico dominio) permetterebbe di mostrare anche i nomi sulla superficie.
 - **Tour guidati** che concatenano i filmati, per esempio "Vita e morte del Sole" o "Dalla Terra al confine dell'universo".
 - **Continenti del passato**, solo se si trovano ricostruzioni con una licenza adatta.
 - **Visori VR (WebXR):** per ultimo. Richiede molta più potenza grafica di quella dei dispositivi su cui si prova oggi.

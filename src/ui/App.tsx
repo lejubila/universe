@@ -7,6 +7,7 @@ import { CONSTELLATIONS, DETAILS, STAR_NOTES, starType } from '../data/details'
 import { Entry, Story, entries } from '../data/stories'
 import { derive, lightTime } from '../data/physics'
 import { Era, ageOf, eraOf } from '../data/epochs'
+import { PLACE_BODIES, PLACE_TYPES, Place, VEILED, isEarthly, loadPlaces, placeName } from '../data/places'
 import type { ShipId } from '../sim/voyage'
 import { Key, Lang, big, fmtDate, fmtDist, fmtDur, fmtMass, fmtSpeed, num, t } from '../i18n'
 
@@ -35,7 +36,7 @@ export function App() {
   useEffect(() => {
     let e: Engine, dead = false; const qual = (q.get('q') ?? store.get('quality') ?? (matchMedia('(pointer:coarse)').matches ? 'low' : 'med')) as Quality
     try { e = new Engine(cv.current!, lb.current!, ['low', 'med', 'high'].includes(qual) ? qual : 'med') } catch (x) { console.error(x); setErr('noGl'); return }
-    e.sound.on = store.get('sound') !== '0'; e.lang = lang; e.follow = store.get('follow') !== '0'; e.chain = store.get('chain') === '1'; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
+    e.sound.on = store.get('sound') !== '0'; e.lang = lang; e.follow = store.get('follow') !== '0'; e.names = store.get('names') !== '0'; e.chain = store.get('chain') === '1'; e.load().then(() => { if (dead) return; (window as any).__universe = e; setEng(e); e.deep.load().then(() => { (window as any).__deep = true }, x => console.error('deep-sky catalogues', x)) }).catch(x => { console.error(x); setErr('loadFail') })
     return () => { dead = true; e.dispose() }
   }, [])
   useEffect(() => { document.documentElement.lang = lang; store.set('lang', lang); eng?.set({ lang }) }, [lang, eng])
@@ -64,6 +65,7 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
       {menu && <div className="panel menu">
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
         <label><input type="checkbox" checked={v.orbits} onChange={x => e.set({ orbits: x.target.checked })} />{t(lang, 'orbits')}</label>
+        <label><input type="checkbox" checked={v.names} onChange={x => { store.set('names', x.target.checked ? '1' : '0'); e.set({ names: x.target.checked }) }} />{t(lang, 'names')}</label>
         <label><input type="checkbox" checked={v.sound} onChange={x => sound(x.target.checked)} />{t(lang, 'sound')}</label>
         <label><input type="checkbox" checked={v.follow} onChange={x => { store.set('follow', x.target.checked ? '1' : '0'); e.set({ follow: x.target.checked }) }} />{t(lang, 'follow')}</label>
         <div className="row"><span>{t(lang, 'quality')}</span><div className="seg">{(['low', 'med', 'high'] as Quality[]).map(k => <button key={k} aria-pressed={v.quality === k} onClick={() => { store.set('quality', k); e.set({ quality: k }) }}>{t(lang, k)}</button>)}</div></div>
@@ -89,19 +91,23 @@ function Finder({ e, v, lang, go }: { e: Engine; v: View; lang: Lang; go: (id: s
   const [s, setS] = useState(''), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
   useEffect(() => { const f = (x: PointerEvent) => { if (!box.current?.contains(x.target as Node)) setOpen(false) }; addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f) }, [])
   const pick = (id: string) => { setOpen(false); setS(''); (document.activeElement as HTMLElement)?.blur(); go(id) }, k = s.trim().toLowerCase()
+  const [all, setAll] = useState<[string, Place][] | null>(null), long = k.length >= 3, goPlace = (id: string, p: Place) => { setOpen(false); setS(''); (document.activeElement as HTMLElement)?.blur(); e.visitPlace(p, id) }
+  useEffect(() => { if (!long || all) return; let on = true; Promise.all([...PLACE_BODIES].map(id => loadPlaces(id).then(l => l.map(p => [id, p] as [string, Place]), () => []))).then(x => { if (on) setAll(x.flat()) }); return () => { on = false } }, [long])
+  const spots = long && all ? all.filter(([, p]) => p[0].toLowerCase().includes(k) || !!p[6] && p[6].toLowerCase().includes(k)).map(x => ({ x, s: (placeName(x[1], lang).toLowerCase().startsWith(k) ? 1e9 : 0) + x[1][4] })).sort((a, b) => b.s - a.s).slice(0, 8).map(o => o.x) : []
   const bodies = BODIES.filter(b => !k || b.name.it.toLowerCase().includes(k) || b.name.en.toLowerCase().includes(k)), deep = DEEP.filter(b => !k || b.name.it.toLowerCase().includes(k) || b.name.en.toLowerCase().includes(k) || b.kind === 'hole' && 'buco nero black hole'.includes(k)), of = (x: string) => deep.filter(b => b.kind === x)
   const D = e.deep, sysNames = useMemo(() => D.sys.map(s => s[0]), [v.cat]), sys = k ? find(sysNames, k, 10) : ['TRAPPIST-1', 'Kepler-90', 'TOI-700', '55 Cnc', 'HR 8799', 'Kepler-186', 'WASP-12'].map(n => sysNames.indexOf(n)).filter(i => i >= 0), gals = find(D.gal?.names, k, 10), qsos = k.length > 3 ? find(D.qso?.names, k.replace(/^sdss ?j?/, ''), 6) : [], hm = /^hip ?(\d+)$/.exec(k), hip = hm && D.hip ? D.hip.indexOf(+hm[1]) : -1
   const stars = e.stars.filter(x => x.n !== 'Proxima Centauri' && (k ? x.n.toLowerCase().includes(k) : x.m < .6)).sort((a, b) => a.m - b.m).slice(0, 14)
   const group = (title: Key, l: typeof BODIES) => l.length > 0 && <section><h3>{t(lang, title)}</h3>{l.map(b => <button key={b.id} className={b.parent && b.parent !== 'proxima' ? 'sub' : ''} onClick={() => pick(b.id)}><span>{b.name[lang]}</span><small>{t(lang, b.kind)}</small></button>)}</section>
   const px = (b: { id: string }) => b.id.startsWith('proxima')
-  return <div className="finder" ref={box} onKeyDown={x => { if (x.key === 'Escape') setOpen(false); if (x.key === 'Enter' && (x.target as HTMLElement).tagName === 'INPUT' && k) { if (bodies[0]) pick(bodies[0].id); else if (deep[0]) pick(deep[0].id); else if (stars[0]) pick(e.ensureStar(stars[0])); else if (hip > 0) pick(e.ensureStar(e.starRec(hip))); else if (sys[0] !== undefined) pick(D.ensureSystem(sys[0])); else if (gals[0] !== undefined) pick(D.ensureGalaxy(gals[0])); else if (qsos[0] !== undefined) pick(D.ensureQuasar(qsos[0])) } }}>
+  return <div className="finder" ref={box} onKeyDown={x => { if (x.key === 'Escape') setOpen(false); if (x.key === 'Enter' && (x.target as HTMLElement).tagName === 'INPUT' && k) { if (bodies[0]) pick(bodies[0].id); else if (deep[0]) pick(deep[0].id); else if (stars[0]) pick(e.ensureStar(stars[0])); else if (hip > 0) pick(e.ensureStar(e.starRec(hip))); else if (sys[0] !== undefined) pick(D.ensureSystem(sys[0])); else if (gals[0] !== undefined) pick(D.ensureGalaxy(gals[0])); else if (qsos[0] !== undefined) pick(D.ensureQuasar(qsos[0])); else if (spots[0]) goPlace(...spots[0]) } }}>
     <input type="search" value={s} placeholder={t(lang, 'search')} aria-label={t(lang, 'search')} onFocus={() => setOpen(true)} onChange={x => { setS(x.target.value); setOpen(true) }} />
     <div className="scales" role="group" aria-label={t(lang, 'scales')}>{SCALES.map(([n, id, d]) => <button key={n} className="btn" onClick={() => { setOpen(false); e.flyTo(id, d) }}>{t(lang, n)}</button>)}<button className="btn" disabled={!v.cat} onClick={() => { setOpen(false); go(pickAny(e)) }}>{t(lang, 'surprise')}</button></div>
     {open && <div className="panel list">{group('holes', of('hole'))}{group('galaxies', of('galaxy'))}{group('nebulae', of('nebula'))}{group('solar', bodies.filter(b => !px(b)))}{group('proximaSys', bodies.filter(px))}
       {(stars.length > 0 || hip > 0) && <section><h3>{t(lang, 'nearStars')}</h3>{stars.map(x => <button key={x.i} onClick={() => pick(e.ensureStar(x))}><span>{x.n}</span><small>{fmtDist(lang, Math.hypot(...x.p) * 3.0856775814913673e13)}</small></button>)}{hip > 0 && <button onClick={() => pick(e.ensureStar(e.starRec(hip)))}><span>HIP {hm![1]}</span><small>{t(lang, 'star')}</small></button>}</section>}
       {sys.length > 0 && <section><h3>{t(lang, 'worlds')}</h3>{sys.map(i => <button key={i} onClick={() => pick(D.ensureSystem(i))}><span>{D.sys[i][0]}</span><small>{D.sys[i][7].length} {t(lang, D.sys[i][7].length === 1 ? 'exo' : 'exos').toLowerCase()}</small></button>)}</section>}
       {gals.length + qsos.length > 0 && <section><h3>{t(lang, 'catalog')}</h3>{gals.map(i => <button key={i} onClick={() => pick(D.ensureGalaxy(i))}><span>{D.gal!.names[i]}</span><small>{t(lang, 'galaxy')}</small></button>)}{qsos.map(i => <button key={'q' + i} onClick={() => pick(D.ensureQuasar(i))}><span>J{D.qso!.names[i]}</span><small>{t(lang, 'quasar')}</small></button>)}</section>}
-      {!bodies.length && !stars.length && !deep.length && !sys.length && !gals.length && !qsos.length && hip < 1 && <p>{t(lang, 'noResults')}</p>}</div>}</div>
+      {spots.length > 0 && <section><h3>{t(lang, 'places')}</h3>{spots.map(([id, p]) => <button key={id + p[0] + p[2]} onClick={() => goPlace(id, p)}><span>{placeName(p, lang)}</span><small>{PLACE_TYPES[p[1]]?.[lang] ?? p[1]} · {nm(e, id, lang)}</small></button>)}</section>}
+      {!bodies.length && !stars.length && !deep.length && !sys.length && !gals.length && !qsos.length && hip < 1 && !spots.length && <p>{long && !all ? t(lang, 'loadingPlaces') : t(lang, 'noResults')}</p>}</div>}</div>
 }
 
 /** Mouse wheel on an element. React's own handler cannot stop the page from reacting, hence the direct listener. */
@@ -120,7 +126,7 @@ function Strip({ box, children }: { box: RefObject<HTMLDivElement | null>; child
   return <div className="events" ref={useCallback((el: HTMLDivElement | null) => { box.current = el; const off = w(el); return () => { off?.(); box.current = null } }, [box, w])}>{children}</div>
 }
 function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: Engine; v: View; lang: Lang; travel: (id: string) => void; open: boolean; setOpen: (x: boolean) => void }) {
-  const b = e.bodies.get(v.focus)!, d = b.def, rows: [Key, React.ReactNode][] = [], own = !!b.fixed, [tab, setTab] = useState(0), { era, age } = eraNow(e, v.focus, v.day / YG), stage = b.form?.star?.stage, dead = stage === 'blast' || stage === 'neutron' || stage === 'hole' || stage === 'dwarf'
+  const b = e.bodies.get(v.focus)!, d = b.def, rows: [Key, React.ReactNode][] = [], own = !!b.fixed, [tab, setTab] = useState(0), { era, age } = eraNow(e, v.focus, v.day / YG), stage = b.form?.star?.stage, dead = stage === 'blast' || stage === 'neutron' || stage === 'hole' || stage === 'dwarf', places = PLACE_BODIES.has(d.id), tb = tab === 2 && !places ? 0 : tab
   if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{d.name[lang]}</b>{era && <small className="era">{era.name[lang]}</small>}<button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button><button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button>{!v.gone && <Tales e={e} id={d.id} lang={lang} />}</div>
   const x = DETAILS[d.id] ?? DEEP_DETAILS[d.id], dp = d.deep, host = d.parent ? e.bodies.get(d.parent)!.def : undefined, grown = d.kind === 'star' || dp ? 1 : d.R / b.R0!, p = derive(grown === 1 ? d : { ...d, mass: d.mass && d.mass * grown ** 3, g: d.g && d.g * grown }, host), sysId = d.kind === 'star' ? b.star ? e.deep.sysByStar.get(b.star.i) : d.id.startsWith('sys') ? +d.id.slice(3) : undefined : undefined, star = d.kind === 'star', exo = d.kind === 'exo', deg = (n: number) => `${num(lang, n)} °C`, est = own ? ` (${t(lang, 'estimated')})` : exo ? ` (${t(lang, 'assumed')})` : '', ch = (s: string) => lang === 'it' ? s : s.replace(/(\d),(\d)/g, '$1.$2')
   const groups: [Key, typeof rows][] = [[dp?.hole ? 'gHole' : dp?.gal ? 'gGal' : dp?.neb ? 'gNeb' : 'gPhys', []], ['gOrbit', []], ['gEnv', []], ['gObs', []]], [phys, orb, env, obs] = groups.map(g => g[1])
@@ -151,12 +157,30 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
   const lead = d.desc[lang] || t(lang, dp?.gal ? 'genGal' : dp?.hole ? 'genQso' : d.exo ? 'genExo' : sysId !== undefined && !b.star ? 'genSys' : 'starDesc')
   const kids = [...e.bodies.values()].filter(o => o.def.parent === d.id && (d.kind === 'star' && d.id !== 'sun' || d.kind === 'hole')), core: Record<string, string> = { milkyway: 'sgra', m87: 'm87bh', sgra: 'milkyway', m87bh: 'm87' }
   return <article className={'panel card' + (eras ? ' under' : '')}><header><button className="btn hide" aria-expanded onClick={() => setOpen(false)}>{t(lang, 'hideInfo')}</button><h1 className={d.name[lang].length > 18 ? 'long' : ''}>{d.name[lang]}</h1><p>{t(lang, d.kind)}{d.hypo && <em>{t(lang, 'hypo')}</em>}</p></header>
-    <div className="seg tabs" role="group">{(['tabInfo', 'tabData'] as const).map((k, i) => <button key={k} aria-pressed={tab === i} onClick={() => setTab(i)}>{t(lang, k)}</button>)}</div>
-    <div className="scroll" key={d.id + tab} tabIndex={0}>{tab === 0 ? <>{era && <EraNote era={era} lang={lang} />}<p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}</>
+    <div className="seg tabs" role="group">{(['tabInfo', 'tabData', 'tabPlaces'] as const).slice(0, places ? 3 : 2).map((k, i) => <button key={k} aria-pressed={tb === i} onClick={() => setTab(i)}>{t(lang, k)}</button>)}</div>
+    <div className="scroll" key={d.id + tb} tabIndex={0}>{tb === 2 ? <Places e={e} id={d.id} lang={lang} off={v.gone} /> : tb === 0 ? <>{era && <EraNote era={era} lang={lang} />}<p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}</>
       : groups.filter(g => g[1].length).map(([k, r]) => <section key={k}><h2>{t(lang, k)}</h2><dl>{r.map(([n, c]) => <div key={n}><dt>{t(lang, n)}</dt><dd>{c}</dd></div>)}</dl></section>)}</div>
     {!v.gone && <Tales e={e} id={d.id} lang={lang} />}<button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></article>
 }
 
+/** Size of a place as text: diameter for IAU names, height or population on Earth. */
+function placeSize(p: Place, lang: Lang) { if (!isEarthly(p)) return `${num(lang, p[4], p[4] < 10 ? 2 : 3)} km`; const x = p[7] ?? 0; return p[1] === 'pk' || p[1] === 'dp' ? (x ? `${num(lang, x, 4)} m` : '') : (p[1] === 'cc' || p[1] === 'ci') && x > 1e4 ? t(lang, 'people', big(lang, x, 2)[0]) : '' }
+/** The named places of a body: search, filter by type, a tap flies there. */
+function Places({ e, id, lang, off }: { e: Engine; id: string; lang: Lang; off: boolean }) {
+  const [list, setList] = useState<Place[] | null>(null), [q, setQ] = useState(''), [type, setType] = useState(''), [open, setOpen] = useState(''), [n, setN] = useState(50)
+  useEffect(() => { let on = true; setList(null); loadPlaces(id).then(p => { if (on) setList(p) }, () => { if (on) setList([]) }); return () => { on = false } }, [id])
+  const types = useMemo(() => { const c = new Map<string, number>(); for (const p of list ?? []) c.set(p[1], (c.get(p[1]) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1]) }, [list])
+  if (!list) return <p>{t(lang, 'loadingPlaces')}</p>
+  const k = q.trim().toLowerCase(), shown = list.filter(p => (!type || p[1] === type) && (!k || p[0].toLowerCase().includes(k) || !!p[6] && p[6].toLowerCase().includes(k)))
+  return <>
+    <p className="note">{t(lang, id === 'earth' ? 'placesEarth' : 'placesIau', num(lang, list.length, 5))}{VEILED.has(id) ? ' ' + t(lang, 'veiled') : ''}{e.bodies.get(id)?.def.hypo ? ' ' + t(lang, 'hypoPlaces') : ''}</p>
+    <div className="pfind"><input type="search" value={q} placeholder={t(lang, 'findPlace')} aria-label={t(lang, 'findPlace')} onChange={x => { setQ(x.target.value); setN(50) }} />
+      <select value={type} aria-label={t(lang, 'placeType')} onChange={x => { setType(x.target.value); setN(50) }}><option value="">{t(lang, 'allTypes')}</option>{types.map(([c, m]) => <option key={c} value={c}>{PLACE_TYPES[c]?.[lang] ?? c} ({num(lang, m, 5)})</option>)}</select></div>
+    {shown.length ? <ul className="places">{shown.slice(0, n).map(p => { const key = p[0] + p[2] + p[3], sz = placeSize(p, lang); return <li key={key}><button disabled={off} onClick={() => { e.visitPlace(p); setOpen(key) }}><b>{placeName(p, lang)}</b><small>{PLACE_TYPES[p[1]]?.[lang] ?? p[1]}{sz ? ' · ' + sz : ''}</small></button>
+      {open === key && p[5] && <p className="origin">{t(lang, 'nameFrom')}: {p[5]}</p>}</li> })}</ul> : <p>{t(lang, 'noResults')}</p>}
+    {shown.length > n && <button className="btn" onClick={() => setN(n + 100)}>{t(lang, 'more', num(lang, shown.length - n, 5))}</button>}
+  </>
+}
 /** The phase a body is in at time g (Gyr from now), and its age then. */
 function eraNow(e: Engine, id: string, g: number): { era: Era | null; age?: number } {
   const b = e.bodies.get(id)!, d = b.def, h = d.kind === 'star' || d.deep ? undefined : e.bodies.get(e.starOf(id))!, solar = h?.def.id === 'sun'
@@ -248,6 +272,7 @@ function Credits({ lang, close }: { lang: Lang; close: () => void }) {
   return <dialog ref={ref} className="panel credits" onClose={close}><h2>{t(lang, 'credits')}</h2><ul>
     <li><A h="https://www.solarsystemscope.com/textures/" c="Solar System Scope" />, CC BY 4.0: {it ? 'mappe di Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea (convertite e, per la Via Lattea, elaborate)' : 'maps of the Sun, planets, Moon, dwarf planets, rings and Milky Way (converted and, for the Milky Way, processed)'}</li>
     <li>{it ? 'Dettaglio da vicino, pubblico dominio' : 'Close-up detail, public domain'}: <A h="https://earthdata.nasa.gov/gibs" c="NASA GIBS, Blue Marble" /> {it ? '(Terra)' : '(Earth)'}, <A h="https://trek.nasa.gov/moon/" c="NASA Moon Trek, LRO WAC" /> {it ? '(Luna)' : '(Moon)'}, <A h="https://trek.nasa.gov/mars/" c="NASA Mars Trek / USGS, Viking" /> {it ? '(Marte)' : '(Mars)'}, <A h="https://trek.nasa.gov/mercury/" c="NASA Mercury Trek, MESSENGER MDIS" /> {it ? '(Mercurio)' : '(Mercury)'}; {it ? 'colori adattati alle mappe di base' : 'colours matched to the base maps'}</li>
+    <li>{it ? 'Nomi dei luoghi, pubblico dominio' : 'Place names, public domain'}: <A h="https://planetarynames.wr.usgs.gov" c="IAU/USGS Gazetteer of Planetary Nomenclature" />, <A h="https://www.naturalearthdata.com" c="Natural Earth" /> {it ? '(Terra)' : '(Earth)'}</li>
     <li><A h="https://github.com/astronexus/HYG-Database" c="HYG Database 4.1" />, David Nash, CC BY-SA 4.0: {it ? '119.626 stelle' : '119,626 stars'}</li>
     <li><A h="https://tdc-www.harvard.edu/2mrs/" c="2MASS Redshift Survey" />, Huchra et al. 2012: {it ? '43.412 galassie' : '43,412 galaxies'}</li>
     <li><A h="https://www.sdss.org/dr16/algorithms/qso_catalog/" c="SDSS DR16Q" />, Lyke et al. 2020: {it ? '40.584 quasar (un campione del catalogo)' : '40,584 quasars (a sample of the catalogue)'}</li>

@@ -33,6 +33,11 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
   - Sono tutte fonti di pubblico dominio. `scripts/hdprep.mjs` unisce i riquadri scaricati e `scripts/tiles.mjs` produce `public/tiles/`.
   - Dei riquadri si tiene solo il dettaglio che la mappa di base non contiene; i colori restano quelli della mappa di base, così non si vedono giunture. Nascono solo dove il dettaglio aggiunto conta. L'elenco di quelli esistenti è in `src/data/tiles.json`.
 - **Atmosfere:** diffusione della luce (Rayleigh e Mie, singola diffusione) calcolata nello shader. I coefficienti sono in `src/data/bodies.ts`.
+- **Nomi dei luoghi:** `scripts/names.py` produce `public/names/<corpo>.json`, caricato solo quando si visita il corpo (`src/data/places.ts`).
+  - Fuori dalla Terra: Gazetteer of Planetary Nomenclature dell'IAU, curato dall'USGS (pubblico dominio), per 16 corpi. Sono i nomi ufficiali con tipo, coordinate, diametro misurato e origine del nome; si tralasciano i crateri minori indicati con una lettera (per esempio "Tycho R"). L'origine del nome esiste solo in inglese.
+  - Terra: Natural Earth 10m (pubblico dominio): oceani e mari, regioni fisiche, vette, laghi, capitali e città sopra i 2 milioni di abitanti, con i nomi italiani del dataset. La dimensione usata per decidere quali nomi mostrare è stimata dal contorno, dall'altezza o dalla popolazione, e non compare nella scheda.
+  - Sulla superficie si vedono i nomi dei luoghi abbastanza grandi sullo schermo e rivolti verso chi guarda, senza sovrapporsi. Compaiono solo per il corpo com'è oggi; le città solo tra il 1900 e il 2200.
+  - Cerere ha una mappa ipotetica: i suoi luoghi sono nell'elenco ma non scritti sulla superficie. Su Venere e Titano i nomi stanno sopra le nubi, perché la superficie è stata mappata con radar e infrarosso.
 - **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali.
 - **Nuvole terrestri:** mappa reale, con bordi resi più frastagliati dal rumore.
 - **Dati delle schede:** valori fisici pubblicati (masse, raggi, periodi, temperature) in `src/data/bodies.ts` e `src/data/details.ts`.
