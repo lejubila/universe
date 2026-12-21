@@ -22,28 +22,24 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 4. **Rifinitura** (in parte):
    - nascite e fini dei corpi come filmati (`ff4b193`);
    - superfici nitide da vicino per Terra, Luna e Marte (`0d47520`, `57f46ad`);
-   - pubblicazione su VPS (`b6be3d4`).
+   - pubblicazione su VPS (`b6be3d4`);
+   - nascita dei buchi neri: Cygnus X-1, Sagittarius A\*, supernova con buco nero oltre circa 20 masse solari (`d9297b5`).
 
 **Da salvare con un commit:**
-- nascita dei buchi neri: Cygnus X-1, Sagittarius A\*, supernova con buco nero per le stelle oltre circa 20 masse solari;
-- `CLAUDE.md`, `docs/TECNICHE.md` e questo piano.
+- schede che seguono l'epoca mostrata: fase del corpo, età e valori che cambiano con la data (`src/data/epochs.ts`).
 
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
-1. **Schede legate all'epoca.**
-   - Oggi la scheda descrive il corpo com'è adesso, anche quando sullo schermo il Sole è una gigante rossa o la Terra è coperta di magma.
-   - Le schede dovrebbero seguire il tempo mostrato: protostella, Terra primordiale, Marte con l'acqua, resto di supernova.
-   - I dati vengono già da `src/sim/life.ts`; vanno aggiunti i testi in due lingue, distinguendo ciò che è misurato da ciò che è stimato.
-2. **Più dettaglio su altri corpi.**
+1. **Più dettaglio su altri corpi.**
    - Riquadri ravvicinati per Mercurio, le lune di Giove e di Saturno, Plutone, dove esistono mappe NASA pubbliche.
    - Il repository cresce: va stimato e comunicato prima di generare i riquadri.
-3. **Volo radente e rilievo vero.**
+2. **Volo radente e rilievo vero.**
    - Scendere fino a pochi km dalla superficie, con il rilievo in 3D dai modelli di elevazione e non solo disegnato.
    - Prima su Terra, Luna e Marte, dove ci sono i dati.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
-4. **Viaggi più ricchi.**
+3. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
 

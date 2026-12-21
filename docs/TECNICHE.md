@@ -38,7 +38,7 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 
 ## 4. Stelle, galassie e universo
 
-- **Stelle:** [HYG Database 4.1](https://github.com/astronexus/HYG-Database) (CC BY-SA 4.0), 119.626 stelle con posizione, luminosità, colore e moto proprio (`scripts/stars.py`, `scripts/deepsky.py`). Il colore viene dall'indice B-V convertito in temperatura.
+- **Stelle:** [HYG Database 4.1](https://github.com/astronexus/HYG-Database) (CC BY-SA 4.0), 119.626 stelle con posizione, luminosità, colore e moto proprio (`scripts/stars.py`, `scripts/deepsky.py`). Il colore viene dall'indice B-V convertito in temperatura. Le stelle visitabili, Sole compreso, hanno il colore del corpo nero alla loro temperatura (`kToRgb` in `src/engine/engine.ts`): per questo il Sole appare bianco, com'è visto dallo spazio, e non giallo come lo fa sembrare l'atmosfera terrestre. La scheda del Sole lo spiega.
 - **Galassie:** posizioni reali dal 2MASS Redshift Survey (43.412 galassie).
 - **Quasar:** posizioni reali da un campione di SDSS DR16Q (40.584 quasar).
 - **Esopianeti:** [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu), 6.451 pianeti in 4.842 sistemi. Orbite e dimensioni sono reali; l'aspetto della superficie è inventato in base a temperatura e dimensione.
@@ -60,6 +60,10 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
   - Cygnus X-1 nasce da un collasso quasi senza esplosione, circa 5 milioni di anni fa (stima).
   - Sagittarius A\* cresce da un seme di circa 100.000 masse solari. Il seme e la sua crescita sono una ricostruzione indicativa.
 - **Epoche della Terra:** oceano di magma, oceani, vita, luci delle città e glaciazioni globali (`earthAt` in `src/sim/cosmos.ts`). Nel passato i continenti restano nella posizione di oggi.
+- **Schede nel tempo:** `src/data/epochs.ts` dice in che fase è il corpo alla data mostrata, con un nome e un breve testo in due lingue. Le fasi si ricavano dalle stesse funzioni di `life.ts` e `cosmos.ts` che decidono l'aspetto, quindi testo e immagine coincidono. Le fasi stimate sono segnate "stima".
+  - Nei dati seguono la data l'età, le dimensioni, la luce ricevuta e, per le stelle, temperatura e luminosità.
+  - Gli altri valori, come atmosfera, temperatura media e rotazione dei pianeti, sono quelli di oggi e sono segnati "oggi".
+  - Le epoche della Terra seguono la scala geologica in forma semplificata; Marte con l'acqua e Saturno senza anelli sono ipotesi correnti e lo dicono.
 - **Futuro:** è uno scenario plausibile. Per esempio, la fusione con Andromeda ha circa una probabilità su due.
 
 ## 6. Astronavi e viaggi

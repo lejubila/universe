@@ -6,6 +6,7 @@ import { DAY_MAX, DAY_MIN, YG, lookback, zOf } from '../sim/cosmos'
 import { CONSTELLATIONS, DETAILS, STAR_NOTES, starType } from '../data/details'
 import { Entry, Story, entries } from '../data/stories'
 import { derive, lightTime } from '../data/physics'
+import { Era, ageOf, eraOf } from '../data/epochs'
 import type { ShipId } from '../sim/voyage'
 import { Key, Lang, big, fmtDate, fmtDist, fmtDur, fmtMass, fmtSpeed, num, t } from '../i18n'
 
@@ -119,8 +120,8 @@ function Strip({ box, children }: { box: RefObject<HTMLDivElement | null>; child
   return <div className="events" ref={useCallback((el: HTMLDivElement | null) => { box.current = el; const off = w(el); return () => { off?.(); box.current = null } }, [box, w])}>{children}</div>
 }
 function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: Engine; v: View; lang: Lang; travel: (id: string) => void; open: boolean; setOpen: (x: boolean) => void }) {
-  const b = e.bodies.get(v.focus)!, d = b.def, rows: [Key, React.ReactNode][] = [], own = !!b.fixed, [tab, setTab] = useState(0)
-  if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{d.name[lang]}</b><button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button><button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button>{!v.gone && <Tales e={e} id={d.id} lang={lang} />}</div>
+  const b = e.bodies.get(v.focus)!, d = b.def, rows: [Key, React.ReactNode][] = [], own = !!b.fixed, [tab, setTab] = useState(0), { era, age } = eraNow(e, v.focus, v.day / YG), stage = b.form?.star?.stage, dead = stage === 'blast' || stage === 'neutron' || stage === 'hole' || stage === 'dwarf'
+  if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{d.name[lang]}</b>{era && <small className="era">{era.name[lang]}</small>}<button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button><button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button>{!v.gone && <Tales e={e} id={d.id} lang={lang} />}</div>
   const x = DETAILS[d.id] ?? DEEP_DETAILS[d.id], dp = d.deep, host = d.parent ? e.bodies.get(d.parent)!.def : undefined, grown = d.kind === 'star' || dp ? 1 : d.R / b.R0!, p = derive(grown === 1 ? d : { ...d, mass: d.mass && d.mass * grown ** 3, g: d.g && d.g * grown }, host), sysId = d.kind === 'star' ? b.star ? e.deep.sysByStar.get(b.star.i) : d.id.startsWith('sys') ? +d.id.slice(3) : undefined : undefined, star = d.kind === 'star', exo = d.kind === 'exo', deg = (n: number) => `${num(lang, n)} °C`, est = own ? ` (${t(lang, 'estimated')})` : exo ? ` (${t(lang, 'assumed')})` : '', ch = (s: string) => lang === 'it' ? s : s.replace(/(\d),(\d)/g, '$1.$2')
   const groups: [Key, typeof rows][] = [[dp?.hole ? 'gHole' : dp?.gal ? 'gGal' : dp?.neb ? 'gNeb' : 'gPhys', []], ['gOrbit', []], ['gEnv', []], ['gObs', []]], [phys, orb, env, obs] = groups.map(g => g[1])
   if (dp) {
@@ -131,25 +132,43 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
     if (dp.far) { obs.push(['lookback', t(lang, 'ago', fmtDur(lang, lookback(z) * 1e9 * 31557600))]); if (dp.ly > 3e7) obs.push(['recession', fmtSpeed(lang, 67.66 * dp.ly / 3.26156e6)], ['redshift', num(lang, z)]) }
   } else phys.push(['radius', fmtDist(lang, d.R) + (exo && d.exo && !d.exo.rEst ? '' : est)])
   if (d.exo) obs.push(['foundIn', String(d.exo.year)], ['method', method(lang, d.exo.how)])
-  if (d.mass && !dp?.hole) { const m = fmtMass(lang, d.mass * grown ** 3); phys.push([d.exo ? 'massBest' : exo ? 'minMass' : 'mass', <>{m.m} × 10<sup>{m.e}</sup> kg</>]) }
+  if (d.mass && !dp?.hole) { const m = fmtMass(lang, d.mass * grown ** 3); phys.push([d.exo ? 'massBest' : exo ? 'minMass' : 'mass', <>{m.m} × 10<sup>{m.e}</sup> kg{era && star && (dead || stage === 'giant') ? ` (${t(lang, 'today')})` : ''}</>]) }
   if (p.density) phys.push(['density', `${num(lang, p.density)} kg/m³`]); if (d.g) phys.push(['gravity', `${num(lang, d.g * grown)} m/s² (${num(lang, p.earthG!, 2)} g)`]); if (p.vesc) phys.push(['vesc', `${num(lang, p.vesc)} km/s`]); if (p.lum) phys.push(['luminosity', t(lang, 'ofSun', num(lang, p.lum, 2)) + est])
-  if (d.day) orb.push(['day', fmtDur(lang, d.day * 3600) + (d.id === 'venus' || d.id === 'uranus' || d.id === 'pluto' ? ` (${t(lang, 'retro')})` : '')]); if (d.year) orb.push(['year', fmtDur(lang, d.year * 86400)]); if (d.dist) orb.push(['orbit', fmtDist(lang, d.dist)])
-  if (p.vorb) orb.push(['vorb', `${num(lang, p.vorb)} km/s`]); if (x?.ecc !== undefined) orb.push(['ecc', num(lang, x.ecc, 2)]); if (x?.tilt !== undefined) orb.push(['tilt', `${num(lang, x.tilt)}°`]); if (x?.moons !== undefined) orb.push(['moons', num(lang, x.moons)])
-  if (d.temp !== undefined) env.push([star ? 'surface' : 'temp', deg(star ? +d.temp.toPrecision(2) : d.temp) + (own ? est : '')]); if (x?.min !== undefined && x.max !== undefined) env.push(['range', `${num(lang, x.min)} / ${num(lang, x.max, 4)} °C`]); if (x?.air) env.push(['air', ch(x.air)]); if (x?.bar) env.push(['pressure', x.bar < .001 ? `${num(lang, x.bar * 1e5)} Pa` : `${num(lang, x.bar)} bar`]); if (p.light && d.id !== 'earth') env.push(['sunlight', t(lang, 'ofEarth', num(lang, p.light, 2))]); if (!star && !exo && !dp) env.push(['albedo', `${num(lang, d.albedo * 100, 2)}%`])
+  const today = era && !star && !dp ? ` (${t(lang, 'today')})` : ''
+  if (age !== undefined) phys.unshift(['ageNow', <>{fmtDur(lang, age * 1e9 * 31557600)}{(star ? b.life?.est : g0(d)) ? ` (${t(lang, 'estimated')})` : ''}</>])
+  if (d.day) orb.push(['day', fmtDur(lang, d.day * 3600) + today + (d.id === 'venus' || d.id === 'uranus' || d.id === 'pluto' ? ` (${t(lang, 'retro')})` : '')]); if (d.year) orb.push(['year', fmtDur(lang, d.year * 86400)]); if (d.dist) orb.push(['orbit', fmtDist(lang, d.dist)])
+  if (p.vorb) orb.push(['vorb', `${num(lang, p.vorb)} km/s`]); if (x?.ecc !== undefined) orb.push(['ecc', num(lang, x.ecc, 2)]); if (x?.tilt !== undefined) orb.push(['tilt', `${num(lang, x.tilt)}°`]); if (x?.moons !== undefined) orb.push(['moons', num(lang, x.moons) + today])
+  const lit = p.light && p.light * hostLum(e, d)
+  if (d.temp !== undefined) env.push([star ? 'surface' : 'temp', deg(star ? +d.temp.toPrecision(2) : d.temp) + (own ? est : today)]); if (x?.min !== undefined && x.max !== undefined) env.push(['range', `${num(lang, x.min)} / ${num(lang, x.max, 4)} °C` + today]); if (x?.air) env.push(['air', ch(x.air) + today]); if (x?.bar) env.push(['pressure', (x.bar < .001 ? `${num(lang, x.bar * 1e5)} Pa` : `${num(lang, x.bar)} bar`) + today]); if (lit && (d.id !== 'earth' || today)) env.push(['sunlight', t(lang, 'ofEarth', num(lang, lit, 2))]); if (!star && !exo && !dp) env.push(['albedo', `${num(lang, d.albedo * 100, 2)}%` + today])
   if (b.star) { if (CONSTELLATIONS[b.star.c]) obs.push(['constellation', CONSTELLATIONS[b.star.c]]); obs.push(['magnitude', num(lang, b.star.m)], ['absMag', num(lang, b.star.M)]); if (b.star.s) obs.push(['spectral', b.star.s]) }
   if (d.id !== 'earth') obs.push(['fromEarth', fmtDist(lang, v.earth)], ...(dp?.far ? [] : [['lightTime', fmtDur(lang, lightTime(v.earth))]] as typeof rows)); obs.push(['altitude', fmtDist(lang, v.alt)])
   const texts: [Key, string][] = x ? (['made', 'notable', 'explored'] as const).filter(k => k !== 'made' || !dp).map(k => [k, x[k][lang]]) : []
+  if (d.id === 'sun') texts.splice(Math.max(0, texts.length - 1), 0, ['sunColour', t(lang, 'sunColourText')])
   if (dp?.gal && d.id !== 'milkyway') texts.push(['within', t(lang, 'withinText')])
   if (dp?.hole) texts.unshift(['whatHole', t(lang, dp.hole.disc ? 'holeText' : 'darkHole')])
-  if (star && host) texts.push(['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')], ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...host.deep!.pos))))])
-  if (own) { const n = b.star && STAR_NOTES[b.star.n]; if (n) texts.push(['story', n[lang]]); texts.push(['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')], ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...b.fixed!))))]) }
+  if (star && host) texts.push(...(dead ? [] : [['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')]] as [Key, string][]), ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...host.deep!.pos))))])
+  if (own) { const n = b.star && STAR_NOTES[b.star.n]; if (n) texts.push(['story', n[lang]]); texts.push(...(dead ? [] : [['kindOf', starType(d.kelvin!, d.R / 695700).map(s => s[lang]).join(' ')]] as [Key, string][]), ['lookBack', t(lang, 'lookText', fmtDur(lang, lightTime(Math.hypot(...b.fixed!))))]) }
   const lead = d.desc[lang] || t(lang, dp?.gal ? 'genGal' : dp?.hole ? 'genQso' : d.exo ? 'genExo' : sysId !== undefined && !b.star ? 'genSys' : 'starDesc')
   const kids = [...e.bodies.values()].filter(o => o.def.parent === d.id && (d.kind === 'star' && d.id !== 'sun' || d.kind === 'hole')), core: Record<string, string> = { milkyway: 'sgra', m87: 'm87bh', sgra: 'milkyway', m87bh: 'm87' }
   return <article className={'panel card' + (eras ? ' under' : '')}><header><button className="btn hide" aria-expanded onClick={() => setOpen(false)}>{t(lang, 'hideInfo')}</button><h1 className={d.name[lang].length > 18 ? 'long' : ''}>{d.name[lang]}</h1><p>{t(lang, d.kind)}{d.hypo && <em>{t(lang, 'hypo')}</em>}</p></header>
     <div className="seg tabs" role="group">{(['tabInfo', 'tabData'] as const).map((k, i) => <button key={k} aria-pressed={tab === i} onClick={() => setTab(i)}>{t(lang, k)}</button>)}</div>
-    <div className="scroll" key={d.id + tab} tabIndex={0}>{tab === 0 ? <><p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}</>
+    <div className="scroll" key={d.id + tab} tabIndex={0}>{tab === 0 ? <>{era && <EraNote era={era} lang={lang} />}<p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}</>
       : groups.filter(g => g[1].length).map(([k, r]) => <section key={k}><h2>{t(lang, k)}</h2><dl>{r.map(([n, c]) => <div key={n}><dt>{t(lang, n)}</dt><dd>{c}</dd></div>)}</dl></section>)}</div>
     {!v.gone && <Tales e={e} id={d.id} lang={lang} />}<button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></article>
+}
+
+/** The phase a body is in at time g (Gyr from now), and its age then. */
+function eraNow(e: Engine, id: string, g: number): { era: Era | null; age?: number } {
+  const b = e.bodies.get(id)!, d = b.def, h = d.kind === 'star' || d.deep ? undefined : e.bodies.get(e.starOf(id))!, solar = h?.def.id === 'sun'
+  const a = b.orb?.a ?? (solar ? e.bodies.get(d.parent ?? id)!.def.dist : d.dist), x = { id, kind: d.kind, g, form: b.form, life: b.life, t0: b.birth?.t0, a, host: h && { stage: h.form?.star?.stage, L: (h.def.R / 695700) ** 2 * (h.def.kelvin! / 5772) ** 4, sun: solar } }
+  return { era: b.gone ? null : eraOf(x), age: ageOf(x) }
+}
+/** Light of a body's star relative to its value today, which the catalogue figures assume. */
+const hostLum = (e: Engine, d: BodyDef) => { const h = e.bodies.get(e.starOf(d.id))!; return h.def.kind === 'star' && h.K0 ? (h.def.R / h.R0!) ** 2 * (h.def.kelvin! / h.K0) ** 4 : 1 }
+/** Exoplanet ages follow their star's, which is usually a guess. */
+const g0 = (d: BodyDef) => d.kind === 'exo'
+function EraNote({ era, lang }: { era: Era; lang: Lang }) {
+  return <section className="era"><h2>{t(lang, 'thisEra')}: {era.name[lang]}{era.est && <em>{t(lang, 'eraEst')}</em>}</h2><p>{era.text[lang]}</p><p className="note">{t(lang, 'eraNote')}</p></section>
 }
 
 /** Buttons that replay what is known about the beginning and end of a body. */
