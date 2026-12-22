@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ShipId, totals, pathAt, easeEnds, moment, phaseOf, pilotSpeed, wormAt } from './voyage'
+import { ShipId, totals, pathAt, hopAt, easeEnds, moment, phaseOf, pilotSpeed, wormAt } from './voyage'
 import { bodyPos, eqRotation } from './ephemeris'
 import { LY, YEAR, DAY, C, AU, len, sub } from './units'
 const D = 4.2465 * LY
@@ -54,4 +54,15 @@ describe('ephemeris', () => {
     const d = (v: number[]) => -(v[0] * s[0] + v[1] * s[1] + v[2] * s[2]) / l
     expect(d(r.north)).toBeCloseTo(Math.sin(23.4 * Math.PI / 180), 1); expect(d(r.prime)).toBeGreaterThan(.88)
   })
+})
+
+describe('flight over a body', () => {
+  it('starts and ends at the given heights, without jumps', () => {
+    for (const [a, b, d] of [[160, 160, 250], [6, 6, 5000], [4000, 6, 3000], [6, 4000, 0], [5, 5, 1e-9], [.2, 8000, 1e4]]) {
+      let p = hopAt(0, a, b, d); expect(p.u).toBe(0); expect(p.w).toBe(a)
+      for (let i = 1; i <= 1000; i++) { const h = hopAt(i / 1000, a, b, d); expect(h.u).toBeGreaterThanOrEqual(p.u - 1e-9); expect(Math.abs(Math.log(h.w / p.w))).toBeLessThan(.03); expect(h.w).toBeLessThanOrEqual((Math.max(a, b) + d) * (1 + 1e-9)); p = h }
+      expect(p.u).toBe(1); expect(p.w).toBe(b); expect(hopAt(.999999, a, b, d).u).toBeCloseTo(1, 3)
+    }
+  })
+  it('stays low between near points', () => { expect(hopAt(.5, 160, 160, 250).w).toBeLessThan(260) })
 })

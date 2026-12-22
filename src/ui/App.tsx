@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback, type RefObject, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback, type RefObject, type ReactNode, type PointerEvent as PE } from 'react'
 import { Engine, Quality, RATES, View } from '../engine/engine'
 import { BODIES, BodyDef } from '../data/bodies'
 import { DEEP, DEEP_DETAILS, EVENTS, Ev, RS_SUN } from '../data/deep'
@@ -51,7 +51,8 @@ export function App() {
 
 function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) => void }) {
   const v = useSyncExternalStore(e.subscribe, e.getView), [trip, setTrip] = useState<string | null>(null), [menu, setMenu] = useState(false), [credits, setCredits] = useState(false), [news, setNews] = useState(false), [fresh, setFresh] = useState(() => { try { return SEEN() !== __VERSION__ } catch { return false } }), [eras, setEras] = useState(false)
-  const [info, setInfo] = useState(() => (store.get('info') ?? (innerWidth <= 760 ? '0' : '1')) === '1'), showInfo = (x: boolean) => { setInfo(x); store.set('info', x ? '1' : '0') }
+  const [info, setInfo] = useState(() => (store.get('info') ?? (innerWidth <= 760 ? '0' : '1')) === '1'), showInfo = (x: boolean) => { setInfo(x); store.set('info', x ? '1' : '0'); if (x) openPad(false) }
+  const [padBtn, setPadBtn] = useState(() => (store.get('padBtn') ?? (matchMedia('(pointer:coarse)').matches ? '1' : '0')) === '1'), [pad, setPad] = useState(() => store.get('pad') === '1'), openPad = (x: boolean) => { setPad(x); store.set('pad', x ? '1' : '0'); if (x && info) { setInfo(false); store.set('info', '0') } }
   const flying = v.voyage?.state === 'flying', arrived = v.voyage?.state === 'arrived'
   const go = (id: string) => { setTrip(null); e.flyTo(id) }
   const piloting = !!v.pilot, startPilot = () => { setTrip(null); e.sound.unlock(); e.pilot() }, sound = (x: boolean) => { store.set('sound', x ? '1' : '0'); e.setSound(x) }
@@ -62,10 +63,12 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
   const closeTrip = () => { setTrip(null); e.leaveShip() }
   useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else if (v.film) e.pauseFilm(); else e.toggleTime() } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (v.film) e.stopFilm(); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
   return <>
+    {padBtn && pad && !info && !eras && !piloting && trip === null && !v.voyage && !v.film && <Pad e={e} lang={lang} />}
     {!flying && !piloting && trip === null && <Finder e={e} v={v} lang={lang} go={go} />}
     {v.gone && !v.voyage && <div className="panel gone" role="status"><p>{t(lang, 'gone', nm(e, v.focus, lang))}</p><Tales e={e} id={v.focus} lang={lang} /></div>}
     <div className="tools">
       <div className="seg" role="group" aria-label={t(lang, 'language')}>{(['it', 'en'] as Lang[]).map(l => <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
+      {padBtn && !piloting && trip === null && !v.voyage && !v.film && <button className="btn icon" aria-pressed={pad && !info} title={t(lang, 'pad')} aria-label={t(lang, 'pad')} onClick={() => openPad(!(pad && !info))}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M9.8 4.7 12 2.5l2.2 2.2M9.8 19.3l2.2 2.2 2.2-2.2M4.7 9.8 2.5 12l2.2 2.2M19.3 9.8l2.2 2.2-2.2 2.2" /></svg></button>}
       <button className={'btn' + (fresh ? ' fresh' : '')} aria-expanded={menu} onClick={() => setMenu(!menu)}>{t(lang, 'settings')}</button>
       {menu && <div className="panel menu">
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
@@ -76,6 +79,7 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
         <div className="row"><span>{t(lang, 'quality')}</span><div className="seg">{(['low', 'med', 'high'] as Quality[]).map(k => <button key={k} aria-pressed={v.quality === k} onClick={() => { store.set('quality', k); e.set({ quality: k }) }}>{t(lang, k)}</button>)}</div></div>
         <label title={t(lang, 'adaptiveTip')}><input type="checkbox" checked={v.adaptive} onChange={x => { store.set('adaptive', x.target.checked ? '1' : '0'); e.set({ adaptive: x.target.checked }) }} />{t(lang, 'adaptive')}</label>
         <label title={t(lang, v.capAuto && !v.cap ? 'capAuto' : 'capTip')}><input type="checkbox" checked={v.cap || v.capAuto} onChange={x => { store.set('cap30', x.target.checked ? '1' : '0'); e.set({ cap30: x.target.checked }) }} />{t(lang, 'cap')}</label>
+        <label title={t(lang, 'padTip')}><input type="checkbox" checked={padBtn} onChange={x => { store.set('padBtn', x.target.checked ? '1' : '0'); setPadBtn(x.target.checked); if (!x.target.checked) openPad(false) }} />{t(lang, 'pad')}</label>
         <p>{t(lang, 'drawn', e.drawn.join(' × '))}</p><p>{t(lang, 'help')}.</p><div className="row ver"><span>{t(lang, 'version', __VERSION__)}</span><button className={'link' + (fresh ? ' fresh' : '')} onClick={() => { setNews(true); setMenu(false); setFresh(false); store.set('version', __VERSION__) }}>{t(lang, 'news')}</button><button className="link" onClick={() => { setCredits(true); setMenu(false) }}>{t(lang, 'credits')}</button></div></div>}
     </div>
     {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} pilot={startPilot} />}
@@ -286,7 +290,7 @@ function News({ lang, close }: { lang: Lang; close: () => void }) {
     if (l.startsWith('- ')) { items.push(l.slice(2)); continue } flush()
     if (v) out.push(<h3 key={out.length}>{v[1]} <small>{new Date(v[2]).toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</small></h3>); else if (h) out.push(<h4 key={out.length}>{h[1]}</h4>)
   } flush()
-  return <dialog ref={ref} className="panel credits news" onClose={close}><h2>{t(lang, 'news')}</h2><p>{t(lang, 'newsNote')}</p>{md === null ? <p>…</p> : out}<button className="btn" onClick={() => ref.current?.close()}>{t(lang, 'close')}</button></dialog>
+  return <dialog ref={ref} className="panel credits news" onClose={close}><header><h2>{t(lang, 'news')}</h2><button className="btn" aria-label={t(lang, 'close')} title={t(lang, 'close')} onClick={() => ref.current?.close()}>✕</button></header><p>{t(lang, 'newsNote')}</p>{md === null ? <p>…</p> : out}<button className="btn" onClick={() => ref.current?.close()}>{t(lang, 'close')}</button></dialog>
 }
 
 function Credits({ lang, close }: { lang: Lang; close: () => void }) {
@@ -306,4 +310,28 @@ function Credits({ lang, close }: { lang: Lang; close: () => void }) {
     <li>{it ? 'Ganimede' : 'Ganymede'}: <A h="https://commons.wikimedia.org/wiki/File:Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg" c="Björn Jónsson" /></li>
     <li>{it ? 'Callisto' : 'Callisto'}: <A h="https://commons.wikimedia.org/wiki/File:Callisto_map_by_Askaniy.png" c="Askaniy" />, CC BY-SA 3.0</li>
     <li><A h="https://github.com/cosinekitty/astronomy" c="Astronomy Engine" /> (MIT), <A h="https://threejs.org" c="Three.js" /> (MIT), Archivo (OFL)</li></ul><p>{t(lang, 'exposure')}</p><button className="btn" onClick={() => ref.current?.close()}>{t(lang, 'close')}</button></dialog>
+}
+
+/** A round stick: reports where the thumb is, -1..1 on each axis, and springs back when let go. */
+function Stick({ on, label }: { on: (x: number, y: number) => void, label: string }) {
+  const [k, setK] = useState([0, 0]), put = (x: number, y: number) => { setK([x, y]); on(x, y) }
+  const move = (ev: PE<HTMLDivElement>) => { const r = ev.currentTarget.getBoundingClientRect(), R = r.width / 2; let x = (ev.clientX - r.left - R) / R, y = (ev.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l } put(Math.abs(x) < .08 ? 0 : x, Math.abs(y) < .08 ? 0 : y) }
+  return <div className="stick" role="application" aria-label={label} title={label} onPointerDown={ev => { ev.currentTarget.setPointerCapture(ev.pointerId); move(ev) }} onPointerMove={ev => { if (ev.currentTarget.hasPointerCapture(ev.pointerId)) move(ev) }} onPointerUp={() => put(0, 0)} onPointerCancel={() => put(0, 0)} onLostPointerCapture={() => put(0, 0)}><i style={{ transform: `translate(${k[0] * 34}px,${k[1] * 34}px)` }} /></div>
+}
+
+/** A button that acts for as long as it is held. */
+function Hold({ on, label, children }: { on: (x: boolean) => void, label: string, children: ReactNode }) {
+  return <button className="btn" aria-label={label} title={label} onPointerDown={ev => { ev.currentTarget.setPointerCapture(ev.pointerId); on(true) }} onPointerUp={() => on(false)} onPointerCancel={() => on(false)} onLostPointerCapture={() => on(false)} onContextMenu={ev => ev.preventDefault()}>{children}</button>
+}
+
+/** On-screen controls for touch screens: move, look around, zoom, roll, straighten. They fade when left alone. */
+function Pad({ e, lang }: { e: Engine, lang: Lang }) {
+  const [dim, setDim] = useState(false), timer = useRef(0), wake = () => { setDim(false); clearTimeout(timer.current); timer.current = window.setTimeout(() => setDim(true), 4000) }
+  useEffect(() => { wake(); return () => { clearTimeout(timer.current); Object.assign(e.pad, { move: [0, 0], look: [0, 0], zoom: 0, roll: 0 }) } }, [e])
+  const [low, setLow] = useState<number>(); useEffect(() => { const f = () => { const t = Math.min(...[...document.querySelectorAll('.mini,.time')].map(x => x.getBoundingClientRect().top).filter(y => y > innerHeight / 2)); setLow(Number.isFinite(t) ? innerHeight - t + 10 : undefined) }; f(); const i = setInterval(f, 500); return () => clearInterval(i) }, []) // just above the panels at the bottom, whatever their height
+  const p = e.pad
+  return <div className={'pad' + (dim ? ' dim' : '')} style={{ bottom: low }} onPointerDown={wake} onPointerUp={wake}>
+    <div className="side"><Stick label={t(lang, 'padMove')} on={(x, y) => { p.move = [x, y] }} /><div className="keys"><Hold label={t(lang, 'zoomIn')} on={x => { p.zoom = x ? 1 : 0 }}>+</Hold><Hold label={t(lang, 'zoomOut')} on={x => { p.zoom = x ? -1 : 0 }}>−</Hold></div></div>
+    <div className="side"><div className="keys"><Hold label={t(lang, 'rollL')} on={x => { p.roll = x ? -1 : 0 }}>⟲</Hold><Hold label={t(lang, 'rollR')} on={x => { p.roll = x ? 1 : 0 }}>⟳</Hold><button className="btn" aria-label={t(lang, 'level')} title={t(lang, 'level')} onClick={() => e.level()}>⊙</button></div><Stick label={t(lang, 'padLook')} on={(x, y) => { p.look = [x, y] }} /></div>
+  </div>
 }

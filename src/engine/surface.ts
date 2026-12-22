@@ -19,7 +19,8 @@ export class Surface {
   get busy() { return this.loading > 0 || this.queue.length > 0 || !!this.body && this.levels.some(l => l.on && l.slots.some(s => s.state === 0 && s.x >= 0 && s.retry < performance.now() && this.exists(l, s.x, s.y))) }
   private exists(l: Level, x: number, y: number) { const k = LEVELS[this.levels.indexOf(l)][0], h = TILES[this.body!.def.id]?.[k]; if (!h) return false; const i = y * k * 2 + x; return !!(parseInt(h[i >> 2], 16) >> (3 - i % 4) & 1) }
   private leave() { if (!this.body) return; const u = this.body.mat.uniforms; for (const [, , c] of LEVELS) { u['uVal' + c].value.fill(0); u['uHd' + c].value = null } this.body = null; for (const l of this.levels) { l.reset(); l.on = false } for (const q of this.queue) q.img.close(); this.queue = [] }
-  update(b: Body | undefined, dt: number) {
+  /** hold: the camera is on its way, keep the decoded pictures for when it stops (uploads stall a moving view). */
+  update(b: Body | undefined, dt: number, hold = false) {
     if (!b || !hasTiles(b.def.id) || b.gone || b.dist > b.def.R * 2.4) { this.leave(); return }
     if (this.body !== b) { this.leave(); this.body = b }
     // the place at the centre of the view, or straight below when looking past the limb
@@ -28,7 +29,7 @@ export class Surface {
     for (const [i, l] of this.levels.entries()) {
       const [k, far, c] = LEVELS[i], W = k * 2, H = k; l.on = !!TILES[b.def.id][k] && alt < R * far; const val = U['uVal' + c].value as number[]
       if (!l.on) { val.fill(0); continue }
-      if (!l.tex) { l.tex = new THREE.DataTexture(new Uint8Array(N * T * N * T * 4), N * T, N * T); l.tex.colorSpace = THREE.SRGBColorSpace; l.tex.wrapS = l.tex.wrapT = THREE.RepeatWrapping; l.tex.magFilter = l.tex.minFilter = THREE.LinearFilter; l.tex.needsUpdate = true; this.e.renderer.initTexture(l.tex) }
+      if (!l.tex) { l.tex = new THREE.DataTexture(null, N * T, N * T); l.tex.source.dataReady = false; /* storage only: filling 64 MB of zeros stalled the descent */ l.tex.colorSpace = THREE.SRGBColorSpace; l.tex.wrapS = l.tex.wrapT = THREE.RepeatWrapping; l.tex.magFilter = l.tex.minFilter = THREE.LinearFilter; l.tex.needsUpdate = true; this.e.renderer.initTexture(l.tex) }
       U['uHd' + c].value = l.tex
       const x = u * W, y = v * H, off = (a: number) => a - W * Math.round(a / W); if (l.ox < 0 || Math.abs(off(x - l.ox - N / 2)) > .75) l.ox = ((Math.round(x - N / 2) % W) + W) % W; if (l.oy < 0 || Math.abs(y - l.oy - N / 2) > .75) l.oy = Math.max(0, Math.min(H - N, Math.round(y - N / 2)));
       U['uWin' + c].value.set(l.ox, l.oy, W, H); const want: [number, Slot][] = []
@@ -36,7 +37,7 @@ export class Surface {
       want.sort((a, c) => a[0] - c[0]); for (const [, s] of want) if (this.loading < 4) this.load(b.def.id, k, l, s)
       l.slots.forEach((s, n) => { if (s.state === 2) s.k = Math.min(1, s.k + dt * 2.5); val[n] = s.k })
     }
-    const q = this.queue.shift(); if (q) { if (this.body.def.id === q.id && q.s.x === q.x && q.s.y === q.y && q.l.tex) { const t = new THREE.Texture(q.img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = false; this.e.renderer.copyTextureToTexture(t, q.l.tex, null, new THREE.Vector2(q.x % N * T, q.y % N * T)); t.dispose(); q.s.state = 2 } q.img.close() } // one upload per frame
+    const q = hold ? undefined : this.queue.shift(); if (q) { if (this.body.def.id === q.id && q.s.x === q.x && q.s.y === q.y && q.l.tex) { const t = new THREE.Texture(q.img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = false; this.e.renderer.copyTextureToTexture(t, q.l.tex, null, new THREE.Vector2(q.x % N * T, q.y % N * T)); t.dispose(); q.s.state = 2 } q.img.close() } // one upload per frame
   }
   private load(id: string, k: number, l: Level, s: Slot) {
     const x = s.x, y = s.y, mine = () => this.body?.def.id === id && s.x === x && s.y === y; s.state = 1; this.loading++

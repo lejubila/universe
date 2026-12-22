@@ -63,6 +63,19 @@ export function pathAt(u: number, D: number, a: number, b: number, cruise = 30):
   const rem = solve((1 - u) * tot, b, a) // solved from the far end to keep precision on arrival
   return { x: D - rem, rem }
 }
+/**
+ * Flight between two heights w0 and w1 over points d apart, s from 0 to 1 (van Wijk and Nuij's smooth zoom):
+ * the ground always seems to move at the same speed, so near points take a low hop and far ones a high arc.
+ * u: share of the ground covered; w: height; S: length of the flight as the eye feels it.
+ */
+export function hopAt(s: number, w0: number, w1: number, d: number): { u: number; w: number; S: number } {
+  const L = Math.log(w1 / w0)
+  if (d < 1e-6 * Math.min(w0, w1)) return { u: s, w: s >= 1 ? w1 : w0 * Math.exp(L * s), S: Math.abs(L) }
+  const r0 = -Math.asinh((w1 * w1 - w0 * w0 + d * d) / (2 * w0 * d)), r1 = -Math.asinh((w1 * w1 - w0 * w0 - d * d) / (2 * w1 * d)), S = r1 - r0
+  if (s <= 0) return { u: 0, w: w0, S }
+  if (s >= 1) return { u: 1, w: w1, S }
+  return { u: w0 * Math.sinh(S * s) / Math.cosh(r0 + S * s) / d, w: w0 * Math.cosh(r0) / Math.cosh(r0 + S * s), S }
+}
 /** Soft start and stop on film time. */
 export const easeEnds = (w: number, k = .08) => {
   const n = 1 - k, f = (s: number) => s < k ? s * s / (2 * k) : s - k / 2

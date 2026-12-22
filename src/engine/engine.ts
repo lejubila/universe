@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { BODIES, BodyDef } from '../data/bodies'
 import { bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
 import { AU, C, DAY, LY, PC, V3, add, clamp, cross, dot, eqToWorld, len, lerp, mul, norm, smooth, sub } from '../sim/units'
-import { ShipId, WORM_T, easeEnds, moment, pathAt, phaseOf, pilotSpeed, totals, wormAt } from '../sim/voyage'
+import { ShipId, WORM_T, easeEnds, hopAt, moment, pathAt, phaseOf, pilotSpeed, totals, wormAt } from '../sim/voyage'
 import * as S from './shaders'
 import { DeepSky, isVol, NebulaPass } from './deep'
 import type { Ev } from '../data/deep'
@@ -64,8 +64,8 @@ export class Engine {
   day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; private genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
   labels = true; orbits = true; names = true; places: Place[] | null = null; private placeDirs: Float32Array | null = null; private placesFor = ''; quality: Quality; lang: 'it' | 'en' = 'it'
   camPos: V3 = [0, 0, 0]
-  private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0; private head = 0; private gaze: number | null = null
-  private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion } | null = null
+  private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0; private head = 0; private roll = 0; private gaze: number | null = null
+  private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion; low?: boolean; arc?: { from: number } } | null = null
   ship: Ship | null = null; shipPos: V3 = [0, 0, 0]; private shipOff: V3 = [0, 0, 0]; private shipBody = 'earth'; private ships: Partial<Record<ShipId, Ship>> = {}
   private voy: Voyage | null = null; private man: Pilot | null = null; private cab = false; private camOff: V3 = [0, 0, 0]; private power = 0; private keys = new Set<string>(); private stick: [number, number] = [0, 0]; sound = new Sound(); private unkey = () => {}
   private patchGeo?: THREE.BufferGeometry; private tilt = 0
@@ -236,12 +236,15 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- camera
+  private warmed = new Set<string>()
+  /** Draw the relief once out of sight while the view is still: drivers prepare a shader only at its first draw, which stalled the descent to a low flight. */
+  private warm(b: Body) { const p = b.patch!, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = this.renderer.getRenderTarget(); this.warmed.add(b.def.id); const fc = p.frustumCulled; p.visible = true; p.frustumCulled = false; this.renderer.setRenderTarget(rt); this.renderer.render(p, this.cam); this.renderer.setRenderTarget(was); p.visible = false; p.frustumCulled = fc; rt.dispose() }
   /** Relief from real heights: loaded once the body is close, then a patch of rings under the camera takes the place of the sphere. It reaches past the horizon, so nothing of the sphere would show. */
   private terrain(b: Body) {
     const U = b.mat.uniforms, R = b.def.R, p = b.patch!
     if (b.dem === undefined && b.def.id === this.focus && b.px > 60) { b.dem = null; loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / R }) }
     const alt = b.dist - R, on = !!b.dem && b.def.id === this.focus && !b.gone && !b.form && alt < R * .12, k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
-    if (!on) return
+    if (!on) { if (b.dem && !this.warmed.has(b.def.id) && !this.trans && this.still > 1) this.warm(b); return }
     const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
     const at = b.def.atmo, f = b.def.flat ?? [1, 1, 1], H = (at?.H ?? 1) * R, camH = b.dist - R / Math.hypot(c.x / f[0], c.y / f[1], c.z / f[2]) // over the ellipsoid that stands for the datum
     U.uFog.value.set(...(at?.haze ?? [0, 0, 0]), at?.tau ? at.tau / H * smooth(R * .12, R * .07, alt) : 0); U.uFogH.value.set(camH, H)
@@ -249,13 +252,14 @@ export class Engine {
     U.uPc.value.copy(c); U.uPe1.value.copy(e1); U.uPe2.value.crossVectors(c, e1); U.uRho.value = Math.acos(clamp(R / b.dist, -1, 1)) + .1 // past the horizon, so that far peaks still show
   }
   /** Height of the ground under the camera (km over the reference sphere of radius R), when the body has an elevation model; on a flattened body it includes the drop of the ellipsoid. */
-  private ground(id: string, spread = 1) { const b = this.bodies.get(id); if (!b?.dem || this.onShip) return 0; const o = v3(this.offset()).applyQuaternion(b.q.clone().invert()).normalize(), f = b.def.flat ?? [1, 1, 1]
+  private ground(id: string, spread = 1) { const b = this.bodies.get(id); return b && !this.onShip ? this.groundAt(b, this.offset(), spread) : 0 }
+  private groundAt(b: Body, off: V3, spread = 1) { if (!b.dem) return 0; const o = v3(off).applyQuaternion(b.q.clone().invert()).normalize(), f = b.def.flat ?? [1, 1, 1]
     return heightAt(b.dem, o.x, o.y, o.z, spread) + b.def.R * (1 / Math.hypot(o.x / f[0], o.y / f[1], o.z / f[2]) - 1) }
   /** Closest the camera may come; in low flight, 300 m over the highest ground nearby. */
   private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (this.bodies.get(id)!.dem && !this.onShip && !this.film) return d.R + this.ground(id) + .3; if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
   private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
-  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.head)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))) }
-  private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = this.head = 0; this.gaze = null }
+  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.head)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.roll)) }
+  private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = this.head = this.roll = 0; this.gaze = null }
   /** Camera offset for a fresh visit: lit side, slightly past the terminator. */
   private arrive(id: string): V3 {
     const b = this.bodies.get(id)!, d = b.def
@@ -283,9 +287,17 @@ export class Engine {
   /** A slow moment must not spoil the picture for good: when the scene changes, full quality is tried again. Devices that fail three times stay at the level that works. */
   private recover() { if (this.scale >= 1 && !this.noMsaa || this.failures >= 3 || this.T - this.lowered < 4) return; this.raised = this.T; this.scale = this.fullScale = 1; this.times = []; if (this.noMsaa) { this.noMsaa = false; this.buildComposer() } this.resize() }
   private anchor(k: string): V3 { return k === 'ship' ? this.shipPos : this.bodies.get(k)!.pos }
+  /** Camera place, relative to the body, along a flight over the same body: it climbs only as much as the distance asks for, following the curve of the globe, and never dips into the relief. */
+  private overfly(b: Body, off: V3): V3 {
+    const t = this.trans!, R = b.def.R, eps = R * 3e-5, rs = len(t.off), re = len(off), a = norm(t.off), z = norm(off), side = sub(z, mul(a, dot(a, z))), sn = len(side), th = Math.atan2(sn, dot(a, z)), e = sn > 1e-9 ? mul(side, 1 / sn) : norm(cross(a, Math.abs(a[1]) < .9 ? [0, 1, 0] : [1, 0, 0]))
+    const g0 = Math.min(t.arc ? t.arc.from : R + this.groundAt(b, t.off), rs - eps), g1 = Math.min(R + this.groundAt(b, off), re - eps), w0 = rs - g0, w1 = re - g1, d = R * th
+    if (!t.arc) { t.arc = { from: g0 }; t.dur = clamp(1.4 + .5 * hopAt(0, w0, w1, d).S, 1.8, 5) }
+    const h = hopAt(easeEnds(t.k, .25), w0, w1, d), dir = add(mul(a, Math.cos(th * h.u)), mul(e, Math.sin(th * h.u)))
+    return mul(dir, Math.max(g0 + (g1 - g0) * h.u + h.w, b.dem ? R + this.groundAt(b, dir) + eps : 0))
+  }
   private updateCamera(dt: number) {
     if (!this.onShip && !this.trans && !this.bodies.get(this.focus)!.def.deep) { const m = this.minDist(this.focus); this.gDist = Math.max(this.gDist, m); this.dist = Math.max(this.dist, m) } // a growing body can swell past the camera
-    { const b = this.bodies.get(this.focus)!, a = this.dist - b.def.R - this.ground(this.focus, 0), want = this.gaze !== null && !this.onShip && !this.film ? this.gaze : b.dem && !this.onShip && !this.film ? 1.25 * smooth(0, 1, Math.log(150 / Math.max(a, .01)) / Math.log(150 / 2.5)) : 0; this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * 3)) } // close to the ground the view turns towards the horizon
+    { const b = this.bodies.get(this.focus)!, a = this.dist - b.def.R - this.ground(this.focus, 0); let want = this.gaze !== null && !this.onShip && !this.film ? this.gaze : b.dem && !this.onShip && !this.film ? 1.25 * smooth(0, 1, Math.log(150 / Math.max(a, .01)) / Math.log(150 / 2.5)) : 0; if (this.trans?.low) want *= smooth(.55, 1, this.trans.k); this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * 3)) } // close to the ground the view turns towards the horizon
     const e = 1 - Math.exp(-dt * 9); this.yaw += (this.gYaw - this.yaw) * e; this.pitch += (this.gPitch - this.pitch) * e; this.dist *= (this.gDist / this.dist) ** e
     const tgt = this.anchor(this.onShip ? 'ship' : this.focus); let off = this.offset(), q = this.lookQ(mul(off, -1)), pos = add(tgt, off)
     const voy = this.voy && !this.voy.done ? this.voy : null; this.relId = voy ? voy.dest : this.onShip ? this.shipBody : this.focus; if (this.onShip && this.ship && (this.cab || this.man) && !this.trans) { // view tied to the ship: from the cabin, or from behind while piloting
@@ -296,8 +308,12 @@ export class Engine {
     this.camOff = off; this.frel = voy ? this.vrel && mul(add(this.vrel, off), -1) : mul(this.onShip ? add(this.shipOff, off) : off, -1)
     if (this.trans) {
       this.frel = null; const t = this.trans; t.k = Math.min(1, t.k + dt / t.dur); const A = add(this.anchor(t.from), t.off), d = sub(pos, A), D = len(d)
-      if (D > 1e-6) { const { x, rem } = pathAt(easeEnds(t.k, .25), D, Math.max(len(t.off) * .6, 1e-3), Math.max(this.dist * .6, 1e-3), 8), n = mul(d, 1 / D); let p = x < rem ? add(A, n, x) : add(pos, n, -rem); if (x >= rem && !this.onShip) this.frel = mul(add(off, n, -rem), -1)
-        for (const b of this.bodies.values()) { const r = sub(p, b.pos), l = len(r), m = b.def.R * 1.12; if (l < m && !isVol(b.def) && !b.gone) { p = add(b.pos, r, m / (l || 1)); this.frel = null } } // never fly through a planet
+      const fb = this.bodies.get(this.focus)!, near = !this.onShip && !this.film && t.from === this.focus && !isVol(fb.def)
+      if (near && t.k < 1) { const o = this.overfly(fb, off); this.frel = mul(o, -1); pos = add(tgt, o); q = t.q.clone().slerp(this.lookQ(this.frel), smooth(0, .45, t.k)) }
+      else if (!near && D > 1e-6) { const low = !!t.low && !this.onShip, { x, rem } = pathAt(easeEnds(t.k, .25), D, Math.max(len(t.off) * .6, 1e-3), low ? Math.max((len(off) - fb.def.R - this.ground(this.focus, 0)) * 2, .2) : Math.max(this.dist * .6, 1e-3), 8), n = mul(d, 1 / D); let p = x < rem ? add(A, n, x) : add(pos, n, -rem); if (x >= rem && !this.onShip) this.frel = mul(add(off, n, -rem), -1)
+        for (const b of this.bodies.values()) { // never fly through a planet; a flight that starts or ends lower than the margin leaves and reaches that height gradually
+          if (b.gone || isVol(b.def)) continue; const r = sub(p, b.pos), l = len(r), M = b.def.R * 1.12; if (l >= M) continue
+          const rs = len(sub(A, b.pos)), re = len(sub(pos, b.pos)), m = Math.min(rs < M ? rs + (M - rs) * smooth(0, .35, t.k) : M, re < M ? re + (M - re) * (1 - smooth(.5, .92, t.k)) : M); if (l < m) { p = add(b.pos, r, m / (l || 1)); this.frel = null } }
         q = t.q.clone().slerp(this.lookQ(sub(tgt, p)), smooth(0, .45, t.k)); pos = p }
       if (t.k >= 1) this.trans = null
     }
@@ -313,8 +329,7 @@ export class Engine {
       if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom(Math.log(pinch / d) * 1.4); pinch = d; if (!this.man) { this.lookY = clamp(this.lookY + dx * .0011, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0011, -1.4, 1.4) } return } // two fingers moving together look around
       if (btn === 2) { this.lookY = clamp(this.lookY + dx * .0022, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0022, -1.4, 1.4); return }
       if (this.man) { if (moved > 6) { this.stick = [clamp((e.clientX - from[0]) / 130, -1, 1), clamp((e.clientY - from[1]) / 130, -1, 1)]; this.man.aim = null } return }
-      if (this.cab && this.onShip) { this.lookY = clamp(this.lookY + dx * .0035, -2.8, 2.8); this.lookP = clamp(this.lookP + dy * .0035, -1.4, 1.4); return }
-      const fb = this.bodies.get(this.focus)!, R = this.onShip ? 0 : fb.def.R + this.ground(this.focus, 0), k = .0052 * (this.onShip || fb.def.deep ? 1 : clamp((this.dist - R) / fb.def.R, fb.dem ? .0002 : .004, 1)), c = Math.cos(this.head), s = Math.sin(this.head); this.gYaw += (dx * c + dy * s) * k; this.gPitch = clamp(this.gPitch + (dy * c - dx * s) * k, -1.5, 1.5) }) // a turned view drags along its own axes
+      this.drag(dx, dy) })
     const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId); this.touching = pts.size > 0; if (!this.touching) this.stick = [0, 0]; if (had && moved < 6 && e.type === 'pointerup' && btn === 0) this.pick(e.offsetX, e.offsetY) }
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up)
     c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016) }, { passive: false })
@@ -323,6 +338,23 @@ export class Engine {
     addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', bl); this.unkey = () => { removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', bl) }
   }
   setSound(on: boolean) { this.sound.set(on); this.emit() }
+  /** One-finger drag by (dx, dy) pixels: orbit the body, or look around from the cabin. A turned view drags along its own axes. */
+  private drag(dx: number, dy: number) {
+    if (this.cab && this.onShip) { this.lookY = clamp(this.lookY + dx * .0035, -2.8, 2.8); this.lookP = clamp(this.lookP + dy * .0035, -1.4, 1.4); return }
+    const fb = this.bodies.get(this.focus)!, R = this.onShip ? 0 : fb.def.R + this.ground(this.focus, 0), k = .0052 * (this.onShip || fb.def.deep ? 1 : clamp((this.dist - R) / fb.def.R, fb.dem ? .0002 : .004, 1)), c = Math.cos(this.head), s = Math.sin(this.head); this.gYaw += (dx * c + dy * s) * k; this.gPitch = clamp(this.gPitch + (dy * c - dx * s) * k, -1.5, 1.5)
+  }
+  /** On-screen controls, each axis -1..1: move (as a drag; in low flight forward and sideways), look around, zoom, roll. */
+  pad = { move: [0, 0], look: [0, 0], zoom: 0, roll: 0 }
+  private drive(dt: number) {
+    const p = this.pad, f = (x: number) => x * Math.abs(x); if (this.man || !(p.move[0] || p.move[1] || p.look[0] || p.look[1] || p.zoom || p.roll)) return; this.dirty = true
+    if (p.move[0] || p.move[1]) this.drag(-f(p.move[0]) * 220 * dt, -f(p.move[1]) * 220 * dt) // the stick pushes the view the way a finger pulls the ground
+    if (p.zoom) this.zoom(-p.zoom * 1.1 * dt)
+    if (p.roll) this.roll = clamp(this.roll - p.roll * 1.2 * dt, -Math.PI, Math.PI)
+    const lx = f(p.look[0]) * 1.4 * dt, ly = f(p.look[1]) * 1.1 * dt; if (lx && this.tilt > .3 && !this.onShip) this.head -= lx; else if (lx) this.lookY = clamp(this.lookY - lx, -2.6, 2.6) // over the ground, turning left or right is a change of heading
+    if (ly) this.lookP = clamp(this.lookP - ly, -1.4, 1.4)
+  }
+  /** Straighten the view: no roll, eyes back on the body, or on the horizon in low flight (keeping the heading). */
+  level() { const low = this.tilt > .3 && !this.onShip; this.lookY = this.lookP = this.roll = 0; this.gaze = low ? 1.42 : null; if (!low) this.head = 0; this.dirty = true }
   zoom(k: number) {
     if (this.film && !this.film.done) { this.film.k = clamp(this.film.k * Math.exp(k), .2, 6); return }
     if (this.onShip) { if (this.cab) return; const s = this.ship!.size / 1000; this.gDist = clamp(this.gDist * Math.exp(k), s * 1.15, s * 40); return }
@@ -408,7 +440,7 @@ export class Engine {
   /** One frame; lazy (only from the browser's own loop) may skip drawing a still view. */
   tick(dt: number, lazy = false) {
     this.T += dt; const fly = this.voy && !this.voy.done
-    if (fly) { this.flyVoyage(dt); if (this.voy) this.track(this.voy) } else { if (this.man) this.flyManual(dt); this.flow(dt); this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
+    if (fly) { this.flyVoyage(dt); if (this.voy) this.track(this.voy) } else { if (this.man) this.flyManual(dt); else this.drive(dt); this.flow(dt); this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
     if (this.ready.length && !this.trans && !this.touching) this.ready.shift()!()
     const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
     this.updateCamera(dt); this.settle(dt, !!fly); this.place(dt); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); if (!!this.ship !== this.shipWas) { this.shipWas = !!this.ship; this.resize() } this.out.on = this.sharp && !!this.ship && !this.ship.veiled?.(); this.out.hull = this.cab || !this.ship ? null : { o: this.ship.group, r: this.ship.reach / 1000 }; if (!lazy || this.draw(dt)) { this.since = 0; this.dirty = false; this.composer.render() }
@@ -484,7 +516,7 @@ export class Engine {
       if (i < 400 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist) * Math.min(1, 1e15 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
       this.placeOrbit(b)
     }
-    this.weigh(); this.hd.update(this.bodies.get(this.focus), dt)
+    this.weigh(); this.hd.update(this.bodies.get(this.focus), dt, !!this.trans)
     this.dots.geometry.setDrawRange(0, i); for (const k of ['position', 'color', 'mag', 'fade']) da[k].needsUpdate = true
     if (!this.ship) { this.power = 0; this.sound.update(null, dt) }
     this.starU.uCam.value.set(this.camPos[0] / PC, this.camPos[1] / PC, this.camPos[2] / PC)
@@ -524,13 +556,13 @@ export class Engine {
   visitPlace(p: Place, id = this.focus) {
     const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
     if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endFilm(); this.endPilot(); this.begin(2.5) }
-    const R = b.def.R, alt = clamp(p[4] * 1.5, R * .025, R * 1.6); this.setOrbit(mul(this.surfaceDir(b, p[2], p[3]), R + alt)); this.emit()
+    const R = b.def.R, alt = clamp(p[4] * 1.5, R * .025, R * 1.6); this.setOrbit(mul(this.surfaceDir(b, p[2], p[3]), R + alt)); if (this.trans) this.trans.low = true; this.emit()
   }
   /** Low flight to a chosen view: the clock moves to the nearest hour of low Sun and stops, the camera sits at the given height, turned towards the sight. */
   flyLow(id: string, f: Flight) {
     const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
-    this.endFilm(); this.tween = null; this.day = this.lowSun(b, f); this.orb = orbOf(this.day); this.rate = 0; this.updateBodies()
-    if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endPilot(); this.begin(2.5) }
+    const from = this.onShip ? 'ship' : this.focus, rel = sub(this.camPos, this.anchor(from)); this.endFilm(); this.tween = null; this.day = this.lowSun(b, f); this.orb = orbOf(this.day); this.rate = 0; this.updateBodies(); this.camPos = add(this.anchor(from), rel) // the time jump moves the bodies: start from the same place relative to them
+    if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endPilot(); this.begin(4) } if (this.trans) { this.trans.low = true; this.trans.dur = Math.max(this.trans.dur, 4) } // a slow descent from orbit to the ground
     const q = this.orient(b), fl = b.def.flat ?? [1, 1, 1], R = b.def.R, T = new THREE.Vector3(...placeDir(f.lat, f.lon)), C = arc(T, f.az + 180, f.back / R)
     const surf = (v: THREE.Vector3) => R / Math.hypot(v.x / fl[0], v.y / fl[1], v.z / fl[2]), P = C.clone().multiplyScalar(surf(C) + f.alt), Q = T.clone().multiplyScalar(surf(T) + f.h)
     const D = Q.clone().sub(P).normalize(), Cw = C.clone().applyQuaternion(q), Dw = D.clone().applyQuaternion(q); this.setOrbit(mul(v3a(Cw), surf(C) + f.alt))

@@ -2,6 +2,17 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.20.0] - 2026-12-22
+
+### Added
+- On-screen controls for phones and tablets: a button next to Settings opens two sticks, one to move (in low flight: forward, back and sideways) and one to look around, with keys to get closer or farther, turn the view and straighten it. They fade when left alone. On a computer they can be turned on in Settings.
+- The What's new window has a close button at the top, always in sight while you scroll.
+
+### Fixed
+- Suggested low flights now show the descent: from space the view comes down smoothly to the ground and only then raises its eyes to the horizon, instead of appearing there all at once.
+- Going from one place to another on the same body no longer throws the view high up and drops it back: it takes a smooth arc, low between near places and higher between far ones. Leaving a low flight is smooth too.
+- Moving between places no longer stutters when the sharp pictures of a surface arrive: they are put in place once the view stops.
+
 ## [0.19.0] - 2026-12-22
 
 ### Added

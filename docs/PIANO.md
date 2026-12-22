@@ -43,6 +43,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Marte: si possono aggiungere riquadri a 64k dal mosaico Viking (circa 250 MB) se le foto attuali sembrano troppo morbide da vicino.
    - Per ogni corpo basta un file di altezze come `public/dem/moon.bin` e il suo id in `DEM_BODIES`.
    - Possibili miglioramenti: ombre proiettate dai rilievi, altezze più fitte caricate a riquadri vicino al suolo. Sotto i 15 km le foto globali della Luna non bastano: il mosaico Kaguya (circa 60 m) peserebbe diversi GB.
+   - Comandi a schermo (0.20.0): levetta per spostarsi, levetta per guardarsi intorno, tasti per zoom, rotazione e "raddrizza". Sul telefono il pulsante c'è sempre, sul PC si attiva in Impostazioni.
    - Voli consigliati nella scheda (0.19.0): 4–5 per corpo, con il Sole basso. Se ne possono aggiungere in `src/data/flights.ts`.
    - Risoluzione: dalla 0.18.0 quella ridotta per fluidità vale solo durante il movimento; da ferma la vista torna piena. Interruttore "Risoluzione automatica" in Impostazioni.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
