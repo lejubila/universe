@@ -65,6 +65,8 @@ export class Genesis {
   }
   /** A film starts: gas begins to swirl from rest. */
   restart() { this.T = 0 }
+  /** Whether a forming disc, cloud or swarm is on screen: those move every frame. */
+  get live() { return this.all.some(m => m.visible) }
   private burst(rel: V3, size: number, k: number, c: THREE.Color) { this.flash.visible = true; const d = len(rel) || 1; this.flash.position.set(rel[0] / d, rel[1] / d, rel[2] / d); this.set(this.flash, { uSize: size / d, uK: k, uTint: c }) }
   private nebula(f: Body) {
     const y = 2000 + this.e.day / 365.25, d = len(f.rel); if (f.def.id === 'crab') { const t = y - 1054.5; if (t < 0) { if (t > -300) this.burst(f.rel, d * .12, .9, new THREE.Color(.7, .8, 1)) } else if (t < 60) this.burst(f.rel, d * (.12 + 1.5 * Math.exp(-t * 1.6)), 1.3 * Math.exp(-t / 9), new THREE.Color(.85, .9, 1)) }

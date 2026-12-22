@@ -2,6 +2,22 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.19.0] - 2026-12-22
+
+### Added
+- Low flight over the Earth: fly over the real Himalayas, Alps and Andes, with heights from the NOAA ETOPO 2022 model.
+- Clouds close up: from above they cover the ground and cast shadows; from below they fill the sky, grey and thick on overcast days.
+- The Earth's sky seen from the ground: blue by day with a pale horizon, and no stars or star names while the Sun is up.
+- Suggested flights in the card of the Moon, Mars, Mercury and the Earth: a tap takes you flying low over a chosen sight, such as Tycho, Valles Marineris or Everest, already facing it, at the nearest hour when the Sun is low and the relief stands out.
+- New setting "At most 30 frames a second", for slow computers. It turns on by itself when the graphics card cannot keep up, after the quality has dropped to Low (only if you never chose a quality).
+
+### Changed
+- City lights at night are softer and uneven close up, instead of a bright glow covering everything.
+
+### Fixed
+- On slow computers the app no longer slows down the whole browser: a still view is redrawn only twice a second instead of sixty times.
+- On phones, pinching on the buttons and panels no longer zooms the whole page.
+
 ## [0.18.0] - 2026-12-22
 
 ### Added

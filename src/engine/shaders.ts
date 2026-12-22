@@ -21,11 +21,11 @@ void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
 }`
 /** Relief near the camera: rings around the point below it (uPc, with uPe1 and uPe2 across), raised by the real heights. */
 export const terrainVert = LV + `
-uniform vec3 uPc,uPe1,uPe2,uScale; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO; varying vec2 vUv;
+uniform vec3 uPc,uPe1,uPe2,uScale; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO,vQ; varying vec2 vUv;
 void main(){ float a=position.x*uRho,f=position.y; vec3 d=normalize(cos(a)*uPc+sin(a)*(cos(f)*uPe1+sin(f)*uPe2));
  vec2 uv=vec2(atan(-d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415927+.5); float uc=atan(-uPc.z,uPc.x)/6.2831853+.5; uv.x=uc+(uv.x-uc-floor(uv.x-uc+.5)); // continuous across longitude 180: the maps repeat sideways
  float h=textureLod(uDem,vec2(uv.x,1.-uv.y),0.).r;
- vO=d; vUv=uv; vec4 w=modelMatrix*vec4(d*(1.+uLift*h/uR),1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*(d/(uScale*uScale)));
+ vO=d; vUv=uv; vQ=d*(1.+uLift*h/uR); vec4 w=modelMatrix*vec4(vQ,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*(d/(uScale*uScale)));
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
@@ -35,6 +35,11 @@ uniform float uOff,uBump,uRocky,uGain,uSunAng,uTime,uR,uHasMap; uniform vec2 uRi
 varying vec3 vP,vN,vO; varying vec2 vUv;
 #ifdef DEM
 uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uDemK; uniform vec4 uFog; uniform vec2 uFogH;
+#endif
+#if defined(TERRAIN) && defined(EARTH)
+uniform vec3 uCamO; varying vec3 vQ;
+// Cloud layer as a sphere in the body's unit space: entry or exit distance along a ray, negative when missed
+float cloudHit(vec3 o,vec3 d,float r,bool far){ float b=dot(o,d),h=b*b-dot(o,o)+r*r; if(h<0.)return -1.; h=sqrt(h); return far?-b+h:-b-h; }
 #endif
 float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
 #ifdef HD
@@ -90,7 +95,11 @@ void main(){
  float sea=mix(texture2D(uSpec,uv).r,wat,hw); ocean=sea*uEra.y*(1.-uIce);
  { float la=lum(alb); vec3 bare=vec3(.4,.29,.2)*(.45+1.1*la)*(.8+.5*fbm(o*9.)); alb=mix(alb,bare,(1.-sea)*(1.-uEra.z)*(1.-smoothstep(.55,.75,la))); alb=mix(alb,vec3(.36,.3,.24)*(.55+.8*fbm(o*6.)),sea*(1.-uEra.y)); alb=mix(alb,vec3(.8,.86,.92)*(.8+.35*fbm(o*14.)),uIce*(.93-.12*(1.-sea)));
   if(uEra.x>0.){ float n=fbm(o*3.4+2.),m=fbm(o*11.+n*3.),k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.8*smoothstep(.45,.7,m); alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uEra.x); glow=vec3(2.6,.62,.1)*k*uEra.x; } }
- vec3 nt=texture2D(uNormal,uv).xyz*2.-1.; N=normalize(N+(E*nt.x-(-B)*nt.y)*2.2*(1.-ocean));
+ vec3 nt=texture2D(uNormal,uv).xyz*2.-1.; float nk=2.2;
+ #ifdef DEM
+ nk*=1.-.6*uDemK; // the real heights already give the large slopes
+ #endif
+ N=normalize(N+(E*nt.x-(-B)*nt.y)*nk*(1.-ocean));
  { vec3 lo=texture2D(uMap,uv,4.).rgb; float k=clamp((lum(alb)+.02)/(lum(lo)*uGain+.02),.62,1.6); // clarity: land stands out against its own surroundings, at any distance
   vec3 land=pow(max(alb,0.),vec3(1.2))*1.08*mix(1.,pow(k,.75),uHasMap*uEra.z*(1.-uIce)); land*=1.-.34*smoothstep(.22,.6,lum(land)); alb=mix(land,alb*vec3(.45,.42,.4),ocean); }
  #endif
@@ -134,13 +143,24 @@ void main(){
  if(ocean>0.){ float nh=max(0.,dot(G,Hh)),a2=.03,d=nh*nh*(a2-1.)+1.; glint=.45*a2/(3.14*d*d)*(.02+.98*pow(1.-max(0.,dot(Hh,V)),5.)); }
  #ifdef EARTH
  vec2 drift=vec2(uTime,0.); vec2 par=vec2(dot(V,E)/coast/6.283,dot(V,B)/3.1416)*(9./6371.)/max(nv,.2);
- float cl=texture2D(uClouds,uv+drift-par).r; vec2 sh=vec2(dot(L,E)/coast/6.283,dot(L,B)/3.1416)*(11./6371.)/max(g0,.15);
- float cs=texture2D(uClouds,uv+drift+sh).r; { float fw=length(fwidth(o)),w=1.-smoothstep(.2,.7,700.*fw); if(w>0.){ float a=-uTime*6.28318,ca=cos(a),sa=sin(a); vec3 q=vec3(o.x*ca-o.z*sa,o.y,o.x*sa+o.z*ca)*700.; float n=fbm(q)-.5; cl=clamp(cl+w*.75*n*smoothstep(0.,.3,cl)*(1.-.6*smoothstep(.45,.9,cl)),0.,1.); } } // torn edges where the cloud map runs out of detail, moving with the clouds
+ vec2 sh=vec2(dot(L,E)/coast/6.283,dot(L,B)/3.1416)*(11./6371.)/max(g0,.15); vec3 co=o;
+ #ifdef TERRAIN
+ // close up the clouds are a layer 7 km up: met on the way down to the ground when seen from above, and casting their shadow along the sunlight
+ float rc=1.+7./uR,tc=cloudHit(uCamO,normalize(vQ-uCamO),rc,false),ts=cloudHit(vQ,uSunO,rc,true); float cl=0.; co=normalize(uCamO+normalize(vQ-uCamO)*tc);
+ vec2 cu=vec2(atan(-co.z,co.x)/6.2831853+.5+uOff,asin(clamp(co.y,-1.,1.))/3.1415927+.5); cu.x=uv.x+(cu.x-uv.x-floor(cu.x-uv.x+.5));
+ if(length(uCamO)>rc&&tc>0.&&tc<length(vQ-uCamO)) cl=texture2D(uClouds,cu+drift).r;
+ vec3 so=normalize(vQ+uSunO*max(ts,0.)); vec2 su=vec2(atan(-so.z,so.x)/6.2831853+.5+uOff,asin(clamp(so.y,-1.,1.))/3.1415927+.5); su.x=uv.x+(su.x-uv.x-floor(su.x-uv.x+.5));
+ float cs=texture2D(uClouds,su+drift).r;
+ #else
+ float cl=texture2D(uClouds,uv+drift-par).r; float cs=texture2D(uClouds,uv+drift+sh).r;
+ #endif
+ { float fw=length(fwidth(co)),w=1.-smoothstep(.2,.7,700.*fw); if(w>0.){ float a=-uTime*6.28318,ca=cos(a),sa=sin(a); vec3 q=vec3(co.x*ca-co.z*sa,co.y,co.x*sa+co.z*ca)*700.; float n=fbm(q)-.5; cl=clamp(cl+w*.75*n*smoothstep(0.,.3,cl)*(1.-.6*smoothstep(.45,.9,cl)),0.,1.); } } // torn edges where the cloud map runs out of detail, moving with the clouds
  cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5));
  col*=1.-.6*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
  float day=smoothstep(-.1,.35,g0); vec3 cc=mix(vec3(1.,.62,.4),vec3(1.),smoothstep(0.,.3,g0))*max(0.,g0*.9+.06*day);
  col=mix(col,cc*sunC*1.35,cl*.94);
- vec3 nt2=texture2D(uNight,uv).rgb; col+=max(vec3(0.),nt2-vec3(.012,.013,.03))*vec3(1.5,1.1,.65)*2.4*smoothstep(.08,-.12,g0)*(1.-cl*.8)*uEra.w;
+ vec3 nt2=texture2D(uNight,uv).rgb; { float fw=length(fwidth(o)),w=smoothstep(2e-4,4e-5,fw); if(w>0.&&g0<.08){ float n=vn(o*2e4)*.5+vn(o*7e4)*.5*smoothstep(4e-5,1e-5,fw); nt2*=mix(1.,.3*(.3+1.4*n),w); } } // close up a city is a dimmer, uneven carpet of lights (illustrative)
+ col+=max(vec3(0.),nt2-vec3(.012,.013,.03))*vec3(1.5,1.1,.65)*2.4*smoothstep(.08,-.12,g0)*(1.-cl*.8)*uEra.w;
  #elif defined(PROC_ICE)
  float cl=smoothstep(.5,.78,fbm(os*4.+vec3(uTime*6.)+fbm(os*11.)*.9)+.12*dot(o,uSunO)); col+=sunC*glint*nl*(1.-cl);
  col=mix(col,sunC*max(0.,g0)*1.25,cl*.85);
@@ -158,13 +178,17 @@ uniform float uTop; varying vec3 vO; void main(){ vO=position*uTop*1.003; gl_Pos
 }`
 /** Single scattering, marched in the body's own unit-sphere space. */
 export const atmoFrag = LF + `
-uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade,uDust,uIn; varying vec3 vO;
+uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade,uDust,uIn,uFloor; uniform vec3 uAmb; varying vec3 vO;
+#ifdef CLOUDS
+uniform sampler2D uClouds; uniform float uTime,uOff,uCloudR;
+#endif
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 q=o-d*b;float h=r*r-dot(q,q);if(h<0.)return vec2(1.,-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
 float opt(vec3 p,vec3 l){ float e=hit(p,l,uTop).y,s=0.,dt=e/5.; for(int j=0;j<5;j++){ s+=exp(-max(0.,length(p+l*dt*(float(j)+.5))-1.)/uH); } return s*dt; }
 void main(){
  #include <logdepthbuf_fragment>
  vec3 d=normalize(vO-uCam); vec2 a=hit(vO,d,uTop); if(a.y<a.x)discard; a.x=max(a.x,-length(vO-uCam)); // inside the air the ray starts at the camera
- vec2 s=hit(vO,d,min(1.,length(uCam)*.99999)); if(s.y>s.x&&s.x>a.x)a.y=min(a.y,s.x); if(a.y<=a.x)discard; // a camera in a valley below the reference sphere still sees the horizon
+ vec2 s=hit(vO,d,min(1.,length(uCam)*.99999)); bool gr=s.y>s.x&&s.x>a.x; if(gr)a.y=min(a.y,s.x); if(a.y<=a.x)discard;
+ if(length(uCam)<uTop){ vec2 f=hit(vO,d,uFloor); if(f.y>f.x&&f.x>a.x)discard; } // from inside, a ray that reaches below the lowest ground ends on the terrain, which hides the shell: skip the march // a camera in a valley below the reference sphere still sees the horizon
  vec3 mie=uMie*uDust; // seen from the ground the dust is thicker than the limb from orbit suggests
  float dt=(a.y-a.x)/float(STEPS),od=0.; vec3 R=vec3(0.),M=vec3(0.),ext=uRay+mix(mie,vec3(dot(mie,vec3(.3333))),uIn)*1.1; // from the ground, grey dust dimming: no blue band on the horizon
  float j=.5+.35*(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5);
@@ -173,7 +197,16 @@ void main(){
   vec3 T=exp(-ext*(od+opt(p,uSunO)))*lit*q; R+=T; M+=T; }
  float mu=dot(d,uSunO),g=uG; float pr=.0597*(1.+mu*mu),pm=.1194*(1.-g*g)*(1.+mu*mu)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
  vec3 c=(R*uRay*pr+M*mie*(pm+.25*uIn))*uPow*uSunCol; vec3 T=exp(-ext*od); // inside the dust, light scattered many times brightens the whole sky
- gl_FragColor=vec4(c,max(1.-dot(T,vec3(.333)),uIn*smoothstep(0.,.25,dot(c,vec3(.333)))))*uFade; // and a bright day sky hides the stars, as it does to the eye
+ c+=uAmb*uIn*(1.-T)*uPow*uSunCol*smoothstep(-.12,.25,dot(normalize(uCam),uSunO)); // light scattered more than once: a whiter horizon and a brighter day sky
+ float al=max(1.-dot(T,vec3(.333)),uIn*smoothstep(0.,.1,dot(c,vec3(.333)))); // and a bright day sky hides the stars, as it does to the eye
+ #ifdef CLOUDS
+ if(length(uCam)<uCloudR){ vec2 k=hit(uCam,d,uCloudR); float t=k.y; if(t>0.&&!(s.y>s.x&&s.x>0.&&s.x<t)){ vec3 p=normalize(uCam+d*t),cp=normalize(uCam); // clouds overhead, seen from below
+   float u0=atan(-cp.z,cp.x)/6.2831853+.5,u=atan(-p.z,p.x)/6.2831853+.5; u=u0+(u-u0-floor(u-u0+.5));
+   float n=texture2D(uClouds,vec2(u+uOff+uTime,asin(clamp(p.y,-1.,1.))/3.1415927+.5)).r,cl=smoothstep(.06,.95,n),sun=dot(p,uSunO),day=smoothstep(-.12,.2,sun);
+   vec3 base=mix(vec3(1.,.62,.42),vec3(1.),smoothstep(0.,.3,sun))*(.38+.5*(1.-cl))*max(.02,day)*uPow*.13*uSunCol; float far=exp(-t*6371./160.); // thick clouds have dark bases; far ones melt into the haze
+   cl*=far; c=mix(c,base,cl); al=max(al,cl); } }
+ #endif
+ gl_FragColor=vec4(c,al)*uFade;
 }`
 export const ringVert = planetVert
 export const ringFrag = LF + NOISE + `

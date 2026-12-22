@@ -1,5 +1,5 @@
 :root{--ink:#f1ece3;--mute:#a7a59f;--line:rgba(241,236,227,.14);--bg:rgba(12,13,17,.82);--sun:#ffb45a;color-scheme:dark;font-family:'Archivo Variable',system-ui,sans-serif;font-size:15px;line-height:1.45;color:var(--ink)}
-*{box-sizing:border-box;margin:0}html,body,#root,main{height:100%;overflow:hidden;background:#000}
+*{box-sizing:border-box;margin:0}html,body,#root,main{height:100%;overflow:hidden;background:#000;touch-action:pan-x pan-y}
 main{position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
 h1,h2,h3,b,strong{font-weight:600}dd,.date,.rate{font-variant-numeric:tabular-nums}

@@ -20,6 +20,7 @@ import { Surface, hasThird, hasTiles, tileUniforms } from './surface'
 import { DEM_BODIES, Dem, heightAt, loadDem, patchGeometry } from './terrain'
 import { OrbitLine } from './orbitLine'
 import { PLACE_BODIES, Place, loadPlaces, placeDir, placeName } from '../data/places'
+import { Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
 import { SHIP, ShipOutput } from './shipLayer'
 
 export type Quality = 'low' | 'med' | 'high'
@@ -38,7 +39,7 @@ export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv
 export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; turn: 0 | 1 | 2; phase: 'acc' | 'brake' | 'cruise' | 'opening' | 'throat' | 'leaving' }
 export interface PilotView { v: number; rate: number; throttle: number; aim: string | null; near: string; alt: number }
 export interface FilmView { id: string; body: string; kind: 'birth' | 'end'; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean }
-export interface View { film: FilmView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; adaptive: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
+export interface View { film: FilmView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
 export interface Body { dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
 interface Film { s: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number }
@@ -52,7 +53,9 @@ export function kToRgb(k: number): [number, number, number] {
   return [f(r), f(g), f(b)]
 }
 const KNOWN: Record<string, [number, number]> = { Sirius: [1.711, 9940], 'Rigil Kentaurus': [1.2175, 5790], Toliman: [.859, 5260], Betelgeuse: [764, 3600], "Barnard's Star": [.187, 3195], Vega: [2.5, 9600], Rigel: [74, 12100], Antares: [680, 3660], Polaris: [46, 6015], Aldebaran: [45, 3900], Arcturus: [25.4, 4286], Procyon: [2.05, 6530], Altair: [1.8, 7700], Deneb: [203, 8525], Canopus: [71, 7400], Capella: [12, 4970], Pollux: [9, 4666], Spica: [7.5, 25300] }
-const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2])
+const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]), v3a = (v: THREE.Vector3): V3 => [v.x, v.y, v.z]
+/** The point an angle a (radians) away from unit vector t on a sphere, setting out at bearing az (degrees east of north). */
+function arc(t: THREE.Vector3, az: number, a: number) { const N = new THREE.Vector3(0, 1, 0).addScaledVector(t, -t.y).normalize(), E = N.clone().cross(t), z = az * Math.PI / 180; return t.clone().multiplyScalar(Math.cos(a)).addScaledVector(N, Math.cos(z) * Math.sin(a)).addScaledVector(E, Math.sin(z) * Math.sin(a)) }
 
 export class Engine {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(45, 1, 1e-4, 1e16)
@@ -61,7 +64,7 @@ export class Engine {
   day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; private genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
   labels = true; orbits = true; names = true; places: Place[] | null = null; private placeDirs: Float32Array | null = null; private placesFor = ''; quality: Quality; lang: 'it' | 'en' = 'it'
   camPos: V3 = [0, 0, 0]
-  private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0
+  private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0; private head = 0; private gaze: number | null = null
   private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion } | null = null
   ship: Ship | null = null; shipPos: V3 = [0, 0, 0]; private shipOff: V3 = [0, 0, 0]; private shipBody = 'earth'; private ships: Partial<Record<ShipId, Ship>> = {}
   private voy: Voyage | null = null; private man: Pilot | null = null; private cab = false; private camOff: V3 = [0, 0, 0]; private power = 0; private keys = new Set<string>(); private stick: [number, number] = [0, 0]; sound = new Sound(); private unkey = () => {}
@@ -69,7 +72,7 @@ export class Engine {
   private sphere = matchMedia('(pointer:coarse)').matches ? new THREE.SphereGeometry(1, 256, 128) : new THREE.SphereGeometry(1, 512, 256); private ball = new THREE.SphereGeometry(1, 64, 32); private shell = new THREE.SphereGeometry(1, 160, 80)
   starU = { uCam: { value: new THREE.Vector3() }, uBeta: { value: new THREE.Vector3() }, uPr: { value: 1 }, uLim: { value: 7 }, uStretch: { value: 0 }, uYears: { value: 0 }, uForm: { value: 1 } }
   private starMag!: THREE.BufferAttribute; private sky!: THREE.Mesh; private dots!: THREE.Points; private light = new THREE.DirectionalLight(0xffffff, 3)
-  private tex = new Map<string, Promise<THREE.Texture>>(); private T = 0; private last = 0; private scale = 1; private emitAt = 0; private raf = 0
+  private tex = new Map<string, Promise<THREE.Texture>>(); private T = 0; private last = 0; private since = 1; private dirty = true; private capAuto = false; cap30 = false; autoQ = false; private scale = 1; private emitAt = 0; private raf = 0
   private subs = new Set<() => void>(); view!: View; onPick: (id: string) => void = () => {}
   private lab = new Map<string, HTMLButtonElement>(); private faint: StarRec[] = []; private faintAt = 0; private w = 1; private h = 1
   adaptive = true; phone = matchMedia('(pointer:coarse)').matches; private noMsaa = false; out!: ShipOutput; private sharp = false; private shipWas = false; private base = 1; private times: number[] = []; private ready: (() => void)[] = []; private touching = false; private sx = 0; private sy = 0; private gx = 0; private gy = 0
@@ -125,14 +128,14 @@ export class Engine {
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
     // with real heights, real slopes replace the ones guessed from the map's shades
     const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump && !DEM_BODIES.has(def.id)) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''
-    const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = ''; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uFog: { value: new THREE.Vector4() }, uFogH: { value: new THREE.Vector2(0, 10) }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 } }) }
+    const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = ''; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uFog: { value: new THREE.Vector4() }, uFogH: { value: new THREE.Vector2(0, 10) }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 }, uCamO: { value: new THREE.Vector3() } }) }
     if (hasTiles(def.id)) { defines.HD = ''; if (hasThird(def.id)) defines.HD3 = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
     let patch: THREE.Mesh | undefined; if (dem) { patch = new THREE.Mesh(this.patchGeo ??= patchGeometry(this.phone ? 150 : 220, this.phone ? 192 : 288), new THREE.ShaderMaterial({ vertexShader: S.terrainVert, fragmentShader: S.planetFrag, uniforms: U, defines: { ...defines, TERRAIN: '' }, side: THREE.DoubleSide })); patch.frustumCulled = false; patch.renderOrder = -1; patch.visible = false; group.add(patch) }
     const f = def.flat ?? [1, 1, 1]; group.scale.set(def.R * f[0], def.R * f[1], def.R * f[2]); this.scene.add(group)
     const b: Body = { R0: def.R, K0: def.kelvin, M0: def.absM, def, pos: [0, 0, 0], rel: [0, 0, 0], dist: 1, px: 0, group, mesh, mat, orbitDay: 1e99, level: {}, want: 0, q: group.quaternion, fixed, star, kin: [], patch }
-    if (def.atmo) { const a = def.atmo; b.atmo = new THREE.Mesh(this.shell, new THREE.ShaderMaterial({ vertexShader: S.atmoVert, fragmentShader: S.atmoFrag, defines: { STEPS: 12 }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uCam: { value: new THREE.Vector3() }, uSunO: U.uSunO, uRay: { value: new THREE.Vector3(...a.ray) }, uMie: { value: new THREE.Vector3(...a.mie) }, uSunCol: U.uSunCol, uTop: { value: a.top }, uH: { value: a.H }, uG: { value: a.g }, uPow: { value: a.sun }, uFade: U.uFade, uDust: { value: 1 }, uIn: { value: 0 } } })); b.atmo.scale.setScalar(a.top * 1.003); b.atmo.renderOrder = 1; group.add(b.atmo) }
+    if (def.atmo) { const a = def.atmo; b.atmo = new THREE.Mesh(this.shell, new THREE.ShaderMaterial({ vertexShader: S.atmoVert, fragmentShader: S.atmoFrag, defines: def.id === 'earth' ? { STEPS: 12, CLOUDS: '' } : { STEPS: 12 }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uCam: { value: new THREE.Vector3() }, uSunO: U.uSunO, uRay: { value: new THREE.Vector3(...a.ray) }, uMie: { value: new THREE.Vector3(...a.mie) }, uSunCol: U.uSunCol, uTop: { value: a.top }, uH: { value: a.H }, uG: { value: a.g }, uPow: { value: a.sun }, uFade: U.uFade, uDust: { value: 1 }, uIn: { value: 0 }, uAmb: { value: new THREE.Vector3(...(a.amb ?? [0, 0, 0])) }, uFloor: { value: 0 }, uClouds: U.uClouds, uTime: U.uTime, uOff: U.uOff, uCloudR: { value: 1 + 7 / def.R } } })); b.atmo.scale.setScalar(a.top * 1.003); b.atmo.renderOrder = 1; group.add(b.atmo) }
     if (def.ring) { const g = new THREE.RingGeometry(def.ring[0] * .99, def.ring[1] * 1.01, 256, 1).rotateX(-Math.PI / 2); b.ring = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.ringVert, fragmentShader: S.ringFrag, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uRing: U.uRing, uSun: U.uSun, uCenter: U.uCenter, uNorth: U.uNorth, uRingR: U.uRingR, uR: U.uR, uRingK: U.uRingK, uFlat: U.uScale, uScale: { value: new THREE.Vector3(1, 1, 1) } } })); b.ring.renderOrder = 2; b.ring.visible = false; this.scene.add(b.ring) }
     if (isStar) { b.corona = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: S.coronaVert, fragmentShader: S.coronaFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTint: U.uTint, uT: U.uT, uK: { value: 6 }, uSize: { value: def.R * 12 } } })); b.corona.frustumCulled = false; b.corona.renderOrder = 3; this.scene.add(b.corona) }
     const fam = (x: string) => x === 'sun' || x === 'proxima' ? '' : parentOf(x) && parentOf(x) !== 'proxima' ? parentOf(x) : x
@@ -236,12 +239,13 @@ export class Engine {
   /** Relief from real heights: loaded once the body is close, then a patch of rings under the camera takes the place of the sphere. It reaches past the horizon, so nothing of the sphere would show. */
   private terrain(b: Body) {
     const U = b.mat.uniforms, R = b.def.R, p = b.patch!
-    if (b.dem === undefined && b.def.id === this.focus && b.px > 60) { b.dem = null; loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1 }) }
+    if (b.dem === undefined && b.def.id === this.focus && b.px > 60) { b.dem = null; loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / R }) }
     const alt = b.dist - R, on = !!b.dem && b.def.id === this.focus && !b.gone && !b.form && alt < R * .12, k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
     if (!on) return
     const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
     const at = b.def.atmo, f = b.def.flat ?? [1, 1, 1], H = (at?.H ?? 1) * R, camH = b.dist - R / Math.hypot(c.x / f[0], c.y / f[1], c.z / f[2]) // over the ellipsoid that stands for the datum
     U.uFog.value.set(...(at?.haze ?? [0, 0, 0]), at?.tau ? at.tau / H * smooth(R * .12, R * .07, alt) : 0); U.uFogH.value.set(camH, H)
+    U.uCamO.value.set(-b.rel[0] / R, -b.rel[1] / R, -b.rel[2] / R).applyQuaternion(b.q.clone().invert()).divide(new THREE.Vector3(...f)) // camera in the body's unit space, for the cloud layer
     U.uPc.value.copy(c); U.uPe1.value.copy(e1); U.uPe2.value.crossVectors(c, e1); U.uRho.value = Math.acos(clamp(R / b.dist, -1, 1)) + .1 // past the horizon, so that far peaks still show
   }
   /** Height of the ground under the camera (km over the reference sphere of radius R), when the body has an elevation model; on a flattened body it includes the drop of the ellipsoid. */
@@ -250,8 +254,8 @@ export class Engine {
   /** Closest the camera may come; in low flight, 300 m over the highest ground nearby. */
   private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (this.bodies.get(id)!.dem && !this.onShip && !this.film) return d.R + this.ground(id) + .3; if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
   private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
-  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))) }
-  private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = 0 }
+  private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.head)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))) }
+  private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = this.head = 0; this.gaze = null }
   /** Camera offset for a fresh visit: lit side, slightly past the terminator. */
   private arrive(id: string): V3 {
     const b = this.bodies.get(id)!, d = b.def
@@ -281,7 +285,7 @@ export class Engine {
   private anchor(k: string): V3 { return k === 'ship' ? this.shipPos : this.bodies.get(k)!.pos }
   private updateCamera(dt: number) {
     if (!this.onShip && !this.trans && !this.bodies.get(this.focus)!.def.deep) { const m = this.minDist(this.focus); this.gDist = Math.max(this.gDist, m); this.dist = Math.max(this.dist, m) } // a growing body can swell past the camera
-    { const b = this.bodies.get(this.focus)!, a = this.dist - b.def.R - this.ground(this.focus, 0), want = b.dem && !this.onShip && !this.film ? 1.25 * smooth(0, 1, Math.log(150 / Math.max(a, .01)) / Math.log(150 / 2.5)) : 0; this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * 3)) } // close to the ground the view turns towards the horizon
+    { const b = this.bodies.get(this.focus)!, a = this.dist - b.def.R - this.ground(this.focus, 0), want = this.gaze !== null && !this.onShip && !this.film ? this.gaze : b.dem && !this.onShip && !this.film ? 1.25 * smooth(0, 1, Math.log(150 / Math.max(a, .01)) / Math.log(150 / 2.5)) : 0; this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * 3)) } // close to the ground the view turns towards the horizon
     const e = 1 - Math.exp(-dt * 9); this.yaw += (this.gYaw - this.yaw) * e; this.pitch += (this.gPitch - this.pitch) * e; this.dist *= (this.gDist / this.dist) ** e
     const tgt = this.anchor(this.onShip ? 'ship' : this.focus); let off = this.offset(), q = this.lookQ(mul(off, -1)), pos = add(tgt, off)
     const voy = this.voy && !this.voy.done ? this.voy : null; this.relId = voy ? voy.dest : this.onShip ? this.shipBody : this.focus; if (this.onShip && this.ship && (this.cab || this.man) && !this.trans) { // view tied to the ship: from the cabin, or from behind while piloting
@@ -310,7 +314,7 @@ export class Engine {
       if (btn === 2) { this.lookY = clamp(this.lookY + dx * .0022, -2.6, 2.6); this.lookP = clamp(this.lookP + dy * .0022, -1.4, 1.4); return }
       if (this.man) { if (moved > 6) { this.stick = [clamp((e.clientX - from[0]) / 130, -1, 1), clamp((e.clientY - from[1]) / 130, -1, 1)]; this.man.aim = null } return }
       if (this.cab && this.onShip) { this.lookY = clamp(this.lookY + dx * .0035, -2.8, 2.8); this.lookP = clamp(this.lookP + dy * .0035, -1.4, 1.4); return }
-      const fb = this.bodies.get(this.focus)!, R = this.onShip ? 0 : fb.def.R + this.ground(this.focus, 0), k = .0052 * (this.onShip || fb.def.deep ? 1 : clamp((this.dist - R) / fb.def.R, fb.dem ? .0002 : .004, 1)); this.gYaw += dx * k; this.gPitch = clamp(this.gPitch + dy * k, -1.5, 1.5) })
+      const fb = this.bodies.get(this.focus)!, R = this.onShip ? 0 : fb.def.R + this.ground(this.focus, 0), k = .0052 * (this.onShip || fb.def.deep ? 1 : clamp((this.dist - R) / fb.def.R, fb.dem ? .0002 : .004, 1)), c = Math.cos(this.head), s = Math.sin(this.head); this.gYaw += (dx * c + dy * s) * k; this.gPitch = clamp(this.gPitch + (dy * c - dx * s) * k, -1.5, 1.5) }) // a turned view drags along its own axes
     const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId); this.touching = pts.size > 0; if (!this.touching) this.stick = [0, 0]; if (had && moved < 6 && e.type === 'pointerup' && btn === 0) this.pick(e.offsetX, e.offsetY) }
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up)
     c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016) }, { passive: false })
@@ -322,7 +326,7 @@ export class Engine {
   zoom(k: number) {
     if (this.film && !this.film.done) { this.film.k = clamp(this.film.k * Math.exp(k), .2, 6); return }
     if (this.onShip) { if (this.cab) return; const s = this.ship!.size / 1000; this.gDist = clamp(this.gDist * Math.exp(k), s * 1.15, s * 40); return }
-    const fd = this.bodies.get(this.focus)!.def, m = this.minDist(this.focus), R = isVol(fd) ? 0 : fd.R + this.ground(this.focus, 0); if (this.gDist > R * 1e3) k *= 1.8; this.gDist = clamp(R + (this.gDist - R) * Math.exp(k), m, 1.3e24)
+    const fd = this.bodies.get(this.focus)!.def, m = this.minDist(this.focus), R = isVol(fd) ? 0 : fd.R + this.ground(this.focus, 0); if (this.gDist > R * 1e3) k *= 1.8; this.gDist = clamp(R + (this.gDist - R) * Math.exp(k), m, 1.3e24); this.gaze = null
   }
   private project(rel: V3): [number, number, boolean] { const v = v3(rel).applyQuaternion(this.cam.quaternion.clone().invert()); const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360); return [this.w * (.5 + this.sx) + v.x / -v.z * f, this.h * (.5 + this.sy) - v.y / -v.z * f, v.z < 0] }
   private pick(x: number, y: number) {
@@ -400,15 +404,16 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- frame
-  private loop = (now: number) => { this.raf = requestAnimationFrame(this.loop); const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; this.tick(dt) }
-  tick(dt: number) {
+  private loop = (now: number) => { this.raf = requestAnimationFrame(this.loop); if ((this.cap30 || this.capAuto) && now - this.last < 30) return; const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; this.tick(dt, true) }
+  /** One frame; lazy (only from the browser's own loop) may skip drawing a still view. */
+  tick(dt: number, lazy = false) {
     this.T += dt; const fly = this.voy && !this.voy.done
     if (fly) { this.flyVoyage(dt); if (this.voy) this.track(this.voy) } else { if (this.man) this.flyManual(dt); this.flow(dt); this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
     if (this.ready.length && !this.trans && !this.touching) this.ready.shift()!()
     const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
-    this.updateCamera(dt); this.settle(dt, !!fly); this.place(dt); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); if (!!this.ship !== this.shipWas) { this.shipWas = !!this.ship; this.resize() } this.out.on = this.sharp && !!this.ship && !this.ship.veiled?.(); this.out.hull = this.cab || !this.ship ? null : { o: this.ship.group, r: this.ship.reach / 1000 }; this.composer.render()
+    this.updateCamera(dt); this.settle(dt, !!fly); this.place(dt); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); if (!!this.ship !== this.shipWas) { this.shipWas = !!this.ship; this.resize() } this.out.on = this.sharp && !!this.ship && !this.ship.veiled?.(); this.out.hull = this.cab || !this.ship ? null : { o: this.ship.group, r: this.ship.reach / 1000 }; if (!lazy || this.draw(dt)) { this.since = 0; this.dirty = false; this.composer.render() }
     if ((this.emitAt += dt) > .1) { this.emitAt = 0; this.emit() }
-    if (this.adaptive && !this.rest && this.T > 4 && !this.trans && (!fly || this.sharp) && !this.tween && !(this.film && this.film.t < 1) && !this.deep.busy) this.adapt(dt * 1000)
+    if (this.adaptive && !this.rest && this.since === 0 && this.T > 4 && !this.trans && (!fly || this.sharp) && !this.tween && !(this.film && this.film.t < 1) && !this.deep.busy) this.adapt(dt * 1000 - (this.cap30 || this.capAuto ? 16.7 : 0)) // the cap itself adds a frame of waiting
   }
   private flow(dt: number) {
     if (this.film) { this.runFilm(this.film, dt); return } const w = this.tween
@@ -441,10 +446,21 @@ export class Engine {
     const m = this.times.sort((a, b) => a - b)[this.times.length >> 1]; this.times = []; if (m < 24) return
     if (this.sharp) { if (this.out.ease()) { this.resize(); return } if (this.voy && !this.voy.done) return }
     if (this.T - this.raised < 45) { this.failures++; this.raised = -1e9 } this.lowered = this.T
-    if (this.prof.msaa && !this.noMsaa) { this.noMsaa = true; this.buildComposer(); this.resize() } else if (this.scale > .5) { this.scale = Math.max(.5, this.scale * clamp(Math.sqrt(17 / m), .7, .9)); this.resize() }
+    if (this.prof.msaa && !this.noMsaa) { this.noMsaa = true; this.buildComposer(); this.resize() } else if (this.scale > .5) { this.scale = Math.max(.5, this.scale * clamp(Math.sqrt(17 / m), .7, .9)); this.resize() } else this.floor(m)
+  }
+  /** Still slow at the lowest resolution: first lower the quality, if the person never chose one, then draw at most 30 frames a second. */
+  private floor(m: number) {
+    if (this.autoQ && this.quality !== 'low' && m > 45) { this.autoQ = false; this.set({ quality: 'low' }); return }
+    if (!this.capAuto) { this.capAuto = true; this.emit() }
+  }
+  /** Whether to draw this frame: a still view is drawn twice a second, enough for slow time and arriving pictures; moving or animated scenes every frame. */
+  private draw(dt: number) {
+    const b = this.bodies.get(this.focus), live = this.still < .5 || this.dirty || this.genesis.live || !!this.deep.holeActive || this.deep.busy || !!b && (b.def.kind === 'star' && b.px > 60 || !!this.rate && !!b.patch?.visible) // star surfaces boil; in low flight the ground turns under the view
+    this.since += dt; if (!live && this.since < .5) return false
+    return true
   }
   private place(dt: number) {
-    const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360), inv = new THREE.Quaternion(), tmp = new THREE.Vector3(), da = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>; let i = 0
+    this.veil = 0; const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360), inv = new THREE.Quaternion(), tmp = new THREE.Vector3(), da = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>; let i = 0
     for (const b of this.bodies.values()) {
       const d = b.def; b.rel = this.frel && d.id === this.relId ? this.frel : sub(b.pos, this.camPos); b.dist = len(b.rel); b.px = d.R / b.dist * f }
     for (const b of this.bodies.values()) {
@@ -458,7 +474,7 @@ export class Engine {
         if (star) U.uT.value = this.T; else {
           const s = norm(sv), fl = d.flat ?? [1, 1, 1]; U.uSun.value.set(...s); U.uNorth.value.set(...r.north); U.uCenter.value.set(...b.rel); U.uSunAng.value = sb.def.R / sd; U.uClock.value = this.T; U.uTime.value = d.id === 'earth' ? (this.day * .012) % 1 : (this.day * .003) % 10
           inv.copy(b.q).invert(); tmp.set(...s).applyQuaternion(inv); U.uSunO.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]).normalize()
-          if (b.atmo) { b.atmo.visible = b.px > 3 && U.uFade.value > .01; tmp.set(-b.rel[0] / d.R, -b.rel[1] / d.R, -b.rel[2] / d.R).applyQuaternion(inv); const am = b.atmo.material as THREE.ShaderMaterial; am.uniforms.uCam.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]); const cr = am.uniforms.uCam.value.length(), at = d.atmo!; am.side = cr < at.top * 1.002 ? THREE.BackSide : THREE.FrontSide; const inAir = smooth(at.top, 1 + (at.top - 1) * .4, cr); am.uniforms.uDust.value = 1 + ((at.dust ?? 1) - 1) * inAir; am.uniforms.uIn.value = at.dust ? inAir : 0 } // from inside, the sky is the far side of the shell
+          if (b.atmo) { b.atmo.visible = b.px > 3 && U.uFade.value > .01; tmp.set(-b.rel[0] / d.R, -b.rel[1] / d.R, -b.rel[2] / d.R).applyQuaternion(inv); const am = b.atmo.material as THREE.ShaderMaterial; am.uniforms.uCam.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]); const cr = am.uniforms.uCam.value.length(), at = d.atmo!; am.side = cr < at.top * 1.002 ? THREE.BackSide : THREE.FrontSide; const inAir = smooth(at.top, 1 + (at.top - 1) * .4, cr); am.uniforms.uDust.value = 1 + ((at.dust ?? 1) - 1) * inAir; am.uniforms.uIn.value = at.dust ? inAir : 0; if (d.id === this.focus && at.dust) { const c = am.uniforms.uCam.value as THREE.Vector3; this.veil = inAir * smooth(-.05, .12, c.clone().normalize().dot(U.uSunO.value)) } } // from inside, the sky is the far side of the shell
           let k = 0; if (b.px > 4) for (const id of b.kin) { const o = this.bodies.get(id)!, c = sub(o.pos, b.pos), t = dot(c, s); if (t > 0 && k < 4 && len(add(c, s, -t)) < d.R + o.def.R + t * sb.def.R / sd) U.uOcc.value[k++].set(c[0], c[1], c[2], o.def.R) } for (; k < 4; k++) U.uOcc.value[k].w = 0
         }
       }
@@ -503,12 +519,33 @@ export class Engine {
   /** World direction of a surface point of a body, from its centre. */
   private surfaceDir(b: Body, lat: number, lon: number): V3 { const v = new THREE.Vector3(...placeDir(lat, lon)).applyQuaternion(this.orient(b)); return [v.x, v.y, v.z] }
   /** Orientation of a body now: the one stored with it is refreshed only while it is on screen. */
-  private orient(b: Body) { const d = b.def, r = b.orb && d.kind !== 'star' ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.orb), z = cross(r.prime, r.north); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z))) }
+  private orient(b: Body, t = this.orb) { const d = b.def, r = b.orb && d.kind !== 'star' ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, t), z = cross(r.prime, r.north); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z))) }
   /** Flies above a named place of the body in focus, high enough to see it whole. */
   visitPlace(p: Place, id = this.focus) {
     const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
     if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endFilm(); this.endPilot(); this.begin(2.5) }
     const R = b.def.R, alt = clamp(p[4] * 1.5, R * .025, R * 1.6); this.setOrbit(mul(this.surfaceDir(b, p[2], p[3]), R + alt)); this.emit()
+  }
+  /** Low flight to a chosen view: the clock moves to the nearest hour of low Sun and stops, the camera sits at the given height, turned towards the sight. */
+  flyLow(id: string, f: Flight) {
+    const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
+    this.endFilm(); this.tween = null; this.day = this.lowSun(b, f); this.orb = orbOf(this.day); this.rate = 0; this.updateBodies()
+    if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endPilot(); this.begin(2.5) }
+    const q = this.orient(b), fl = b.def.flat ?? [1, 1, 1], R = b.def.R, T = new THREE.Vector3(...placeDir(f.lat, f.lon)), C = arc(T, f.az + 180, f.back / R)
+    const surf = (v: THREE.Vector3) => R / Math.hypot(v.x / fl[0], v.y / fl[1], v.z / fl[2]), P = C.clone().multiplyScalar(surf(C) + f.alt), Q = T.clone().multiplyScalar(surf(T) + f.h)
+    const D = Q.clone().sub(P).normalize(), Cw = C.clone().applyQuaternion(q), Dw = D.clone().applyQuaternion(q); this.setOrbit(mul(v3a(Cw), surf(C) + f.alt))
+    const Fb = Dw.clone().addScaledVector(Cw, -Dw.dot(Cw)).normalize().applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), Cw.clone().negate(), new THREE.Vector3(0, 1, 0))).invert()) // in the frame of lookQ before its turns
+    this.head = Math.atan2(-Fb.x, Fb.y); this.gaze = Math.acos(clamp(-D.dot(C), -1, 1)); this.emit()
+  }
+  /** The nearest moment, within one solar day, when the Sun stands low over a sight and not in front of the view; else when it is highest, from behind if it can. */
+  private lowSun(b: Body, f: Flight) {
+    const T = new THREE.Vector3(...placeDir(f.lat, f.lon)), F = arc(T, f.az, 1e-3).sub(T).normalize(), P = SOLAR_DAY[b.def.id] ?? 1, n = 480, [lo, hi] = (LOW_SUN[b.def.id] ?? [6, 22]).map(x => Math.sin(x * Math.PI / 180)), best: [number, number][] = [[1e9, 0], [1e9, 0]]; let top = -2, topT = this.day
+    for (let i = 0; i <= 2 * n; i++) {
+      const dt = P * (i - n) / (2 * n), t = this.day + dt, s = new THREE.Vector3(...norm(sub(this.posAt('sun', t), this.posAt(b.def.id, t)))).applyQuaternion(this.orient(b, orbOf(t)).invert()), e = s.dot(T)
+      const k = s.addScaledVector(T, -e).normalize().dot(F) < .34 ? 0 : 1; if (e - k * .01 > top) { top = e - k * .01; topT = t } if (e < lo || e > hi) continue
+      if (Math.abs(dt) < best[k][0]) best[k] = [Math.abs(dt), t] // sun behind or beside the view first
+    }
+    return best[0][0] < 1e9 ? best[0][1] : best[1][0] < 1e9 ? best[1][1] : topT
   }
   /** Names on the surface of the body in focus, the larger ones first, only for the body as it is today. */
   private placeLabels(out: { id: string; text: string; x: number; y: number; cls: string; pr: number; go?: () => void }[]) {
@@ -524,16 +561,19 @@ export class Engine {
     pick.sort((a, c) => c[1] - a[1]); for (const [i, s] of pick.slice(0, 40)) { const p = P[i], n = D.subarray(i * 3, i * 3 + 3), w = this.surfaceAt(r, m, n, lift(i)); const [x, y, front] = this.project(w); if (front) out.push({ id: 'pl' + this.focus + i, text: placeName(p, this.lang), x, y: y - 13, cls: 'place', pr: 1.5 + 1 / (1 + s), go: () => this.visitPlace(p) }) }
   }
   private surfaceAt(r: V3, m: number[], n: Float32Array, R: number): V3 { const x = m[0] * n[0] + m[4] * n[1] + m[8] * n[2], y = m[1] * n[0] + m[5] * n[1] + m[9] * n[2], z = m[2] * n[0] + m[6] * n[1] + m[10] * n[2], l = Math.hypot(x, y, z); return [r[0] + x / l * R, r[1] + y / l * R, r[2] + z / l * R] }
+  /** How much a daylit sky hides the stars around the camera, 0 to 1. */
+  private veil = 0
   private drawLabels() {
     const out: { id: string; text: string; x: number; y: number; cls: string; s?: StarRec; pr: number; go?: () => void }[] = [], fly = this.voy && !this.voy.done
     this.ensurePlaces(); if (this.names && !fly) this.placeLabels(out)
     const big = [...this.bodies.values()].filter(b => b.px > 12 && !b.def.deep && !b.gone), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.asin(Math.min(1, o.def.R / o.dist))))
     if (this.labels) {
-      for (const b of this.bodies.values()) { const d = b.def; if (this.film && (d.kind === 'dwarf' || d.kind === 'nebula' || d.kind === 'hole' || d.id === this.focus || (b.form?.planet?.size ?? 1) < .3) || b.gone || b.px > (d.deep ? 260 : 46) || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
+      const day = this.veil > .5 // under a daylit sky only the Sun and the Moon are named
+      for (const b of this.bodies.values()) { const d = b.def; if (day && d.id !== 'sun' && d.id !== 'moon' || this.film && (d.kind === 'dwarf' || d.kind === 'nebula' || d.kind === 'hole' || d.id === this.focus || (b.form?.planet?.size ?? 1) < .3) || b.gone || b.px > (d.deep ? 260 : 46) || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
         const [x, y, f] = this.project(b.rel); if (!f || hid(b.rel, b.dist)) continue; if (d.parent) { const p = this.project(this.bodies.get(d.parent)!.rel), pp = this.bodies.get(d.parent)!.px; if (Math.hypot(p[0] - x, p[1] - y) < Math.min(pp, 400) + 14) continue }
         out.push({ id: d.id, text: d.name[this.lang], x, y: y + Math.min(b.px, 46), cls: d.kind, pr: d.id === this.voy?.dest ? 0 : d.kind === 'star' ? 1 : d.kind === 'planet' || d.kind === 'exo' ? 2 : d.kind === 'moon' ? 3 : d.deep ? 3.5 : 4 }) }
       if (this.T > this.faintAt) { this.faintAt = this.T + 1; const cp = mul(this.camPos, 1 / PC); this.faint = len(cp) > 3000 || Math.abs(this.day) > 3.65e8 ? [] : this.stars.filter(s => !this.bodies.has('hyg' + s.i) && s.n !== 'Proxima Centauri').map(s => ({ s, m: s.M + 5 * Math.log10(len(sub(s.p, cp)) / 10) })).filter(o => o.m < 1.7).sort((a, b) => a.m - b.m).slice(0, 18).map(o => o.s) }
-      if (!fly || this.voy!.ship !== 'torch') for (const s of this.faint) { const yy = this.starU.uYears.value, V = this.vel, sp: V3 = V ? [s.p[0] + V[s.i * 3] * yy, s.p[1] + V[s.i * 3 + 1] * yy, s.p[2] + V[s.i * 3 + 2] * yy] : s.p, rel = sub(mul(sp, PC), this.camPos), [x, y, f] = this.project(rel); if (f && !hid(rel, 1e99)) out.push({ id: 'hyg' + s.i, text: s.n, x, y, cls: 'faint', s, pr: 5 }) }
+      if (!day && (!fly || this.voy!.ship !== 'torch')) for (const s of this.faint) { const yy = this.starU.uYears.value, V = this.vel, sp: V3 = V ? [s.p[0] + V[s.i * 3] * yy, s.p[1] + V[s.i * 3 + 1] * yy, s.p[2] + V[s.i * 3 + 2] * yy] : s.p, rel = sub(mul(sp, PC), this.camPos), [x, y, f] = this.project(rel); if (f && !hid(rel, 1e99)) out.push({ id: 'hyg' + s.i, text: s.n, x, y, cls: 'faint', s, pr: 5 }) }
     }
     out.sort((a, b) => a.pr - b.pr); const boxes: number[][] = [], seen = new Set<string>()
     for (const o of out) { const w = o.text.length * 6.6 + 12; if (o.x < -50 || o.x > this.w + 50 || o.y < 0 || o.y > this.h) continue; const bx = [o.x - w / 2, o.y + 4, o.x + w / 2, o.y + 22]; if (boxes.some(q => q[0] < bx[2] && q[2] > bx[0] && q[1] < bx[3] && q[3] > bx[1])) continue; boxes.push(bx); seen.add(o.id)
@@ -544,12 +584,12 @@ export class Engine {
   private snapshot() {
     const b = this.bodies.get(this.focus), v = this.voy; let vv: VoyageView | null = null
     if (v) { const m = this.clock(v); vv = { ship: v.ship, dest: v.dest, origin: v.origin, state: v.done ? 'arrived' : 'flying', paused: v.paused, w: v.w, t: m.t, tau: m.tau, v: m.v, gamma: m.gamma, rem: v.rem, D: v.D, turn: v.ship !== 'torch' && v.ship !== 'fusion' || v.done || v.x < .46 * v.D ? 0 : v.x < .54 * v.D ? 1 : 2, phase: v.ship === 'worm' ? v.w < .38 ? 'opening' : v.w < .61 ? 'throat' : 'leaving' : phaseOf(v.ship, v.x, v.rem) } }
-    const e = this.bodies.get('earth'); this.view = { focus: this.focus, day: this.day, rate: this.rate, alt: b ? Math.max(0, b.dist - (isVol(b.def) ? 0 : b.def.R)) : 0, gone: !!b?.gone && !this.film || !!b && !this.film && nebSize(b.def.id, 2000 + this.day / 365.25) <= 0, film: this.filmView(), follow: this.follow, hr: b?.def.kind === 'hole' ? b.dist / b.def.R : 0, cat: (this.deep?.gal ? 1 : 0) + (this.deep?.qso ? 1 : 0) + (this.deep?.sys.length ? 1 : 0), earth: b && e ? len(sub(b.pos, e.pos)) : 0, ship: this.onShip ? this.ship!.id : null, voyage: vv, pilot: this.man && { v: this.man.v, rate: this.man.rate, throttle: this.man.throttle, aim: this.man.aim, near: this.man.near, alt: this.man.alt }, inside: this.cab, crew: !!this.ship?.crew, sound: this.sound?.on ?? true, labels: this.labels, orbits: this.orbits, names: this.names, adaptive: this.adaptive, places: this.places && this.placesFor, quality: this.quality }
+    const e = this.bodies.get('earth'); this.view = { focus: this.focus, day: this.day, rate: this.rate, alt: b ? Math.max(0, b.dist - (isVol(b.def) ? 0 : b.def.R)) : 0, gone: !!b?.gone && !this.film || !!b && !this.film && nebSize(b.def.id, 2000 + this.day / 365.25) <= 0, film: this.filmView(), follow: this.follow, hr: b?.def.kind === 'hole' ? b.dist / b.def.R : 0, cat: (this.deep?.gal ? 1 : 0) + (this.deep?.qso ? 1 : 0) + (this.deep?.sys.length ? 1 : 0), earth: b && e ? len(sub(b.pos, e.pos)) : 0, ship: this.onShip ? this.ship!.id : null, voyage: vv, pilot: this.man && { v: this.man.v, rate: this.man.rate, throttle: this.man.throttle, aim: this.man.aim, near: this.man.near, alt: this.man.alt }, inside: this.cab, crew: !!this.ship?.crew, sound: this.sound?.on ?? true, labels: this.labels, orbits: this.orbits, names: this.names, adaptive: this.adaptive, cap: this.cap30, capAuto: this.capAuto, places: this.places && this.placesFor, quality: this.quality }
   }
   private lastRate = 1
   /** Stops time, or lets it run again at the speed it had. */
   toggleTime() { const r = this.tween ? this.tween.rate : this.rate; if (r) this.lastRate = r; this.set({ rate: r ? 0 : this.lastRate }) }
-  set(p: Partial<Pick<Engine, 'labels' | 'orbits' | 'rate' | 'lang' | 'follow' | 'names' | 'adaptive'>> & { quality?: Quality }) { const q = p.quality && p.quality !== this.quality || p.adaptive === false && this.adaptive; if (p.rate !== undefined) { this.endFilm(); if (p.rate) this.lastRate = p.rate; if (this.tween) this.tween.rate = p.rate } Object.assign(this, p); if (q) { this.failures = 0; this.scale = this.out.k = 1; this.out.samples = 4; this.out.off = false; this.noMsaa = this.rest = false; this.times = []; this.buildComposer(); this.resize() } this.emit() }
+  set(p: Partial<Pick<Engine, 'labels' | 'orbits' | 'rate' | 'lang' | 'follow' | 'names' | 'adaptive' | 'cap30' | 'autoQ'>> & { quality?: Quality }) { const q = p.quality && p.quality !== this.quality || p.adaptive === false && this.adaptive; if (p.rate !== undefined) { this.endFilm(); if (p.rate) this.lastRate = p.rate; if (this.tween) this.tween.rate = p.rate } Object.assign(this, p); this.dirty = true; if (p.quality) this.autoQ = false; if (p.cap30 === false) this.capAuto = false; if (q) { this.failures = 0; this.scale = this.out.k = 1; this.out.samples = 4; this.out.off = false; this.noMsaa = this.rest = false; this.times = []; this.buildComposer(); this.resize() } this.emit() }
   private filmView(): FilmView | null { const f = this.film; if (!f) return null; const S = f.s.steps; let i = 0, t = f.t; while (i < S.length - 1 && t >= S[i].sec) t -= S[i++].sec; return { id: f.s.id, body: f.s.body, kind: f.s.kind, name: f.s.name, title: f.s.title, step: i, steps: S, f: Math.min(1, f.t / S.reduce((a, x) => a + x.sec, 0)), paused: f.paused, done: f.done, since: this.day - S[0].g * YG, est: !!f.s.est } }
   now() { this.goTo((Date.now() - 946728000000) / 864e5, 1) }
   private buildComposer() {
@@ -560,6 +600,7 @@ export class Engine {
   /** Pixels of the background image; the canvas itself can be larger when a ship is on screen. */
   frameSize() { return new THREE.Vector2(Math.floor(this.w * this.base), Math.floor(this.h * this.base)) }
   resize() {
+    this.dirty = true
     const p = this.canvas.parentElement!; this.w = p.clientWidth || 1; this.h = p.clientHeight || 1; const pr = Math.min(devicePixelRatio, this.prof.pr, this.quality === 'low' && !this.phone ? Math.sqrt((this.heavy ? LOW_PIXELS.heavy : LOW_PIXELS.solid) / (this.w * this.h)) : 9) * (this.rest ? 1 : this.scale)
     this.cam.aspect = this.w / this.h; this.cam.fov = this.w < this.h ? 58 : 45; this.cam.updateProjectionMatrix(); const full = this.out.ratio(this.w, this.h, this.phone); this.base = pr; this.sharp = !!this.ship && !this.out.off && (pr < full * .98 || !this.composer.renderTarget1.samples); const cr = this.sharp ? Math.max(pr, full) : pr; if (this.sharp) this.out.fit(this.w * cr, this.h * cr); this.renderer.setPixelRatio(cr); this.renderer.setSize(this.w, this.h, false); this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); this.starU.uPr.value = pr; this.lineRes.value.set(this.w * pr, this.h * pr); this.lineW.value = Math.max(1, 1.15 * pr)
   }

@@ -38,10 +38,12 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 1. **Volo radente e rilievo vero.**
-   - Fatto sulla Luna (0.16.0), su Marte, con il cielo color caramello visto dal suolo (0.17.0), e su Mercurio (0.18.0). Resta la Terra (rilievo e fondali).
+   - Fatto sulla Luna (0.16.0), su Marte, con il cielo color caramello visto dal suolo (0.17.0), su Mercurio (0.18.0) e sulla Terra, con nuvole a strato e cielo azzurro (0.19.0).
+   - Terra: si possono aggiungere i fondali (ETOPO li ha già, circa 10 MB in più) per una modalità "oceani asciutti". Le foto della Terra da vicino (circa 600 m per pixel) restano morbide.
    - Marte: si possono aggiungere riquadri a 64k dal mosaico Viking (circa 250 MB) se le foto attuali sembrano troppo morbide da vicino.
    - Per ogni corpo basta un file di altezze come `public/dem/moon.bin` e il suo id in `DEM_BODIES`.
    - Possibili miglioramenti: ombre proiettate dai rilievi, altezze più fitte caricate a riquadri vicino al suolo. Sotto i 15 km le foto globali della Luna non bastano: il mosaico Kaguya (circa 60 m) peserebbe diversi GB.
+   - Voli consigliati nella scheda (0.19.0): 4–5 per corpo, con il Sole basso. Se ne possono aggiungere in `src/data/flights.ts`.
    - Risoluzione: dalla 0.18.0 quella ridotta per fluidità vale solo durante il movimento; da ferma la vista torna piena. Interruttore "Risoluzione automatica" in Impostazioni.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
 2. **Viaggi più ricchi.**
