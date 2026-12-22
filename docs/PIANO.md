@@ -38,10 +38,11 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 1. **Volo radente e rilievo vero.**
-   - Fatto sulla Luna (0.16.0) e su Marte, con il cielo color caramello visto dal suolo (0.17.0). Restano Mercurio (MESSENGER) e la Terra (rilievo e fondali).
+   - Fatto sulla Luna (0.16.0), su Marte, con il cielo color caramello visto dal suolo (0.17.0), e su Mercurio (0.18.0). Resta la Terra (rilievo e fondali).
    - Marte: si possono aggiungere riquadri a 64k dal mosaico Viking (circa 250 MB) se le foto attuali sembrano troppo morbide da vicino.
    - Per ogni corpo basta un file di altezze come `public/dem/moon.bin` e il suo id in `DEM_BODIES`.
    - Possibili miglioramenti: ombre proiettate dai rilievi, altezze più fitte caricate a riquadri vicino al suolo. Sotto i 15 km le foto globali della Luna non bastano: il mosaico Kaguya (circa 60 m) peserebbe diversi GB.
+   - Risoluzione: dalla 0.18.0 quella ridotta per fluidità vale solo durante il movimento; da ferma la vista torna piena. Interruttore "Risoluzione automatica" in Impostazioni.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
 2. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.

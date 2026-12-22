@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.18.0] - 2026-12-22
+
+### Added
+- Low flight over Mercury: fly over the real Rachmaninoff basin, the Beagle Rupes cliff and the Caloris mountains, with heights from the MESSENGER probe.
+- New setting "Automatic resolution". When it is on, the view is drawn at lower resolution only while it moves, and returns to full sharpness as soon as it stops. Turn it off to keep full resolution all the time, even if motion stutters.
+
+### Changed
+- A lowered resolution no longer stays lowered: when the view is still, the full picture and antialiasing come back.
+
 ## [0.17.0] - 2026-12-21
 
 ### Added
