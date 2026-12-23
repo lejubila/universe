@@ -1,27 +1,22 @@
 import * as THREE from 'three'
+import { Heights, decodeDem } from './dem'
 /** Real heights for low flight (public/dem, from scripts/demprep.mjs). Bodies listed here get relief from their elevation model. */
 export const DEM_BODIES = new Set(['moon', 'mars', 'mercury', 'earth'])
 export interface Dem { w: number; h: number; km: Float32Array; tex: THREE.DataTexture; lo: number }
 const cache = new Map<string, Promise<Dem | null>>()
 
-/** Downloads and decodes a height map: differences from the plane through the left, upper and upper-left neighbours, one byte each unless large. */
+/** Decodes in a worker; on the main thread only where workers do not start. */
+const decode = (url: string, max: number) => new Promise<Heights | null>(ok => {
+  try { const w = new Worker(new URL('./dem.worker.ts', import.meta.url), { type: 'module' }); w.onmessage = e => { ok(e.data); w.terminate() }; w.onerror = () => { w.terminate(); decodeDem(url, max).then(ok, () => ok(null)) }; w.postMessage({ url, max }) }
+  catch { decodeDem(url, max).then(ok, () => ok(null)) }
+})
+/** Downloads a height map and gets it ready for the graphics card. */
 export function loadDem(id: string, maxTex: number): Promise<Dem | null> {
-  if (!cache.has(id)) cache.set(id, (async () => {
-    try {
-      const r = await fetch(`${import.meta.env.BASE_URL}dem/${id}.bin`); if (!r.ok || !r.body) return null
-      const buf = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), v = new DataView(buf.buffer)
-      const w = v.getInt32(0, true), h = v.getInt32(4, true), step = v.getInt32(8, true) / 1000, q = new Int32Array(w * h); let p = 12, lo = 1e9
-      for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
-        let d = buf[p++]; if (d === 255) { d = buf[p] | buf[p + 1] << 8; d = d << 16 >> 16; p += 2 } else d -= 127
-        const l = x ? q[i - 1] : y ? q[i - w] : 0, u = y ? q[i - w] : l, ul = x && y ? q[i - w - 1] : u; q[i] = d + l + u - ul
-      }
-      const km = new Float32Array(w * h); for (let i = 0; i < w * h; i++) { km[i] = q[i] * step; if (km[i] < lo) lo = km[i] }
-      let tw = w, th = h, src = km; while (tw > maxTex) { const nw = tw / 2, nh = th / 2, s = new Float32Array(nw * nh); for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) { const a = 2 * y * tw + 2 * x; s[y * nw + x] = (src[a] + src[a + 1] + src[a + tw] + src[a + tw + 1]) / 4 } src = s; tw = nw; th = nh } // small GPUs get half the detail
-      const half = new Uint16Array(tw * th); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i])
-      const tex = new THREE.DataTexture(half, tw, th, THREE.RedFormat, THREE.HalfFloatType); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true
-      return { w, h, km, tex, lo }
-    } catch { return null }
-  })())
+  if (!cache.has(id)) cache.set(id, decode(new URL(`${import.meta.env.BASE_URL}dem/${id}.bin`, location.href).href, maxTex).then(d => {
+    if (!d) return null
+    const tex = new THREE.DataTexture(d.half, d.tw, d.th, THREE.RedFormat, THREE.HalfFloatType); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true
+    return { w: d.w, h: d.h, km: d.km, tex, lo: d.lo }
+  }))
   return cache.get(id)!
 }
 /** Height (km) at a direction in the body's frame (x towards longitude 0, y north), bilinear; with spread, the highest point within that many map cells. */

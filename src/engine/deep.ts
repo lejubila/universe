@@ -43,7 +43,7 @@ export class DeepSky {
     const S = this.e.phone ? 512 : 1024, V = this.e.phone ? 512 : 640, mk = (S: number) => new THREE.WebGLCubeRenderTarget(S, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter }); this.env = mk(S); this.envV = [mk(V), mk(V)]; this.camE = new THREE.CubeCamera(1e-4, 1e16, this.env); this.camE.layers.set(1); this.camV = new THREE.CubeCamera(1e-4, 1e16, this.envV[0]); this.camV.layers.set(2)
     for (const c of [this.camE, this.camV]) for (const k of c.children) k.layers = c.layers
     const ball = new THREE.SphereGeometry(1, 48, 24), add3 = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, side: THREE.BackSide } as const
-    this.dome = new THREE.Mesh(ball, new THREE.ShaderMaterial({ ...add3, vertexShader: D.volVert, fragmentShader: D.holeFrag, uniforms: { uNoise: { value: t }, uEnv: { value: this.env.texture }, uCam: { value: new THREE.Vector3() }, uM: { value: new THREE.Matrix3() }, uT: { value: 0 }, uDisc: { value: 1 }, uTemp: { value: 6000 }, uN: { value: 130 }, uS: { value: 1 }, uAlpha: { value: 1 } } })); this.dome.renderOrder = -5
+    this.dome = new THREE.Mesh(ball, new THREE.ShaderMaterial({ ...add3, vertexShader: D.volVert, fragmentShader: D.holeFrag, uniforms: { uNoise: { value: t }, uEnv: { value: this.env.texture }, uCam: { value: new THREE.Vector3() }, uM: { value: new THREE.Matrix3() }, uT: { value: 0 }, uDisc: { value: 1 }, uTemp: { value: 6000 }, uN: { value: 130 }, uS: { value: 1 }, uAlpha: { value: 1 }, uThin: { value: 0 } } })); this.dome.renderOrder = -5
     this.bg = new THREE.Mesh(ball, new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: D.volVert, fragmentShader: D.bgFrag, uniforms: { uEnv: { value: this.envV[0].texture }, uOld: { value: this.envV[1].texture }, uMix: { value: 1 }, uTx: { value: 1.5 / V } } })); this.bg.renderOrder = -13
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 vO; void main(){ vO=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=0.; }', fragmentShader: D.shellFrag, uniforms: { uNoise: { value: t }, uCam: { value: new THREE.Vector3() }, uK: { value: 0 } } })); this.shell.renderOrder = -19
     this.volMat = new THREE.ShaderMaterial({ vertexShader: D.bakeVert, fragmentShader: D.nebBakeFrag, uniforms: { uNoise: { value: t }, uSeed: { value: 0 }, uZ: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending })
@@ -156,18 +156,18 @@ export class DeepSky {
     }
     // Inside the Milky Way the diffuse background hardly changes: keep it in a cube map instead of marching it every frame.
     // It is refreshed one face per frame, all from the same point, then faded in: never six faces at once, which would freeze slow GPUs.
-    const fk = e.bodies.get(e.focus)!, use = inMW && out > 0 && live.length > 0 && (fk.def.kind !== 'galaxy' || e.focus === 'milkyway'); let cached = false; this.still = len(sub(this.lastCam, e.camPos)) > 1e-5 * fk.dist ? 0 : this.still + dt; this.lastCam = e.camPos
+    const fk = e.bodies.get(e.focus)!, use = !this.covered && inMW && out > 0 && live.length > 0 && (fk.def.kind !== 'galaxy' || e.focus === 'milkyway'); let cached = false; this.still = len(sub(this.lastCam, e.camPos)) > 1e-5 * fk.dist ? 0 : this.still + dt; this.lastCam = e.camPos
     if (!use || moving) { this.volAt = this.cap = null; this.ready = false; if (moving) for (const v of live) v.mat.uniforms.uN.value = Math.min(v.mat.uniforms.uN.value, e.lite ? 10 : 20) }
     else {
       const lim = own ? Math.max(60 * LY, fk.dist * .3) : 3 * LY, gone = this.volAt ? len(sub(this.volAt, e.camPos)) : 1e99, u = (this.bg.material as THREE.ShaderMaterial).uniforms
-      if (!this.cap && (gone > lim * 3 || gone > lim && this.still > .25 || Math.abs(this.volDay - e.day) > 3e8)) this.cap = { at: e.camPos, day: e.day, face: 0 }
+      if (!this.cap && (gone > lim * 3 || gone > lim && this.still > .25 || Math.abs(this.volDay - e.day) > 3e8 && u.uMix.value >= 1)) this.cap = { at: e.camPos, day: e.day, face: 0 }
       if (this.cap && this.capture(this.cap, live, own)) { const n = this.envV.reverse()[0]; u.uOld.value = this.envV[1].texture; u.uEnv.value = n.texture; u.uMix.value = this.ready ? 0 : 1; this.volAt = this.cap.at; this.volDay = this.cap.day; this.cap = null; this.ready = true }
       u.uMix.value = Math.min(1, u.uMix.value + dt * 2.5); cached = this.ready
     }
     // Clouds of catalogued galaxies and quasars
     const show = L > -2.3 && form > .01; this.cu.uCam.value.set(e.camPos[0] / MPC, e.camPos[1] / MPC, e.camPos[2] / MPC); this.cu.uA.value = A; this.cu.uPr.value = pr; this.cu.uPx.value = f; this.cu.uForm.value = form * smooth(-2.3, -1.2, L); this.cu.uLim.value = 7.5 + 3 * Math.max(0, L + 1.5); if (this.gal) this.gal.pts.visible = show; if (this.qso) this.qso.pts.visible = show && L > .7
     const RU = 14260 * MPC * A, far = len(e.camPos) / RU; this.shell.visible = far > .12 && g > -13.55; if (this.shell.visible) { this.shell.position.set(-e.camPos[0] / RU, -e.camPos[1] / RU, -e.camPos[2] / RU); const u = (this.shell.material as THREE.ShaderMaterial).uniforms; u.uCam.value.copy(this.shell.position).negate(); u.uK.value = smooth(.12, .7, far) * .5 }
-    this.hole(dt, f, live); for (const v of live) if (cached && v !== own) v.mesh.visible = false; this.bg.visible = cached
+    this.hole(dt, f, live); for (const v of live) if (cached && v !== own || this.covered) v.mesh.visible = false; this.bg.visible = cached && !this.covered
     this.neb = top && (top as Vol).mesh.visible ? top : null; this.view.visible = !!this.neb; if (this.neb) this.neb.mesh.visible = false; else this.seen = null; this.prepare()
     const sky = e.skyGlow; const T = 2.725 / A, c = T > 700 ? kToRgb(T) : [0, 0, 0], k = smooth(700, 3200, T) * .9; sky.set(c[0] * k, c[1] * k, c[2] * k)
     return { pano: (1 - out) * form, stars: dSun < 60000, form }
@@ -199,11 +199,13 @@ export class DeepSky {
   }
   /** While this holds, slow frames are answered here and not by lowering the resolution of the whole view. */
   get busy() { return !!this.neb && this.strip === 0 && this.moveScale > .5 }
+  /** Close to a black hole the bent sky fills the whole view: what lies behind need not be drawn, nor kept up to date while ages race by. */
+  private covered = false
   private dayWas = 0
   private hole(dt: number, f: number, live: Vol[]) {
     const e = this.e; let h: Body | null = null; for (const b of e.bodies.values()) if ((b.def.kind === 'hole' ? b.form?.hole?.born ?? true : b.form?.star?.stage === 'hole') && b.dist < b.def.R * 400 && (!h || b.dist / b.def.R < h.dist / h.def.R)) h = b
-    this.dome.visible = !!h; this.holeActive = h?.def.id ?? ''; if (!h) { this.envAt = null; return } const hd = h.def.deep?.hole ?? LONE, u = (this.dome.material as THREE.ShaderMaterial).uniforms, t = hd.tilt, y: V3 = [0, Math.cos(t), Math.sin(t)], x: V3 = [1, 0, 0], z = cross(x, y), M = u.uM.value as THREE.Matrix3; M.set(...x, ...y, ...z)
-    u.uCam.value.set(-h.rel[0] / h.def.R, -h.rel[1] / h.def.R, -h.rel[2] / h.def.R).applyMatrix3(M); u.uDisc.value = hd.disc * (h.form?.hole?.disc ?? 1); u.uTemp.value = hd.T; u.uT.value += dt; u.uN.value = e.phone ? 64 : 170; u.uS.value = e.phone ? 1.6 : 1; u.uAlpha.value = 1 - smooth(220, 400, h.dist / h.def.R)
+    this.dome.visible = !!h; this.holeActive = h?.def.id ?? ''; if (!h) { this.envAt = null; this.covered = false; return } const hd = h.def.deep?.hole ?? LONE, u = (this.dome.material as THREE.ShaderMaterial).uniforms, t = hd.tilt, y: V3 = [0, Math.cos(t), Math.sin(t)], x: V3 = [1, 0, 0], z = cross(x, y), M = u.uM.value as THREE.Matrix3; M.set(...x, ...y, ...z)
+    u.uCam.value.set(-h.rel[0] / h.def.R, -h.rel[1] / h.def.R, -h.rel[2] / h.def.R).applyMatrix3(M); u.uDisc.value = hd.disc * (h.form?.hole?.disc ?? 1); u.uThin.value = hd.disc; /* the same steps with the disc still dark, so that the sky does not jump when it lights up */ u.uTemp.value = hd.T; u.uT.value += dt; u.uN.value = e.phone ? 64 : 170; u.uS.value = e.phone ? 1.6 : 1; u.uAlpha.value = 1 - smooth(220, 400, h.dist / h.def.R); this.covered = u.uAlpha.value >= 1
     const slow = Math.abs(e.day - this.dayWas) < Math.max(dt, 1e-3) * 2; this.dayWas = e.day // with time racing the companion would only flicker, and every capture is a heavy frame
     const comp = [...e.bodies.values()].find(b => b.def.parent === h!.def.id), dir = comp ? norm(comp.rel) : [0, 0, 0] as V3, key = h.def.id + this.vols.size + (this.gal ? 1 : 0) + (this.qso ? 1 : 0) + (comp?.mat.uniforms.uHasMap.value ?? 0)
     this.envAge += dt; if (key !== this.envKey || !this.envAt || this.envAge > .3 && ( len(sub(this.envAt, e.camPos)) > Math.max(.01 * LY, 0) || comp && slow && dot(dir, this.envDir) < .99996)) { this.envAge = 0; this.envKey = key; this.envAt = e.camPos; this.envDir = dir; if (comp) { const l = comp.mesh; l.layers.enable(1); comp.corona?.layers.enable(1) } for (const v of live) v.mesh.visible = true; this.sizePix(this.env.width, () => this.camE.update(e.renderer, e.scene)) }

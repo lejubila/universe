@@ -79,6 +79,8 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/demprep.mjs [moon|mars|mercury|earth]`: rigenera `public/dem/<corpo>.bin` (altezze per il volo radente) dai modelli LOLA, MOLA, MESSENGER ed ETOPO salvati in `raw/dem`; gli indirizzi sono in testa allo script.
 - `scripts/names.py`: rigenera `public/names/` (nomi dei luoghi) dai file IAU e Natural Earth salvati in `raw/names`; gli indirizzi sono in testa allo script.
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
+- `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
+- `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
 - `src/engine/ships.ts`: modelli delle navi e cabine. `src/engine/sound.ts`: suono sintetizzato nel browser, senza file audio.

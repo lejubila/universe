@@ -1,0 +1,28 @@
+// Photographs: opens every panorama from the ground and every mission picture, checks that they draw and move, and the marks on the surface. node ground-check.mjs <url> <folder> [phone]
+import { createRequire } from 'module'
+const { chromium } = createRequire('/app/')('playwright'), [, , url, out, phone] = process.argv, problems = []
+const br = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), P = phone ? '_ph' : ''
+const pg = await (await br.newContext(phone ? { viewport: { width: 393, height: 760 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } })).newPage(); pg.setDefaultTimeout(120000); pg.on('pageerror', e => problems.push(e.message))
+await pg.goto(url + '/?lang=it&q=low'); await pg.waitForFunction(() => window.__universe && window.__deep && window.__universe.view.cat === 3)
+await pg.evaluate(() => { const e = window.__universe; e.adaptive = false; e.loop = () => {}; const r = e.composer.render.bind(e.composer); e.composer.render = () => {}; window.run = n => { for (let i = 0; i < n; i++) e.tick(.05) }; window.draw = () => { e.composer.render = r; e.tick(.001); e.composer.render = () => {} } })
+const at = () => pg.evaluate(() => window.__pano && window.__pano.at), ready = () => pg.waitForFunction(() => document.querySelector('.pano canvas') && !document.querySelector('.pano .boot') && window.__pano)
+for (const id of ['moon', 'mars']) {
+  await pg.evaluate(id => { const e = window.__universe; e.endFilm(); e.flyTo(id); run(120) }, id); await pg.waitForTimeout(1500); await pg.evaluate(() => { run(20); draw() }); await pg.screenshot({ path: `${out}/gnd${P}_${id}_marks.png` }); const marks = await pg.locator('.lb.shot').allTextContents(); console.log(id, 'marks', marks.join(', ')); if (!marks.length) problems.push(id + ' no marks')
+  if (!(await pg.locator('.card').count())) await pg.locator('.mini button').first().click(); await pg.locator('.card .tabs button').first().click()
+  const list = pg.locator('.card section', { hasText: 'Foto dal suolo' }).locator('li button'), n = await list.count(); console.log(id, n, 'photos'); await list.first().scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${out}/gnd${P}_${id}_card.png` })
+  await list.first().click(); if (await pg.locator('.pano').count()) problems.push('opened before arriving'); await pg.evaluate(() => run(120))
+  for (let i = 0; i < n; i++) { await ready(); await pg.waitForTimeout(500); const a = await at(), t = await pg.locator('.pano .about h2').textContent(), s = await pg.locator('.pano section, section.pano').first().getAttribute('aria-label'); console.log(' ', s, JSON.stringify(a))
+    await pg.screenshot({ path: `${out}/gnd${P}_${id}_${String(i).padStart(2, '0')}.png` }); const w = pg.viewportSize(), y = w.height * .35; await pg.mouse.move(w.width * .7, y); await pg.mouse.down(); await pg.mouse.move(w.width * .4, y, { steps: 4 }); await pg.mouse.up(); await pg.waitForTimeout(150); const b = await at(); if (!(b.yaw > a.yaw + 1) && !s.match(/Apollo 1[56]/)) problems.push(`${t} does not turn ${a.yaw} ${b.yaw}`); if (b.turning) problems.push(t + ' keeps turning')
+    if (!phone) { await pg.mouse.wheel(0, -300); await pg.waitForTimeout(150); const c = await at(); if (!(c.fov < b.fov)) problems.push(t + ' does not zoom') }
+    if (i < n - 1) { await pg.evaluate(() => { window.__pano = null }); await pg.locator('.pano .acts button').nth(1).click() } }
+  if (phone) await pg.locator('.pano .shut').click(); else await pg.keyboard.press('Escape'); if (await pg.locator('.pano').count()) problems.push('does not close') }
+let total = 0
+for (const id of ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'ceres', 'jupiter', 'io', 'europa', 'ganymede', 'callisto', 'saturn', 'enceladus', 'titan', 'iapetus', 'uranus', 'neptune', 'triton', 'pluto', 'charon', 'orion', 'crab', 'carina', 'eagle', 'm87', 'rhea', 'andromeda', 'triangulum', 'lmc', 'smc', 'm81', 'm82', 'cena', 'm51', 'm101', 'sombrero', 'ngc253', 'm74', 'ngc1300', 'cartwheel', 'ring', 'helix', 'm87bh', 'sgra']) {
+  await pg.evaluate(id => { const e = window.__universe; e.flyTo(id); run(160) }, id); if (!(await pg.locator('.card').count())) await pg.locator('.mini button').first().click()
+  const th = pg.locator('.card .thumbs button'), n = await th.count(); if (!n) { problems.push(id + ' no photos'); continue } await th.first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(300)
+  if (!(await pg.evaluate(() => [...document.querySelectorAll('.thumbs img')].every(i => i.complete && i.naturalWidth)))) problems.push(id + ' thumbnail missing'); if (id === 'mars' || id === 'carina') await pg.screenshot({ path: `${out}/pho${P}_card_${id}.png` })
+  for (let i = 0; i < n; i++) { total++; await pg.evaluate(() => { window.__pano = null }); await th.nth(i).click(); await ready(); await pg.waitForTimeout(350); await pg.screenshot({ path: `${out}/pho${P}_${String(total).padStart(2, '0')}_${id}.png` })
+    const b = await pg.locator('.pano canvas').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await pg.mouse.dblclick(x, y); await pg.waitForTimeout(150); const z = await at(); await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x - 60, y - 40, { steps: 3 }); await pg.mouse.up(); await pg.waitForTimeout(150); const w = await at(); if (!(z.fov < .5)) problems.push(id + i + ' does not zoom ' + z.fov); if (w.yaw === z.yaw && w.pit === z.pit) problems.push(id + i + ' does not slide')
+    await pg.locator('.pano .shut').click() } }
+console.log(total, 'mission photos')
+console.log('problems', JSON.stringify(problems)); await br.close()

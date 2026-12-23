@@ -2,7 +2,7 @@
 
 Stato del progetto e passi previsti. Aggiornalo quando un passo è fatto, cambia priorità o viene scartato. Le tecniche e le fonti di quanto già fatto sono in [TECNICHE.md](TECNICHE.md).
 
-Ultimo aggiornamento: 21 dicembre 2026.
+Ultimo aggiornamento: 23 dicembre 2026.
 
 ## Fatto
 
@@ -47,13 +47,28 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Voli consigliati nella scheda (0.19.0): 4–5 per corpo, con il Sole basso. Se ne possono aggiungere in `src/data/flights.ts`.
    - Risoluzione: dalla 0.18.0 quella ridotta per fluidità vale solo durante il movimento; da ferma la vista torna piena. Interruttore "Risoluzione automatica" in Impostazioni.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
-2. **Viaggi più ricchi.**
+2. **Tour guidati.**
+   - Fatti nella 0.21.0: Sole, confine dell'universo, Terra, grandi paesaggi, lune di Giove e Saturno, buchi neri. Se ne aggiungono altri in `src/data/tours.ts`, con filmati, voli consigliati o scene commentate.
+   - Possibili aggiunte: voce narrante, un indirizzo web per aprire un tour direttamente.
+3. **Foto dal suolo.**
+   - Fatte nella 0.21.0: 18 panorami di Luna e Marte (8 MB) da `src/data/ground.ts`. Se ne aggiungono altri in `scripts/ground.mjs`.
+   - Possibili aggiunte: asteroide Ryugu, missioni cinesi e Venere (Venera, scartata nella 0.23.0 perché la licenza è incerta), solo se si trovano immagini con una licenza chiara.
+4. **Foto delle missioni.**
+   - Fatte nella 0.22.0: 33 foto di sonde e telescopi per 26 corpi (9 MB), con quattro tappe nei tour.
+   - Aggiunte nella 0.23.0: 23 immagini (8 MB) per 21 corpi, cioè galassie e nebulose da ESA/Hubble, ESA/Webb ed ESO, i due buchi neri dell'Event Horizon Telescope, il suolo di Titano, Rea e Maat Mons su Venere.
+   - Mancano Eris, Haumea, Makemake e Proxima, mai visti da vicino, e pochi oggetti lontani come IC 1101.
+   - Possibili aggiunte: uomini e macchine nello spazio (Aldrin, il sorgere della Terra, i selfie dei rover, la Stazione Spaziale). Le foto di comete e asteroidi arrivano con il punto 5.
+5. **Comete e asteroidi (prossimo passo, chiesto dal proprietario il 23 dicembre 2026).**
+   - Oggi non esistono nell'app: vanno aggiunti come corpi, con orbita e scheda in due lingue.
+   - Insieme ai corpi vanno aggiunte le loro foto, nella scheda come per gli altri: Vesta (Dawn), Eros (NEAR Shoemaker), Bennu (OSIRIS-REx), 67P (Rosetta), Arrokoth (New Horizons), Halley (Giotto o foto da terra). Licenza da controllare una per una, soprattutto per quelle ESA di Rosetta e Giotto.
+   - Candidati: Vesta, Eros, Bennu, la cometa 67P e Arrokoth, già visitati da sonde; in più la cometa di Halley.
+   - Da decidere: forme vere, che sono irregolari (servono modelli 3D con licenza chiara), code delle comete vicino al Sole, fascia degli asteroidi e fascia di Kuiper.
+6. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
 
 ## Da valutare
 
-- **Tour guidati** che concatenano i filmati, per esempio "Vita e morte del Sole" o "Dalla Terra al confine dell'universo".
 - **Continenti del passato**, solo se si trovano ricostruzioni con una licenza adatta.
 - **Visori VR (WebXR):** per ultimo. Richiede molta più potenza grafica di quella dei dispositivi su cui si prova oggi.
 

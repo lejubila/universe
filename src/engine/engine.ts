@@ -20,7 +20,10 @@ import { Surface, hasThird, hasTiles, tileUniforms } from './surface'
 import { DEM_BODIES, Dem, heightAt, loadDem, patchGeometry } from './terrain'
 import { OrbitLine } from './orbitLine'
 import { PLACE_BODIES, Place, loadPlaces, placeDir, placeName } from '../data/places'
-import { Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
+import { SHOTS, Shot, shotUrl } from '../data/ground'
+import { PICS } from '../data/missions'
+import { FLIGHTS, Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
+import { Chapter, Stop, TOURS, Tour, chapters, cutStory } from '../data/tours'
 import { SHIP, ShipOutput } from './shipLayer'
 
 export type Quality = 'low' | 'med' | 'high'
@@ -39,7 +42,8 @@ export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv
 export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; turn: 0 | 1 | 2; phase: 'acc' | 'brake' | 'cruise' | 'opening' | 'throat' | 'leaving' }
 export interface PilotView { v: number; rate: number; throttle: number; aim: string | null; near: string; alt: number }
 export interface FilmView { id: string; body: string; kind: 'birth' | 'end'; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean }
-export interface View { film: FilmView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
+export interface TourView { id: string; name: Tour['name']; i: number; ch: Chapter[]; f: number; paused: boolean; done: boolean; shot?: string }
+export interface View { film: FilmView | null; tour: TourView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
 export interface Body { dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
 interface Film { s: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number }
@@ -57,15 +61,21 @@ const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]), v3a = (v: THREE.Vecto
 /** The point an angle a (radians) away from unit vector t on a sphere, setting out at bearing az (degrees east of north). */
 function arc(t: THREE.Vector3, az: number, a: number) { const N = new THREE.Vector3(0, 1, 0).addScaledVector(t, -t.y).normalize(), E = N.clone().cross(t), z = az * Math.PI / 180; return t.clone().multiplyScalar(Math.cos(a)).addScaledVector(N, Math.cos(z) * Math.sin(a)).addScaledVector(E, Math.sin(z) * Math.sin(a)) }
 
+/** Random numbers for the invented fine relief, always the same: 64 cells a side, four values each. */
+let noiseTex: THREE.Data3DTexture | undefined
+function noiseTable() {
+  if (noiseTex) return noiseTex; const a = new Uint8Array(64 ** 3 * 4); let x = 0x2f6e2b1; for (let i = 0; i < a.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; a[i] = x >>> 24 }
+  const t = noiseTex = new THREE.Data3DTexture(a, 64, 64, 64); t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t
+}
 export class Engine {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(45, 1, 1e-4, 1e16)
   composer!: EffectComposer; bloom!: UnrealBloomPass
   bodies = new Map<string, Body>(); stars: StarRec[] = []
-  day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; private genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
+  day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean; keep?: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; private genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
   labels = true; orbits = true; names = true; places: Place[] | null = null; private placeDirs: Float32Array | null = null; private placesFor = ''; quality: Quality; lang: 'it' | 'en' = 'it'
   camPos: V3 = [0, 0, 0]
   private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0; private head = 0; private roll = 0; private gaze: number | null = null
-  private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion; low?: boolean; arc?: { from: number } } | null = null
+  private trans: { k: number; dur: number; from: string; off: V3; abs: V3; q: THREE.Quaternion; low?: boolean; round?: boolean; turn?: number; arc?: { from: number } } | null = null
   ship: Ship | null = null; shipPos: V3 = [0, 0, 0]; private shipOff: V3 = [0, 0, 0]; private shipBody = 'earth'; private ships: Partial<Record<ShipId, Ship>> = {}
   private voy: Voyage | null = null; private man: Pilot | null = null; private cab = false; private camOff: V3 = [0, 0, 0]; private power = 0; private keys = new Set<string>(); private stick: [number, number] = [0, 0]; sound = new Sound(); private unkey = () => {}
   private patchGeo?: THREE.BufferGeometry; private tilt = 0
@@ -73,9 +83,9 @@ export class Engine {
   starU = { uCam: { value: new THREE.Vector3() }, uBeta: { value: new THREE.Vector3() }, uPr: { value: 1 }, uLim: { value: 7 }, uStretch: { value: 0 }, uYears: { value: 0 }, uForm: { value: 1 } }
   private starMag!: THREE.BufferAttribute; private sky!: THREE.Mesh; private dots!: THREE.Points; private light = new THREE.DirectionalLight(0xffffff, 3)
   private tex = new Map<string, Promise<THREE.Texture>>(); private T = 0; private last = 0; private since = 1; private dirty = true; private capAuto = false; cap30 = false; autoQ = false; private scale = 1; private emitAt = 0; private raf = 0
-  private subs = new Set<() => void>(); view!: View; onPick: (id: string) => void = () => {}
+  private subs = new Set<() => void>(); view!: View; onPick: (id: string) => void = () => {}; onShot: (id: string) => void = () => {}; private shotWait = ''
   private lab = new Map<string, HTMLButtonElement>(); private faint: StarRec[] = []; private faintAt = 0; private w = 1; private h = 1
-  adaptive = true; phone = matchMedia('(pointer:coarse)').matches; private noMsaa = false; out!: ShipOutput; private sharp = false; private shipWas = false; private base = 1; private times: number[] = []; private ready: (() => void)[] = []; private touching = false; private sx = 0; private sy = 0; private gx = 0; private gy = 0
+  adaptive = true; phone = matchMedia('(pointer:coarse)').matches; private noMsaa = false; out!: ShipOutput; private sharp = false; private shipWas = false; private base = 1; private times: number[] = []; private ready: (() => boolean | void)[] = []; private first: (() => boolean | void)[] = [] /* first maps of bodies still without one: they do not wait */; private touching = false; private sx = 0; private sy = 0; private gx = 0; private gy = 0
   /** Moves the centre of interest away from panels (fractions of the screen). */
   frame(x: number, y: number) { this.gx = x; this.gy = y }
 
@@ -123,12 +133,12 @@ export class Engine {
     const group = new THREE.Group(), isStar = def.kind === 'star', tint = new THREE.Color(...kToRgb(def.kelvin ?? 5772)); if (isStar) tint.multiplyScalar(1 / Math.max(tint.r, tint.g, tint.b))
     const pk = def.parent && this.bodies.get(def.parent)?.def.kind === 'star' ? this.bodies.get(def.parent)!.def : null, home = pk ? 'proxima' : 'sun', hk = pk?.kelvin ?? 5772, sc = new THREE.Color(...kToRgb(hk)); if (home === 'proxima') sc.lerp(new THREE.Color(1, 1, 1), .35); else sc.set(1, .98, .95)
     const U: Record<string, THREE.IUniform> = isStar ? { uMap: { value: null }, uTint: { value: tint }, uT: { value: 0 }, uHasMap: { value: 0 }, uScale: { value: new THREE.Vector3(1, 1, 1) } } : {
-      uMap: { value: null }, uHasMap: { value: 0 }, uNight: { value: null }, uClouds: { value: null }, uNormal: { value: null }, uSpec: { value: null }, uRing: { value: null }, uScale: { value: new THREE.Vector3(...(def.flat ?? [1, 1, 1])) },
+      uMap: { value: null }, uMapO: { value: null }, uMapK: { value: 1 }, uHasMap: { value: 0 }, uNight: { value: null }, uClouds: { value: null }, uNormal: { value: null }, uSpec: { value: null }, uRing: { value: null }, uScale: { value: new THREE.Vector3(...(def.flat ?? [1, 1, 1])) },
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
     // with real heights, real slopes replace the ones guessed from the map's shades
     const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump && !DEM_BODIES.has(def.id)) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''
-    const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = ''; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uFog: { value: new THREE.Vector4() }, uFogH: { value: new THREE.Vector2(0, 10) }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 }, uCamO: { value: new THREE.Vector3() } }) }
+    const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = defines.NTEX = ''; U.uNz = { value: noiseTable() }; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uFog: { value: new THREE.Vector4() }, uFogH: { value: new THREE.Vector2(0, 10) }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 }, uCamO: { value: new THREE.Vector3() } }) }
     if (hasTiles(def.id)) { defines.HD = ''; if (hasThird(def.id)) defines.HD3 = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
     let patch: THREE.Mesh | undefined; if (dem) { patch = new THREE.Mesh(this.patchGeo ??= patchGeometry(this.phone ? 150 : 220, this.phone ? 192 : 288), new THREE.ShaderMaterial({ vertexShader: S.terrainVert, fragmentShader: S.planetFrag, uniforms: U, defines: { ...defines, TERRAIN: '' }, side: THREE.DoubleSide })); patch.frustumCulled = false; patch.renderOrder = -1; patch.visible = false; group.add(patch) }
@@ -195,12 +205,18 @@ export class Engine {
   stories(id: string): Story[] { let s = this.told.get(id); const b = this.bodies.get(id); if (s || !b) return s ?? []; s = storiesFor(b.def, b.R0!, b.def.kind === 'star' ? b.life ?? null : this.bodies.get(this.starOf(id))?.life ?? null, b.birth ?? null, b.eaten ?? Infinity); this.told.set(id, s); return s }
   /** Plays a story: time and camera follow its chapters; the view can still be turned and zoomed. back = time speed to resume afterwards. */
   play(s: Story, back: number | null = null) {
-    if (this.voy && !this.voy.done || !this.bodies.has(s.focus)) return; this.endFilm(); this.tween = null; this.rate = 0; this.day = s.steps[0].g * YG
+    if (this.voy && !this.voy.done || !this.bodies.has(s.focus)) return; this.dissolve(); this.endFilm(); this.tween = null; this.rate = 0; this.day = s.steps[0].g * YG
     if (s.view === 'behind' && !this.bodies.get(s.focus)!.orb) { const id = this.bodies.get(s.focus)!.def.parent ?? s.focus, P = period(id); let bd = 1e99; for (let i = 0; i < 90; i++) { const o = P * i / 90, d = len(relPos(id, o)); if (d < bd) { bd = d; this.orb = o } } } else this.orb = orbOf(this.day)
     this.genesis.restart(); this.film = { s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.agedAt = 1e99; this.updateBodies(); this.flyTo(s.focus, s.steps[0].cam, true); const b = this.bodies.get(s.focus)!
     if (b.def.deep) this.setOrbit(mul(norm(this.arrive(s.focus)), s.steps[0].cam)); else { let o = this.offset(), y = this.yaw; if (s.view === 'behind') { const d = sub(this.bodies.get(this.starOf(s.focus))!.pos, b.pos); y = Math.atan2(d[2], d[0]) + 2.5 } o = this.offset(y, s.view === 'behind' ? .1 : s.view === 'above' ? .42 : .3, s.steps[0].cam); this.setOrbit(o) } this.emit()
   }
-  endFilm() { const f = this.film; if (!f) return; this.film = null; if (this.scale < f.scale) { this.scale = f.scale; this.times = []; this.resize() } if (f.t > 5) this.recover() }
+  /** The date is about to jump: a copy of the last picture lies over the new one and fades away. */
+  private meltAt = -1
+  private dissolve() {
+    if (this.photo || this.meltAt === this.T) return; const c = document.createElement('canvas'), s = this.canvas, g = c.getContext('2d'); if (!g || !s.width) return; this.meltAt = this.T
+    this.composer.render(); c.width = s.width; c.height = s.height; g.drawImage(s, 0, 0); c.className = 'melt'; s.parentElement!.querySelector('.melt')?.remove(); s.after(c); c.addEventListener('animationend', () => c.remove()); setTimeout(() => c.remove(), 4000)
+  }
+  endFilm() { if (!this.guiding) { this.tour = null; this.ahead = this.primed = '' } const f = this.film; if (!f) return; this.film = null; if (this.scale < f.scale) { this.scale = f.scale; this.times = []; this.resize() } if (f.t > 5) this.recover() }
   stopFilm() { this.endFilm(); this.emit() }
   pauseFilm() { const f = this.film; if (!f) return; if (f.done) { this.play(f.s, f.back); return } f.paused = !f.paused; this.emit() }
   /** Jumps to a chapter. */
@@ -208,8 +224,66 @@ export class Engine {
   private runFilm(f: Film, dt: number) {
     const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) f.t += dt
     let i = 0, t = f.t; while (i < S.length && t >= S[i].sec) t -= S[i++].sec; if (i === S.length) { i--; t = S[i].sec; if (!f.done) { f.done = true; if (f.back !== null && !this.chain) { this.rate = f.back; this.day = f.s.end.g * YG; this.endFilm(); this.emit(); return } this.emit() } }
-    const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end; this.day = (a.g + (b.g - a.g) * k) * YG; this.orb += dt * (f.s.id === 'moon+birth' ? 1.1 : f.s.body === 'triton' ? .35 : f.s.view === 'behind' ? .002 : .025); this.gDist = Math.max(a.cam * (b.cam / a.cam) ** smooth(0, 1, k) * f.k, this.minDist(this.focus))
+    const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end; this.day = (a.g + (b.g - a.g) * k) * YG; this.orb += dt * (f.s.id === 'moon+birth' ? 1.1 : f.s.body === 'triton' ? .35 : f.s.view === 'behind' ? .002 : .025); let d = a.cam * (b.cam / a.cam) ** smooth(0, 1, k)
+    const h = this.bodies.get(this.focus)!; if (h.def.kind === 'hole') { const m0 = holeAt(h.def.id, a.g), m1 = holeAt(h.def.id, b.g); if (m0.born && m0.mass !== m1.mass) d *= holeAt(h.def.id, this.day / YG).mass / (m0.mass * (m1.mass / m0.mass) ** smooth(0, 1, k)) * (1 - .3 * Math.min(1, Math.abs(Math.log(m1.mass / m0.mass))) * Math.sin(Math.PI * k) ** 2) } // the view backs off at the pace of a growing hole, coming a little closer halfway
+    this.gDist = Math.max(d * f.k, this.minDist(this.focus))
   }
+
+  // ---------------------------------------------------------------- guided tours
+  private tour: { d: Tour; ch: Chapter[]; i: number; t: number; paused: boolean; done: boolean } | null = null
+  /** True while the tour itself moves the view: any other move ends the tour. */
+  private guiding = false
+  private filmOf = (of: string, id: string) => this.stories(of).find(s => s.id === id)
+  tourChapters(id: string) { return chapters(TOURS.find(t => t.id === id)!, this.filmOf) }
+  playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: TOURS.find(t => t.id === id)!, ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
+  stopTour() { this.endFilm(); this.emit() }
+  pauseTour() { const t = this.tour; if (!t) return; if (t.done) { this.playTour(t.d.id); return } t.paused = !t.paused; if (this.film) this.film.paused = t.paused; this.emit() }
+  /** Goes to a chapter: inside the film on screen, or to another stop. */
+  tourGo(i: number) {
+    const t = this.tour; if (!t || !t.ch[i]) return; const c = t.ch[i], s = t.d.stops[c.stop], same = this.film && t.i >= 0 && t.ch[t.i].stop === c.stop; t.i = i; t.t = 0; t.paused = t.done = false; this.guiding = true
+    try {
+      if (same) { this.film!.paused = false; this.chapter(c.step) }
+      else if ('story' in s) { this.play(cutStory(this.filmOf(s.of, s.story)!, s.from, s.to)); if (c.step) this.chapter(c.step) }
+      else if ('fly' in s) { this.endFilm(); if (Math.abs(this.day - (Date.now() - 946728000000) / 864e5) > 400) this.moveClock((Date.now() - 946728000000) / 864e5); this.flyLow(s.fly, FLIGHTS[s.fly][s.n]) }
+      else if ('shot' in s) { const p = SHOTS.find(x => x.id === s.shot); this.endFilm(); if (p) this.visitPlace([p.name.it, 'ST', p.lat, p.lon, 20, ''], p.body); else { this.moveClock((Date.now() - 946728000000) / 864e5); this.rate = 1 } /* a film may have left another age behind the picture */ }
+      else { // the date slides to the new one while the view travels; near today the planets take their real places at once, and the view starts from the same spot relative to them
+        this.endFilm(); const now = (Date.now() - 946728000000) / 864e5, day = s.g !== undefined ? s.g * YG : s.at ? this.litDay(this.bodies.get(s.see)!, s.at, now) : now, near = Math.abs(day - this.day) < 400 && Math.abs(day) < 4e6, rate = s.g !== undefined ? 0 : 1, f = (d: number) => Math.asinh((d - this.day0) / 365.25)
+        if (!near) this.moveClock(day, true) /* a few days apart the moons are seen running along their orbits instead */
+        if (Math.abs(day - this.day) > (near ? .01 : 1)) { this.rate = 0; this.tween = { k: 0, a: f(this.day), b: f(day), day, rate, near, keep: !near } } else { this.tween = null; this.day = day; this.rate = rate }
+        this.flyTo(s.see, s.dist ?? 0); if (s.at) { this.setOrbit(mul(this.surfaceDir(this.bodies.get(s.see)!, ...s.at, orbOf(day)), s.dist!)); if (this.trans) { this.trans.round = true; this.trans.dur = Math.max(this.trans.dur, 5.5) } } }
+    } finally { this.guiding = false } this.emit()
+  }
+  /** Sets the date at once, keeping the view where it was relative to the body it follows. */
+  private moveClock(day: number, slide = false) {
+    const from = this.onShip ? 'ship' : this.focus, b = this.bodies.get(from), rel = sub(this.camPos, this.anchor(from)), low = !!b && !b.def.deep && len(rel) < b.def.R * 1.6, was = low ? this.orient(b).invert() : null
+    if (low && !slide && Math.abs(day - this.day) > .01 * (SOLAR_DAY[from] ?? 1)) this.dissolve()
+    if (!slide) { this.tween = null; this.day = day } if (Math.abs(day) < 4e6) this.orb = orbOf(day); this.updateBodies()
+    if (was) { const turn = this.orient(b!).multiply(was), v = new THREE.Vector3(...rel).applyQuaternion(turn); this.cam.quaternion.premultiply(turn); this.camPos = add(this.anchor(from), [v.x, v.y, v.z]) } else this.camPos = add(this.anchor(from), rel) // near the ground the view turns with the globe: the same place stays below
+  }
+  /** The moment nearest to a day, within one orbit of a moon, when the Sun stands well up over a point of it; else when it is highest. */
+  private litDay(b: Body, at: [number, number], day: number) {
+    const P = period(b.def.id), n = 240; let best = 1e9, day1 = day, top = -2, topT = day
+    for (let i = -n; i <= n; i++) { const t = day + P * i / (2 * n), e = dot(this.surfaceDir(b, ...at, orbOf(t)), norm(sub(this.posAt('sun', t), this.posAt(b.def.id, t)))); if (e > top) { top = e; topT = t } if (e > .55 && e < .88 && Math.abs(t - day) < best) { best = Math.abs(t - day); day1 = t } }
+    return best < 1e9 ? day1 : topT
+  }
+  private runTour(dt: number) {
+    const t = this.tour!; if (t.paused || t.done) return; const c = t.ch[t.i], s = t.d.stops[c.stop]; let over = false
+    if (this.film) { const S = this.film.s.steps; let i = 0, x = this.film.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; t.i += i - c.step; t.t = x; over = this.film.done }
+    else if (!this.tween && (!this.trans || this.trans.k > .6)) {
+      t.t += dt; over = t.t >= c.sec; if (t.t > 1.5 && !this.trans) this.prepare(t.d.stops[c.stop + 1]); const b = this.bodies.get(this.focus)!, k = smooth(0, 2, t.t)
+      if (!this.trans && !this.touching) { if ('fly' in s) { this.drag(0, 22 * dt * k); this.dirty = true } else if ('shot' in s) { /* the photograph covers the view */ } else if (!isVol(b.def) || this.dist > b.def.R * 6) this.gYaw += .025 * dt * k } } // glide over the land, or circle slowly; nebulae and galaxies seen close stay still, so they are drawn in full detail
+    if (over) { if (t.i + 1 < t.ch.length) this.tourGo(t.i + 1); else { t.done = true; this.emit() } }
+  }
+  /** Loads the map of the next stop during this one, so that the body does not sharpen under the eyes on arrival. */
+  private prepare(s?: Stop) {
+    const p = s && 'shot' in s ? PICS.find(x => x.id === s.shot) : undefined, id = !s ? '' : 'see' in s ? s.see : 'fly' in s ? s.fly : p?.body ?? '', key = p?.id ?? id, b = this.bodies.get(id); if (!b || this.primed === key) return; this.primed = key
+    if (p) fetch(shotUrl(p)).then(r => r.blob()).catch(() => {}) // the viewer then finds it in the browser's cache
+    if (b.def.deep) return; this.ahead = id; this.stream(b); if (s && 'fly' in s && DEM_BODIES.has(id)) this.relief(b)
+  }
+  private primed = ''
+  /** A photograph covers the whole view: the scene behind it is not drawn, so that the viewer moves smoothly. */
+  photo = false
+  private tourView(): TourView | null { const t = this.tour; if (!t) return null; const sum = (n: number) => t.ch.slice(0, n).reduce((a, c) => a + c.sec, 0); return { id: t.d.id, name: t.d.name, i: t.i, ch: t.ch, f: t.done ? 1 : (sum(t.i) + Math.min(t.t, t.ch[t.i].sec)) / sum(t.ch.length), paused: t.paused, done: t.done, shot: !this.trans && 'shot' in t.d.stops[t.ch[t.i].stop] ? (t.d.stops[t.ch[t.i].stop] as { shot: string }).shot : undefined } }
 
   private get prof() { return (this.phone ? PHONE : DESKTOP)[this.quality] }
   // ---------------------------------------------------------------- textures
@@ -221,16 +295,25 @@ export class Engine {
       t.colorSpace = /clouds|normal|spec/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true; return t })
     p.catch(e => { console.warn('texture', e); setTimeout(() => this.tex.delete(name), 15000) }); this.tex.set(name, p); return p
   }
+  /** Sends a large picture to the graphics card a strip at a time, one per call; true while some is left. In one piece it froze the view for a tenth of a second or more. */
+  private pour(t: THREE.Texture) {
+    const u = t.userData as { row?: number; src?: THREE.Texture }, { width: w, height: h } = t.image as { width: number; height: number }; if (u.row === undefined) { t.source.dataReady = t.mipmapsAutoUpdate = false; this.renderer.initTexture(t); u.row = 0; u.src = t.clone(); u.src.source = new THREE.TextureSource(t.image); return true } /* room for it, still empty */
+    if (u.row >= h) return false; const y = u.row, y1 = Math.min(h, y + 128); u.row = y1; t.mipmapsAutoUpdate = y1 === h; this.renderer.copyTextureToTexture(u.src!, t, new THREE.Box2(new THREE.Vector2(0, y), new THREE.Vector2(w, y1)), new THREE.Vector2(0, y)); if (y1 < h) return true
+    u.src = undefined; t.source.dataReady = true; return false
+  }
   private request(b: Body, key: string, base: string, max: number, lvl: number) {
     const k = Math.min(max, lvl, this.renderer.capabilities.maxTextureSize / 1024), cur = b.level[key] ?? 0; if (k === cur) return; b.level[key] = k
-    this.texture(`${base}_${k}k`).then(t => { const apply = () => { if (b.level[key] !== k) return; this.renderer.initTexture(t); b.mat.uniforms[key].value = t; if (key === 'uMap') b.mat.uniforms.uHasMap.value = 1
+    this.texture(`${base}_${k}k`).then(t => { const apply = () => { if (b.level[key] !== k) return; if (k > 2 && this.pour(t)) return true; const U = b.mat.uniforms; if (key === 'uMap' && U.uMapK && U.uMap.value && k > cur && b.px > 8) { U.uMapO.value = U.uMap.value; U.uMapK.value = 0 } U[key].value = t; if (key === 'uMap') b.mat.uniforms.uHasMap.value = 1
       if (cur > 2 && k < cur) { const n = `${base}_${cur}k`; this.tex.get(n)?.then(o => { o.dispose(); this.tex.delete(n) }) } }
-      if (k > 2 && b.mat.uniforms[key].value) this.ready.push(apply); else apply() }) // sharper maps wait for a still moment: uploading them stalls a frame.catch(() => { if (b.level[key] === k) b.level[key] = cur })
+      if (k > 2 && b.mat.uniforms[key].value) this.ready.push(apply); else if (k > 2) this.first.push(apply); else apply() }) // sharper maps wait for a still moment: uploading them stalls a frame.catch(() => { if (b.level[key] === k) b.level[key] = cur })
   }
+  /** Next body of a tour: its map gets ready while the view is still elsewhere. */
+  private ahead = ''
   private stream(b: Body) {
-    const d = b.def, hi = this.prof.tex, big = b.px > 150 ? hi : b.px < 60 ? 2 : Math.min(hi, b.want || 2); b.want = big; if (!d.tex) return
-    const near = d.id === this.focus && b.px > 220 ? Math.max(big, 4) : big // even at low quality, the body that fills the screen gets a decent map
+    const d = b.def, hi = this.prof.tex, soon = d.id === this.ahead, big = b.px > 150 || soon ? hi : b.px < 60 ? 2 : Math.min(hi, b.want || 2); b.want = big; if (!d.tex) return
+    const near = d.id === this.focus && b.px > ((b.level.uMap ?? 0) > 2 ? 60 : 110) || soon ? Math.max(big, 4) : big // even at low quality, the body that fills the screen gets a decent map
     this.request(b, 'uMap', d.tex, d.max!, near)
+    if (b.mat.uniforms.uMapK?.value < 1) this.melting = this.T
     if (d.id === 'earth') { this.request(b, 'uNight', 'earth_night', 8, big); this.request(b, 'uClouds', 'earth_clouds', 8, near); this.request(b, 'uSpec', 'earth_spec', 2, 2); this.request(b, 'uNormal', 'earth_normal', 2, 2) }
     if (d.ring && !b.level.ring) { b.level.ring = 1; this.texture('saturn_ring').then(t => { t.wrapS = THREE.ClampToEdgeWrapping; t.needsUpdate = true; b.mat.uniforms.uRing.value = t }) }
   }
@@ -239,10 +322,19 @@ export class Engine {
   private warmed = new Set<string>()
   /** Draw the relief once out of sight while the view is still: drivers prepare a shader only at its first draw, which stalled the descent to a low flight. */
   private warm(b: Body) { const p = b.patch!, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = this.renderer.getRenderTarget(); this.warmed.add(b.def.id); const fc = p.frustumCulled; p.visible = true; p.frustumCulled = false; this.renderer.setRenderTarget(rt); this.renderer.render(p, this.cam); this.renderer.setRenderTarget(was); p.visible = false; p.frustumCulled = fc; rt.dispose() }
+  /** Heights decoded and waiting for a quiet moment, or for the view to come close. */
+  private demPut = new Map<string, () => boolean | void>()
+  private putRelief(id: string) { const more = !!this.demPut.get(id)?.(); if (!more) this.demPut.delete(id); return more }
+  /** Loads the heights of a body, once. */
+  private relief(b: Body) {
+    if (b.dem !== undefined) return; b.dem = null; const U = b.mat.uniforms
+    loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; this.demPut.set(b.def.id, () => { if (this.pour(d.tex)) return true; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / b.def.R }); this.ready.push(() => this.putRelief(b.def.id)) })
+  }
   /** Relief from real heights: loaded once the body is close, then a patch of rings under the camera takes the place of the sphere. It reaches past the horizon, so nothing of the sphere would show. */
   private terrain(b: Body) {
     const U = b.mat.uniforms, R = b.def.R, p = b.patch!
-    if (b.dem === undefined && b.def.id === this.focus && b.px > 60) { b.dem = null; loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / R }) }
+    if (b.def.id === this.focus && b.px > 60) { this.relief(b); this.putRelief(b.def.id) }
+    
     const alt = b.dist - R, on = !!b.dem && b.def.id === this.focus && !b.gone && !b.form && alt < R * .12, k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
     if (!on) { if (b.dem && !this.warmed.has(b.def.id) && !this.trans && this.still > 1) this.warm(b); return }
     const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
@@ -271,7 +363,7 @@ export class Engine {
       return mul(norm(add(add(mul(p, .78), q, .62), n, Math.sign(h) * .3)), d.R * k) }
     return this.offset(y, .16, d.R * k)
   }
-  private begin(dur: number) { const from = this.onShip ? 'ship' : this.focus, p = from === 'ship' ? this.shipPos : this.bodies.get(from)!.pos; this.trans = { k: 0, dur, from, off: sub(this.camPos, p), abs: this.camPos, q: this.cam.quaternion.clone() } }
+  private begin(dur: number) { this.shotWait = ''; const from = this.onShip ? 'ship' : this.focus, p = from === 'ship' ? this.shipPos : this.bodies.get(from)!.pos; this.trans = { k: 0, dur, from, off: sub(this.camPos, p), abs: this.camPos, q: this.cam.quaternion.clone() } }
   flyTo(id: string, dist = 0, film = false) {
     if (!this.bodies.has(id) || this.voy && !this.voy.done) return; if (!film) this.endFilm()
     const D = len(sub(this.bodies.get(id)!.pos, this.camPos)); this.begin(D > .1 * LY || dist > LY ? 7 : D > 1e6 ? 4.5 : 2.5); this.voy = null; this.endPilot(); this.rescale(id); if (id !== this.focus && !film && !this.bodies.get(id)!.def.deep) this.recover(); this.focus = id; this.onShip = false; const o = this.arrive(id); if (id === 'milkyway' && dist > 1e6 * LY && dist < 1e7 * LY) { const u = norm(this.posAt('andromeda', 0)), p = norm(cross(u, [0, 1, 0])); this.setOrbit(mul(norm(add(add(mul(u, -.8), p, -.5), [0, 1, 0], .3)), dist)) } // both large galaxies of the Local Group in view
@@ -285,7 +377,7 @@ export class Engine {
   get drawn() { return [Math.round(this.w * this.base), Math.round(this.h * this.base)] }
   private fullScale = 1; private rest = false; private still = 0; private seenV: number[] = []; private seenF = ''; private lowered = -1e9; private raised = -1e9; private failures = 0
   /** A slow moment must not spoil the picture for good: when the scene changes, full quality is tried again. Devices that fail three times stay at the level that works. */
-  private recover() { if (this.scale >= 1 && !this.noMsaa || this.failures >= 3 || this.T - this.lowered < 4) return; this.raised = this.T; this.scale = this.fullScale = 1; this.times = []; if (this.noMsaa) { this.noMsaa = false; this.buildComposer() } this.resize() }
+  private recover() { if (this.tour || /* always moving: stepping down again at every stop would show */ this.scale >= 1 && !this.noMsaa || this.failures >= 3 || this.T - this.lowered < 4) return; this.raised = this.T; this.scale = this.fullScale = 1; this.times = []; if (this.noMsaa) { this.noMsaa = false; this.buildComposer() } this.resize() }
   private anchor(k: string): V3 { return k === 'ship' ? this.shipPos : this.bodies.get(k)!.pos }
   /** Camera place, relative to the body, along a flight over the same body: it climbs only as much as the distance asks for, following the curve of the globe, and never dips into the relief. */
   private overfly(b: Body, off: V3): V3 {
@@ -311,6 +403,9 @@ export class Engine {
       const fb = this.bodies.get(this.focus)!, near = !this.onShip && !this.film && t.from === this.focus && !isVol(fb.def)
       if (near && t.k < 1) { const o = this.overfly(fb, off); this.frel = mul(o, -1); pos = add(tgt, o); q = t.q.clone().slerp(this.lookQ(this.frel), smooth(0, .45, t.k)) }
       else if (!near && D > 1e-6) { const low = !!t.low && !this.onShip, { x, rem } = pathAt(easeEnds(t.k, .25), D, Math.max(len(t.off) * .6, 1e-3), low ? Math.max((len(off) - fb.def.R - this.ground(this.focus, 0)) * 2, .2) : Math.max(this.dist * .6, 1e-3), 8), n = mul(d, 1 / D); let p = x < rem ? add(A, n, x) : add(pos, n, -rem); if (x >= rem && !this.onShip) this.frel = mul(add(off, n, -rem), -1)
+        if (t.round && !this.onShip) { // to the far side of a moon: go round it while closing in, instead of brushing past it
+          const ra = sub(A, tgt), l0 = len(ra), l1 = len(off), k = smooth(.05, .95, t.k), y = Math.atan2(ra[2], ra[0]), h = Math.asin(clamp(ra[1] / l0, -1, 1)), d0 = Math.atan2(off[2], off[0]) - y, was = t.turn ?? 0, dy = t.turn = was + Math.atan2(Math.sin(d0 - was), Math.cos(d0 - was)) // keeps turning the same way while the moons move; by longitude and height, so that the view never turns over
+          const o = this.offset(y + dy * k, h + (Math.asin(clamp(off[1] / l1, -1, 1)) - h) * k, l1 + (l0 - l1) * rem / D); p = add(tgt, o); this.frel = mul(o, -1) }
         for (const b of this.bodies.values()) { // never fly through a planet; a flight that starts or ends lower than the margin leaves and reaches that height gradually
           if (b.gone || isVol(b.def)) continue; const r = sub(p, b.pos), l = len(r), M = b.def.R * 1.12; if (l >= M) continue
           const rs = len(sub(A, b.pos)), re = len(sub(pos, b.pos)), m = Math.min(rs < M ? rs + (M - rs) * smooth(0, .35, t.k) : M, re < M ? re + (M - re) * (1 - smooth(.5, .92, t.k)) : M); if (l < m) { p = add(b.pos, r, m / (l || 1)); this.frel = null } }
@@ -441,16 +536,17 @@ export class Engine {
   tick(dt: number, lazy = false) {
     this.T += dt; const fly = this.voy && !this.voy.done
     if (fly) { this.flyVoyage(dt); if (this.voy) this.track(this.voy) } else { if (this.man) this.flyManual(dt); else this.drive(dt); this.flow(dt); this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
-    if (this.ready.length && !this.trans && !this.touching) this.ready.shift()!()
+    if (this.first.length && !this.first[0]()) this.first.shift()
+    if (this.ready.length && (!this.trans || this.trans.low && this.trans.k < .1) && !this.touching) { const job = this.ready.shift()!; if (job()) this.ready.unshift(job) } // true: there is more to do in the next frame
     const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
-    this.updateCamera(dt); this.settle(dt, !!fly); this.place(dt); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); if (!!this.ship !== this.shipWas) { this.shipWas = !!this.ship; this.resize() } this.out.on = this.sharp && !!this.ship && !this.ship.veiled?.(); this.out.hull = this.cab || !this.ship ? null : { o: this.ship.group, r: this.ship.reach / 1000 }; if (!lazy || this.draw(dt)) { this.since = 0; this.dirty = false; this.composer.render() }
+    this.updateCamera(dt); if (this.shotWait && !this.trans) { const id = this.shotWait; this.shotWait = ''; this.onShot(id) } this.settle(dt, !!fly); this.place(dt); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween); (this.sky.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano; this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); if (!!this.ship !== this.shipWas) { this.shipWas = !!this.ship; this.resize() } this.out.on = this.sharp && !!this.ship && !this.ship.veiled?.(); this.out.hull = this.cab || !this.ship ? null : { o: this.ship.group, r: this.ship.reach / 1000 }; if (!lazy || this.draw(dt)) { this.since = 0; this.dirty = false; if (!this.photo) this.composer.render() }
     if ((this.emitAt += dt) > .1) { this.emitAt = 0; this.emit() }
     if (this.adaptive && !this.rest && this.since === 0 && this.T > 4 && !this.trans && (!fly || this.sharp) && !this.tween && !(this.film && this.film.t < 1) && !this.deep.busy) this.adapt(dt * 1000 - (this.cap30 || this.capAuto ? 16.7 : 0)) // the cap itself adds a frame of waiting
   }
   private flow(dt: number) {
-    if (this.film) { this.runFilm(this.film, dt); return } const w = this.tween
-    if (w) { w.k = Math.min(1, w.k + dt / 2.6); const s = w.k * w.k * (3 - 2 * w.k), p = w.a + (w.b - w.a) * s; this.day = Math.sinh(p) * 365.25 + this.day0; if (w.near) this.orb = this.day; if (w.k >= 1) { this.day = w.day; this.orb = orbOf(w.day); this.rate = w.rate; this.tween = null } return }
-    const step = dt * this.rate / DAY, d = clamp(this.day + step, DAY_MIN, DAY_MAX); if (this.follow && step > 30 && !this.ship && !this.trans) for (const s of this.stories(this.focus)) { const g0 = s.steps[0].g * YG; if (g0 > this.day && g0 <= d && (s.end.g - s.steps[0].g) * YG < step / dt * 60) { this.play(s, this.rate); return } }
+    if (this.tour) this.runTour(dt); if (this.film) { this.runFilm(this.film, dt); return } const w = this.tween
+    if (w) { w.k = Math.min(1, w.k + dt / 2.6); const s = w.k * w.k * (3 - 2 * w.k), p = w.a + (w.b - w.a) * s; this.day = Math.sinh(p) * 365.25 + this.day0; if (w.near) this.orb = this.day; if (w.k >= 1) { this.day = w.day; if (!w.keep) this.orb = orbOf(w.day); this.rate = w.rate; this.tween = null } return }
+    const step = dt * this.rate / DAY, d = clamp(this.day + step, DAY_MIN, DAY_MAX); if (this.follow && !this.tour && step > 30 && !this.ship && !this.trans) for (const s of this.stories(this.focus)) { const g0 = s.steps[0].g * YG; if (g0 > this.day && g0 <= d && (s.end.g - s.steps[0].g) * YG < step / dt * 60) { this.play(s, this.rate); return } }
     if ((d === DAY_MIN || d === DAY_MAX) && this.rate) this.rate = 0; this.day = d
     if (Math.abs(this.rate) > YR) this.orb += dt * 20 * Math.sign(this.rate); else if (Math.abs(d) < 4e6) this.orb = d; else this.orb += step // at cosmic speed orbits advance slowly, or planets would only flicker
   }
@@ -463,19 +559,19 @@ export class Engine {
     if (ev.id === 'eclipse' || ev.id === 'apollo') { const s = norm(mul(this.posAt(ev.focus!, ev.day!), -1)); this.setOrbit(mul(s, this.bodies.get(ev.focus!)!.def.R * 3.2)) } }
   /** A lowered resolution only serves motion: once the view has been still for half a second the full picture is drawn again, until the next move. */
   private settle(dt: number, fly: boolean) {
-    const o = this.camOff, L = len(o) || 1, q = this.cam.quaternion, a = [o[0] / L, o[1] / L, o[2] / L, Math.log(L), q.x, q.y, q.z, q.w, this.sx, this.sy, this.tilt].map(x => x * 1e4), f = this.focus + (this.onShip ? '+' : '')
-    const moved = f !== this.seenF || a.some((x, i) => !(Math.abs(x - this.seenV[i]) < 1)) || this.touching || !!this.trans || !!this.tween || fly || !!this.man || !!this.film && !this.film.paused && !this.film.done || Math.abs(this.rate) > 300 // about a tenth of a pixel; fast time moves the scene too
+    const o = this.camOff, L = len(o) || 1, q = this.cam.quaternion, F = this.bodies.get(this.focus)!, near = F.dem && !this.onShip ? clamp((L - F.def.R - this.ground(this.focus, 0)) / L, 1e-6, 1) : 1, /* in low flight a few metres already move the picture */ a = [o[0] / L, o[1] / L, o[2] / L, Math.log(L), q.x, q.y, q.z, q.w, this.sx, this.sy, this.tilt].map(x => x * 1e4), f = this.focus + (this.onShip ? '+' : '')
+    const moved = f !== this.seenF || a.some((x, i) => !(Math.abs(x - this.seenV[i]) < (i < 4 ? near : 1))) || this.touching || !!this.trans || !!this.tween || fly || !!this.man || !!this.film && !this.film.paused && !this.film.done || Math.abs(this.rate) > 300 // about a tenth of a pixel; fast time moves the scene too
     this.seenV = a; this.seenF = f; this.still = moved ? 0 : this.still + dt
     const want = this.adaptive && this.still > .5 && (this.scale < 1 || this.noMsaa); if (want === this.rest) return
     this.rest = want; this.times = []; this.samples(); this.resize()
   }
   /** Antialiasing of the main picture: dropped by the adapter, back while the view rests. */
   private samples() { const n = this.noMsaa && !this.rest ? 0 : this.prof.msaa; for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose() } }
-  /** Lowers cost until the typical frame is smooth. The median ignores one-off stalls; quality never creeps back up, to avoid oscillation. */
+  /** Lowers cost until the typical frame is smooth. One-off stalls are ignored; quality never creeps back up, to avoid oscillation. */
   hd!: Surface
   private adapt(ms: number) {
     this.times.push(ms); if (this.times.length < 30 && !(this.times.length > 7 && this.times.reduce((a, b) => a + b) > 700)) return // reacts within a second even when very slow
-    const m = this.times.sort((a, b) => a - b)[this.times.length >> 1]; this.times = []; if (m < 24) return
+    const t = this.times.sort((a, b) => a - b), late = t[Math.floor(t.length * .75)], m = Math.max(t[t.length >> 1], late > 24 ? (t[0] + late) / 2 : 0); this.times = []; if (late < 24) return // one frame in four late is already felt as a stutter
     if (this.sharp) { if (this.out.ease()) { this.resize(); return } if (this.voy && !this.voy.done) return }
     if (this.T - this.raised < 45) { this.failures++; this.raised = -1e9 } this.lowered = this.T
     if (this.prof.msaa && !this.noMsaa) { this.noMsaa = true; this.buildComposer(); this.resize() } else if (this.scale > .5) { this.scale = Math.max(.5, this.scale * clamp(Math.sqrt(17 / m), .7, .9)); this.resize() } else this.floor(m)
@@ -486,8 +582,9 @@ export class Engine {
     if (!this.capAuto) { this.capAuto = true; this.emit() }
   }
   /** Whether to draw this frame: a still view is drawn twice a second, enough for slow time and arriving pictures; moving or animated scenes every frame. */
+  private melting = -9
   private draw(dt: number) {
-    const b = this.bodies.get(this.focus), live = this.still < .5 || this.dirty || this.genesis.live || !!this.deep.holeActive || this.deep.busy || !!b && (b.def.kind === 'star' && b.px > 60 || !!this.rate && !!b.patch?.visible) // star surfaces boil; in low flight the ground turns under the view
+    const b = this.bodies.get(this.focus), live = this.still < .5 || this.dirty || this.genesis.live || !!this.deep.holeActive || this.deep.busy || this.hd?.fading || this.T - this.melting < .3 || !!b && (b.def.kind === 'star' && b.px > 60 || !!this.rate && !!b.patch?.visible) // star surfaces boil; in low flight the ground turns under the view
     this.since += dt; if (!live && this.since < .5) return false
     return true
   }
@@ -503,7 +600,7 @@ export class Engine {
         if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); b.mesh.geometry = b.px > 140 ? this.sphere : this.ball
         const r = b.orb && !star ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.orb), z = cross(r.prime, r.north); b.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z)))
         if (b.patch) this.terrain(b)
-        if (star) U.uT.value = this.T; else {
+        if (star) U.uT.value = this.T; else { if (U.uMapK.value < 1 && (U.uMapK.value += dt / 1.3) >= 1) { U.uMapK.value = 1; U.uMapO.value = null }
           const s = norm(sv), fl = d.flat ?? [1, 1, 1]; U.uSun.value.set(...s); U.uNorth.value.set(...r.north); U.uCenter.value.set(...b.rel); U.uSunAng.value = sb.def.R / sd; U.uClock.value = this.T; U.uTime.value = d.id === 'earth' ? (this.day * .012) % 1 : (this.day * .003) % 10
           inv.copy(b.q).invert(); tmp.set(...s).applyQuaternion(inv); U.uSunO.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]).normalize()
           if (b.atmo) { b.atmo.visible = b.px > 3 && U.uFade.value > .01; tmp.set(-b.rel[0] / d.R, -b.rel[1] / d.R, -b.rel[2] / d.R).applyQuaternion(inv); const am = b.atmo.material as THREE.ShaderMaterial; am.uniforms.uCam.value.set(tmp.x / fl[0], tmp.y / fl[1], tmp.z / fl[2]); const cr = am.uniforms.uCam.value.length(), at = d.atmo!; am.side = cr < at.top * 1.002 ? THREE.BackSide : THREE.FrontSide; const inAir = smooth(at.top, 1 + (at.top - 1) * .4, cr); am.uniforms.uDust.value = 1 + ((at.dust ?? 1) - 1) * inAir; am.uniforms.uIn.value = at.dust ? inAir : 0; if (d.id === this.focus && at.dust) { const c = am.uniforms.uCam.value as THREE.Vector3; this.veil = inAir * smooth(-.05, .12, c.clone().normalize().dot(U.uSunO.value)) } } // from inside, the sky is the far side of the shell
@@ -516,7 +613,7 @@ export class Engine {
       if (i < 400 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist) * Math.min(1, 1e15 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
       this.placeOrbit(b)
     }
-    this.weigh(); this.hd.update(this.bodies.get(this.focus), dt, !!this.trans)
+    this.weigh(); this.hd.update(this.bodies.get(this.focus), dt, !!this.trans, !!this.tour)
     this.dots.geometry.setDrawRange(0, i); for (const k of ['position', 'color', 'mag', 'fade']) da[k].needsUpdate = true
     if (!this.ship) { this.power = 0; this.sound.update(null, dt) }
     this.starU.uCam.value.set(this.camPos[0] / PC, this.camPos[1] / PC, this.camPos[2] / PC)
@@ -549,7 +646,7 @@ export class Engine {
     loadPlaces(id).then(p => { if (this.placesFor !== id) return; const D = new Float32Array(p.length * 3); p.forEach((q, i) => D.set(placeDir(q[2], q[3]), i * 3)); this.places = p; this.placeDirs = D; this.emit() }, x => console.error(x))
   }
   /** World direction of a surface point of a body, from its centre. */
-  private surfaceDir(b: Body, lat: number, lon: number): V3 { const v = new THREE.Vector3(...placeDir(lat, lon)).applyQuaternion(this.orient(b)); return [v.x, v.y, v.z] }
+  private surfaceDir(b: Body, lat: number, lon: number, t = this.orb): V3 { const v = new THREE.Vector3(...placeDir(lat, lon)).applyQuaternion(this.orient(b, t)); return [v.x, v.y, v.z] }
   /** Orientation of a body now: the one stored with it is refreshed only while it is on screen. */
   private orient(b: Body, t = this.orb) { const d = b.def, r = b.orb && d.kind !== 'star' ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, t), z = cross(r.prime, r.north); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z))) }
   /** Flies above a named place of the body in focus, high enough to see it whole. */
@@ -558,10 +655,12 @@ export class Engine {
     if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endFilm(); this.endPilot(); this.begin(2.5) }
     const R = b.def.R, alt = clamp(p[4] * 1.5, R * .025, R * 1.6); this.setOrbit(mul(this.surfaceDir(b, p[2], p[3]), R + alt)); if (this.trans) this.trans.low = true; this.emit()
   }
+  /** Goes above the place where a photograph was taken; once there, the interface opens it. */
+  visitShot(s: Shot) { if (this.voy && !this.voy.done) return; this.visitPlace([s.name.it, 'ST', s.lat, s.lon, 20, ''], s.body); if (this.trans) this.shotWait = s.id }
   /** Low flight to a chosen view: the clock moves to the nearest hour of low Sun and stops, the camera sits at the given height, turned towards the sight. */
   flyLow(id: string, f: Flight) {
     const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
-    const from = this.onShip ? 'ship' : this.focus, rel = sub(this.camPos, this.anchor(from)); this.endFilm(); this.tween = null; this.day = this.lowSun(b, f); this.orb = orbOf(this.day); this.rate = 0; this.updateBodies(); this.camPos = add(this.anchor(from), rel) // the time jump moves the bodies: start from the same place relative to them
+    this.endFilm(); this.moveClock(this.lowSun(b, f)); this.rate = 0 // the time jump moves the bodies: start from the same place relative to them
     if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endPilot(); this.begin(4) } if (this.trans) { this.trans.low = true; this.trans.dur = Math.max(this.trans.dur, 4) } // a slow descent from orbit to the ground
     const q = this.orient(b), fl = b.def.flat ?? [1, 1, 1], R = b.def.R, T = new THREE.Vector3(...placeDir(f.lat, f.lon)), C = arc(T, f.az + 180, f.back / R)
     const surf = (v: THREE.Vector3) => R / Math.hypot(v.x / fl[0], v.y / fl[1], v.z / fl[2]), P = C.clone().multiplyScalar(surf(C) + f.alt), Q = T.clone().multiplyScalar(surf(T) + f.h)
@@ -592,12 +691,18 @@ export class Engine {
     }
     pick.sort((a, c) => c[1] - a[1]); for (const [i, s] of pick.slice(0, 40)) { const p = P[i], n = D.subarray(i * 3, i * 3 + 3), w = this.surfaceAt(r, m, n, lift(i)); const [x, y, front] = this.project(w); if (front) out.push({ id: 'pl' + this.focus + i, text: placeName(p, this.lang), x, y: y - 13, cls: 'place', pr: 1.5 + 1 / (1 + s), go: () => this.visitPlace(p) }) }
   }
+  /** Marks where the photographs from the ground were taken; of two too near to tell apart, only the first shows. */
+  private shotLabels(out: { id: string; text: string; x: number; y: number; cls: string; pr: number; go?: () => void }[]) {
+    const b = this.bodies.get(this.focus); if (!b || b.gone || b.form || b.px < 140 || this.film || this.onShip || Math.abs(this.day) > 36525) return
+    for (const s of SHOTS) { if (s.body !== this.focus) continue; const n = this.surfaceDir(b, s.lat, s.lon), p = placeDir(s.lat, s.lon), H = b.def.R + (b.patch?.visible && b.dem ? heightAt(b.dem, p[0], p[1], p[2]) * b.mat.uniforms.uLift.value : 0), w = add(b.rel, n, H); if (-dot(n, norm(w)) < (b.patch?.visible ? .02 : .3)) continue
+      const [x, y, front] = this.project(w); if (front) out.push({ id: 'sh' + s.id, text: s.mission[this.lang], x, y: y - 13, cls: 'place shot', pr: 1.4, go: () => this.visitShot(s) }) }
+  }
   private surfaceAt(r: V3, m: number[], n: Float32Array, R: number): V3 { const x = m[0] * n[0] + m[4] * n[1] + m[8] * n[2], y = m[1] * n[0] + m[5] * n[1] + m[9] * n[2], z = m[2] * n[0] + m[6] * n[1] + m[10] * n[2], l = Math.hypot(x, y, z); return [r[0] + x / l * R, r[1] + y / l * R, r[2] + z / l * R] }
   /** How much a daylit sky hides the stars around the camera, 0 to 1. */
   private veil = 0
   private drawLabels() {
     const out: { id: string; text: string; x: number; y: number; cls: string; s?: StarRec; pr: number; go?: () => void }[] = [], fly = this.voy && !this.voy.done
-    this.ensurePlaces(); if (this.names && !fly) this.placeLabels(out)
+    this.ensurePlaces(); if (this.names && !fly) { this.placeLabels(out); this.shotLabels(out) }
     const big = [...this.bodies.values()].filter(b => b.px > 12 && !b.def.deep && !b.gone), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.asin(Math.min(1, o.def.R / o.dist))))
     if (this.labels) {
       const day = this.veil > .5 // under a daylit sky only the Sun and the Moon are named
@@ -616,7 +721,7 @@ export class Engine {
   private snapshot() {
     const b = this.bodies.get(this.focus), v = this.voy; let vv: VoyageView | null = null
     if (v) { const m = this.clock(v); vv = { ship: v.ship, dest: v.dest, origin: v.origin, state: v.done ? 'arrived' : 'flying', paused: v.paused, w: v.w, t: m.t, tau: m.tau, v: m.v, gamma: m.gamma, rem: v.rem, D: v.D, turn: v.ship !== 'torch' && v.ship !== 'fusion' || v.done || v.x < .46 * v.D ? 0 : v.x < .54 * v.D ? 1 : 2, phase: v.ship === 'worm' ? v.w < .38 ? 'opening' : v.w < .61 ? 'throat' : 'leaving' : phaseOf(v.ship, v.x, v.rem) } }
-    const e = this.bodies.get('earth'); this.view = { focus: this.focus, day: this.day, rate: this.rate, alt: b ? Math.max(0, b.dist - (isVol(b.def) ? 0 : b.def.R)) : 0, gone: !!b?.gone && !this.film || !!b && !this.film && nebSize(b.def.id, 2000 + this.day / 365.25) <= 0, film: this.filmView(), follow: this.follow, hr: b?.def.kind === 'hole' ? b.dist / b.def.R : 0, cat: (this.deep?.gal ? 1 : 0) + (this.deep?.qso ? 1 : 0) + (this.deep?.sys.length ? 1 : 0), earth: b && e ? len(sub(b.pos, e.pos)) : 0, ship: this.onShip ? this.ship!.id : null, voyage: vv, pilot: this.man && { v: this.man.v, rate: this.man.rate, throttle: this.man.throttle, aim: this.man.aim, near: this.man.near, alt: this.man.alt }, inside: this.cab, crew: !!this.ship?.crew, sound: this.sound?.on ?? true, labels: this.labels, orbits: this.orbits, names: this.names, adaptive: this.adaptive, cap: this.cap30, capAuto: this.capAuto, places: this.places && this.placesFor, quality: this.quality }
+    const e = this.bodies.get('earth'); this.view = { focus: this.focus, day: this.day, rate: this.rate, alt: b ? Math.max(0, b.dist - (isVol(b.def) ? 0 : b.def.R)) : 0, gone: !!b?.gone && !this.film || !!b && !this.film && nebSize(b.def.id, 2000 + this.day / 365.25) <= 0, film: this.filmView(), tour: this.tourView(), follow: this.follow, hr: b?.def.kind === 'hole' ? b.dist / b.def.R : 0, cat: (this.deep?.gal ? 1 : 0) + (this.deep?.qso ? 1 : 0) + (this.deep?.sys.length ? 1 : 0), earth: b && e ? len(sub(b.pos, e.pos)) : 0, ship: this.onShip ? this.ship!.id : null, voyage: vv, pilot: this.man && { v: this.man.v, rate: this.man.rate, throttle: this.man.throttle, aim: this.man.aim, near: this.man.near, alt: this.man.alt }, inside: this.cab, crew: !!this.ship?.crew, sound: this.sound?.on ?? true, labels: this.labels, orbits: this.orbits, names: this.names, adaptive: this.adaptive, cap: this.cap30, capAuto: this.capAuto, places: this.places && this.placesFor, quality: this.quality }
   }
   private lastRate = 1
   /** Stops time, or lets it run again at the speed it had. */

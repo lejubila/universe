@@ -7,8 +7,8 @@ interface Slot { x: number; y: number; state: 0 | 1 | 2; k: number; retry: numbe
 /** Thousands of pixels across the map; distance (in radii) below which the level is used; letter of its uniforms. */
 const LEVELS = [[16, 1.4, 'A'], [32, .4, 'B'], [64, .17, 'C']] as const
 class Level {
-  tex: THREE.DataTexture | null = null; slots: Slot[] = Array.from({ length: N * N }, () => ({ x: -1, y: -1, state: 0, k: 0, retry: 0 })); ox = -99; oy = -99; on = false
-  reset() { this.ox = this.oy = -99; for (const s of this.slots) { s.x = s.y = -1; s.state = 0; s.k = 0 } }
+  tex: THREE.DataTexture | null = null; slots: Slot[] = Array.from({ length: N * N }, () => ({ x: -1, y: -1, state: 0, k: 0, retry: 0 })); ox = -99; oy = -99; on = false; wait = 0
+  reset() { this.ox = this.oy = -99; this.wait = 0; for (const s of this.slots) { s.x = s.y = -1; s.state = 0; s.k = 0 } }
 }
 export const hasTiles = (id: string) => id in TILES
 export const hasThird = (id: string) => !!TILES[id]?.[64]
@@ -17,10 +17,13 @@ export class Surface {
   private levels = LEVELS.map(() => new Level()); private body: Body | null = null; private loading = 0; private queue: { img: ImageBitmap; l: Level; s: Slot; x: number; y: number; id: string }[] = []
   constructor(private e: Engine) {}
   get busy() { return this.loading > 0 || this.queue.length > 0 || !!this.body && this.levels.some(l => l.on && l.slots.some(s => s.state === 0 && s.x >= 0 && s.retry < performance.now() && this.exists(l, s.x, s.y))) }
+  /** Tiles are appearing: every frame counts. */
+  get fading() { return !!this.body && this.levels.some(l => l.on && l.slots.some(s => s.state === 2 && s.k < 1)) }
   private exists(l: Level, x: number, y: number) { const k = LEVELS[this.levels.indexOf(l)][0], h = TILES[this.body!.def.id]?.[k]; if (!h) return false; const i = y * k * 2 + x; return !!(parseInt(h[i >> 2], 16) >> (3 - i % 4) & 1) }
   private leave() { if (!this.body) return; const u = this.body.mat.uniforms; for (const [, , c] of LEVELS) { u['uVal' + c].value.fill(0); u['uHd' + c].value = null } this.body = null; for (const l of this.levels) { l.reset(); l.on = false } for (const q of this.queue) q.img.close(); this.queue = [] }
-  /** hold: the camera is on its way, keep the decoded pictures for when it stops (uploads stall a moving view). */
-  update(b: Body | undefined, dt: number, hold = false) {
+  private turn = 0
+  /** glide: the view is moving on its own, uploads are spread out so that none is felt. hold: the camera is on its way, keep the decoded pictures for when it stops (uploads stall a moving view). */
+  update(b: Body | undefined, dt: number, hold = false, glide = false) {
     if (!b || !hasTiles(b.def.id) || b.gone || b.dist > b.def.R * 2.4) { this.leave(); return }
     if (this.body !== b) { this.leave(); this.body = b }
     // the place at the centre of the view, or straight below when looking past the limb
@@ -35,9 +38,11 @@ export class Surface {
       U['uWin' + c].value.set(l.ox, l.oy, W, H); const want: [number, Slot][] = []
       for (let j = 0; j < N; j++) for (let m = 0; m < N; m++) { const tx = (l.ox + m) % W, ty = l.oy + j, s = l.slots[(ty % N) * N + tx % N]; if (s.x !== tx || s.y !== ty) { s.x = tx; s.y = ty; s.state = 0; s.k = 0; s.retry = 0 } if (s.state === 0 && s.retry < performance.now() && this.exists(l, tx, ty)) want.push([Math.hypot(off(tx + .5 - x), ty + .5 - y), s]) }
       want.sort((a, c) => a[0] - c[0]); for (const [, s] of want) if (this.loading < 4) this.load(b.def.id, k, l, s)
-      l.slots.forEach((s, n) => { if (s.state === 2) s.k = Math.min(1, s.k + dt * 2.5); val[n] = s.k })
+      // the first tiles over a plain map come in together and slowly, not as a patchwork: they wait for each other, up to three seconds
+      const fresh = i === 0 && l.slots.every(s => s.k === 0), late = l.slots.some(s => s.state !== 2 && this.exists(l, s.x, s.y)); if (!fresh) l.wait = 0; else if (!hold && l.slots.some(s => s.state === 2)) l.wait += dt
+      if (!fresh || !late || l.wait > 3) l.slots.forEach(s => { if (s.state === 2) s.k = Math.min(1, s.k + dt * (i === 0 ? .8 : 2.5)) }); l.slots.forEach((s, n) => { val[n] = s.k * s.k * (3 - 2 * s.k) })
     }
-    const q = hold ? undefined : this.queue.shift(); if (q) { if (this.body.def.id === q.id && q.s.x === q.x && q.s.y === q.y && q.l.tex) { const t = new THREE.Texture(q.img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = false; this.e.renderer.copyTextureToTexture(t, q.l.tex, null, new THREE.Vector2(q.x % N * T, q.y % N * T)); t.dispose(); q.s.state = 2 } q.img.close() } // one upload per frame
+    this.turn = (this.turn + 1) % 3; const q = hold || glide && this.turn ? undefined : this.queue.shift(); if (q) { if (this.body.def.id === q.id && q.s.x === q.x && q.s.y === q.y && q.l.tex) { const t = new THREE.Texture(q.img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = false; this.e.renderer.copyTextureToTexture(t, q.l.tex, null, new THREE.Vector2(q.x % N * T, q.y % N * T)); t.dispose(); q.s.state = 2 } q.img.close() } // one upload per frame
   }
   private load(id: string, k: number, l: Level, s: Slot) {
     const x = s.x, y = s.y, mine = () => this.body?.def.id === id && s.x === x && s.y === y; s.state = 1; this.loading++

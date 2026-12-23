@@ -60,7 +60,7 @@ export const bgFrag = `uniform samplerCube uEnv,uOld; uniform float uTx,uMix; va
 export const viewVert = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`
 export const viewFrag = `varying vec2 vUv; uniform sampler2D uLow,uHi; uniform float uF; void main(){ gl_FragColor=uF>=1.?texture2D(uHi,vUv):uF<=0.?texture2D(uLow,vUv):mix(texture2D(uLow,vUv),texture2D(uHi,vUv),uF); }`
 /** Schwarzschild black hole: every pixel's light path is integrated backwards. Lengths in horizon radii. */
-export const holeFrag = `precision highp sampler3D; uniform sampler3D uNoise; uniform samplerCube uEnv; uniform vec3 uCam; uniform mat3 uM; uniform float uT,uDisc,uTemp,uN,uAlpha,uS; varying vec3 vO;
+export const holeFrag = `precision highp sampler3D; uniform sampler3D uNoise; uniform samplerCube uEnv; uniform vec3 uCam; uniform mat3 uM; uniform float uT,uDisc,uTemp,uN,uAlpha,uS,uThin; varying vec3 vO;
 vec3 bb(float k){ k=clamp(k,1000.,30000.)/100.; vec3 c; c.r=k<66.?1.:1.2929*pow(k-60.,-.1332); c.g=k<66.?.39008*log(k)-.63184:1.1299*pow(k-60.,-.0755); c.b=k>66.?1.:k<19.?0.:.5432*log(k-10.)-1.1963; c=clamp(c,0.,1.5); return c*c; }
 vec4 disc(vec3 p,vec3 v){ float r=length(p.xz); if(r<3.||r>15.)return vec4(0.); float om=.7071/(r*sqrt(r)),an=atan(p.z,p.x); vec3 tg=vec3(-p.z,0.,p.x)/r; float be=sqrt(.5/(r-1.)); float g=sqrt(1.-1./r)*sqrt(1.-be*be)/(1.+be*dot(tg,v));
  float n=0.; for(int i=0;i<2;i++){ float ph=fract(uT*.02+float(i)*.5); float a=an-om*(ph-.5)*50.*4.; vec2 q=vec2(cos(a),sin(a))*r; float w=1.-abs(ph*2.-1.); n+=w*(texture(uNoise,vec3(q*.045,r*.16+float(i)*.4)).r*.55+texture(uNoise,vec3(q*.12,r*.5+float(i)*.7)).r*.45); }
@@ -70,7 +70,7 @@ void main(){ vec3 d=normalize(uM*vO),o=uCam; float r0=length(o); vec3 er=o/r0; f
  const float RS=45.;
  if(b>30.||(tc<0.&&r0>RS)){ float al=(1./b)*(1.+tc/r0)*1.0; v=normalize(d-bh*tan(min(al,.6))); }
  else { vec3 p=o; if(r0>RS){ p=o+d*(tc-sqrt(RS*RS-b*b)); v=normalize(d-bh*(1./b)*(tc/r0-sqrt(RS*RS-b*b)/RS)); } vec3 hv=cross(p,v); float h2=dot(hv,hv);
-  for(float i=0.;i<uN;i++){ float r=length(p); if(r<1.01){dead=true;break;} if(r>RS&&dot(p,v)>0.)break; float dt=clamp(r*.11*uS,.03,6.); if(r<5.)dt=min(dt,(.06+.085*abs(r-1.5))*uS); if(uDisc>0.)dt=min(dt,.12*uS+.9*abs(p.y)+max(0.,r-15.)*.3);
+  for(float i=0.;i<uN;i++){ float r=length(p); if(r<1.01){dead=true;break;} if(r>RS&&dot(p,v)>0.)break; float dt=clamp(r*.11*uS,.03,6.); if(r<5.)dt=min(dt,(.06+.085*abs(r-1.5))*uS); if(uThin>0.)dt=min(dt,.12*uS+.9*abs(p.y)+max(0.,r-15.)*.3);
    vec3 a=-1.5*h2*p/pow(r,5.); vec3 vm=v+a*dt*.5; vec3 pn=p+vm*dt; float rn=length(pn); vec3 an=-1.5*h2*pn/pow(rn,5.); v=vm+an*dt*.5;
    if(uDisc>0.&&p.y*pn.y<0.){ vec3 hp=mix(p,pn,p.y/(p.y-pn.y)); vec4 e=disc(hp,normalize(v)); col+=e.rgb*A; A*=1.-e.a; if(A<.02)break; } p=pn; }
   if(!dead&&length(p)<2.2&&dot(p,v)<0.)dead=true; v=normalize(v); float rr=length(p); if(!dead)v=normalize(v-bh*0.+(-normalize(p-v*dot(p,v)+1e-6))*(1.-abs(dot(p,v))/rr)/max(b,2.6)); }

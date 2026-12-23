@@ -5,9 +5,13 @@ import { DEEP, DEEP_DETAILS, EVENTS, Ev, RS_SUN } from '../data/deep'
 import { DAY_MAX, DAY_MIN, YG, lookback, zOf } from '../sim/cosmos'
 import { CONSTELLATIONS, DETAILS, STAR_NOTES, starType } from '../data/details'
 import { Entry, Story, entries } from '../data/stories'
+import { TOURS } from '../data/tours'
 import { derive, lightTime } from '../data/physics'
 import { Era, ageOf, eraOf } from '../data/epochs'
 import { DEM_BODIES } from '../engine/terrain'
+import { SHOTS } from '../data/ground'
+import { PHOTOS, thumbUrl } from '../data/missions'
+import { Pano, shotDate } from './Pano'
 import { FLIGHTS } from '../data/flights'
 import { PLACE_BODIES, PLACE_TYPES, Place, VEILED, isEarthly, loadPlaces, placeName } from '../data/places'
 import type { ShipId } from '../sim/voyage'
@@ -50,25 +54,29 @@ export function App() {
 }
 
 function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) => void }) {
-  const v = useSyncExternalStore(e.subscribe, e.getView), [trip, setTrip] = useState<string | null>(null), [menu, setMenu] = useState(false), [credits, setCredits] = useState(false), [news, setNews] = useState(false), [fresh, setFresh] = useState(() => { try { return SEEN() !== __VERSION__ } catch { return false } }), [eras, setEras] = useState(false)
+  const v = useSyncExternalStore(e.subscribe, e.getView), [trip, setTrip] = useState<string | null>(null), [menu, setMenu] = useState(false), [credits, setCredits] = useState(false), [news, setNews] = useState(false), [fresh, setFresh] = useState(() => { try { return SEEN() !== __VERSION__ } catch { return false } }), [eras, setEras] = useState(false), [tours, setTours] = useState(false), [shot, setShot] = useState<string | null>(null), closeShot = useCallback(() => setShot(null), []), pano = v.tour ? v.tour.shot : shot ?? undefined, film = !!v.film || !!v.tour
+  // in a tour a photograph fades away, over the next scene already on its way; while it covers everything the scene is not drawn
+  const [held, setHeld] = useState<string>(), bye = v.tour && !pano ? held : undefined
+  useEffect(() => { e.photo = false; const h = setTimeout(() => { setHeld(pano); e.photo = !!pano }, 700); if (pano) setHeld(pano); return () => { clearTimeout(h); e.photo = false } }, [pano, e])
   const [info, setInfo] = useState(() => (store.get('info') ?? (innerWidth <= 760 ? '0' : '1')) === '1'), showInfo = (x: boolean) => { setInfo(x); store.set('info', x ? '1' : '0'); if (x) openPad(false) }
   const [padBtn, setPadBtn] = useState(() => (store.get('padBtn') ?? (matchMedia('(pointer:coarse)').matches ? '1' : '0')) === '1'), [pad, setPad] = useState(() => store.get('pad') === '1'), openPad = (x: boolean) => { setPad(x); store.set('pad', x ? '1' : '0'); if (x && info) { setInfo(false); store.set('info', '0') } }
   const flying = v.voyage?.state === 'flying', arrived = v.voyage?.state === 'arrived'
   const go = (id: string) => { setTrip(null); e.flyTo(id) }
   const piloting = !!v.pilot, startPilot = () => { setTrip(null); e.sound.unlock(); e.pilot() }, sound = (x: boolean) => { store.set('sound', x ? '1' : '0'); e.setSound(x) }
+  e.onShot = setShot
   e.onPick = id => { if (!flying) { if (trip !== null) setTrip(id); else go(id) } }
   const planning = trip !== null && !v.voyage, inFlight = !!v.voyage && !!v.ship || piloting
-  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, v.film ? -.2 : planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || v.film || !info ? 0 : -.08, piloting ? -.17 : inFlight || v.film ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, piloting, info, eras, e, !!v.film])
+  useEffect(() => { const f = () => { const m = innerWidth <= 760; if (m) e.frame(0, film ? -.2 : planning ? -.28 : inFlight ? -.1 : eras ? -.19 : info ? -.24 : -.04); else e.frame(planning ? .13 : inFlight || film || !info ? 0 : -.08, piloting ? -.17 : inFlight || film ? -.1 : eras ? -.14 : 0) }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [planning, inFlight, piloting, info, eras, e, film])
   const openTrip = (dest: string) => { e.sound.unlock(); setTrip(dest === v.focus ? (v.focus === 'proxima' ? 'sun' : 'proxima') : dest); e.park(e.ship?.id ?? 'torch') }
   const closeTrip = () => { setTrip(null); e.leaveShip() }
-  useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else if (v.film) e.pauseFilm(); else e.toggleTime() } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (v.film) e.stopFilm(); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
+  useEffect(() => { const k = (x: KeyboardEvent) => { if (piloting) { if (x.key === 'Escape') { setMenu(false); setCredits(false) } return } if ((x.target as HTMLElement).closest('input,select,button')) { if (x.key !== 'Escape') return } if (x.key === ' ') { x.preventDefault(); if (flying) e.togglePause(); else if (v.tour) e.pauseTour(); else if (v.film) e.pauseFilm(); else e.toggleTime() } if (x.key === 'Escape') { setMenu(false); setCredits(false); setEras(false); if (film) e.stopFilm(); if (trip !== null) closeTrip() } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) })
   return <>
-    {padBtn && pad && !info && !eras && !piloting && trip === null && !v.voyage && !v.film && <Pad e={e} lang={lang} />}
-    {!flying && !piloting && trip === null && <Finder e={e} v={v} lang={lang} go={go} />}
+    {padBtn && pad && !info && !eras && !piloting && trip === null && !v.voyage && !film && <Pad e={e} lang={lang} />}
+    {!flying && !piloting && trip === null && <Finder e={e} v={v} lang={lang} go={go} tours={() => setTours(true)} />}
     {v.gone && !v.voyage && <div className="panel gone" role="status"><p>{t(lang, 'gone', nm(e, v.focus, lang))}</p><Tales e={e} id={v.focus} lang={lang} /></div>}
     <div className="tools">
       <div className="seg" role="group" aria-label={t(lang, 'language')}>{(['it', 'en'] as Lang[]).map(l => <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
-      {padBtn && !piloting && trip === null && !v.voyage && !v.film && <button className="btn icon" aria-pressed={pad && !info} title={t(lang, 'pad')} aria-label={t(lang, 'pad')} onClick={() => openPad(!(pad && !info))}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M9.8 4.7 12 2.5l2.2 2.2M9.8 19.3l2.2 2.2 2.2-2.2M4.7 9.8 2.5 12l2.2 2.2M19.3 9.8l2.2 2.2-2.2 2.2" /></svg></button>}
+      {padBtn && !piloting && trip === null && !v.voyage && !film && <button className="btn icon" aria-pressed={pad && !info} title={t(lang, 'pad')} aria-label={t(lang, 'pad')} onClick={() => openPad(!(pad && !info))}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M9.8 4.7 12 2.5l2.2 2.2M9.8 19.3l2.2 2.2 2.2-2.2M4.7 9.8 2.5 12l2.2 2.2M19.3 9.8l2.2 2.2-2.2 2.2" /></svg></button>}
       <button className={'btn' + (fresh ? ' fresh' : '')} aria-expanded={menu} onClick={() => setMenu(!menu)}>{t(lang, 'settings')}</button>
       {menu && <div className="panel menu">
         <label><input type="checkbox" checked={v.labels} onChange={x => e.set({ labels: x.target.checked })} />{t(lang, 'labels')}</label>
@@ -85,10 +93,12 @@ function Hud({ e, lang, setLang }: { e: Engine; lang: Lang; setLang: (l: Lang) =
     {trip !== null && !v.voyage && <Planner e={e} v={v} lang={lang} dest={trip} setDest={setTrip} close={closeTrip} launched={() => setTrip(null)} pilot={startPilot} />}
     {v.pilot && <Pilot e={e} v={v} lang={lang} auto={() => openTrip(v.pilot!.aim ?? v.focus)} />}
     {v.voyage && (flying || arrived && v.ship) && <Flight e={e} v={v} lang={lang} go={go} pilot={startPilot} />}
-    {v.film && <Film e={e} v={v} lang={lang} />}
-    {!v.film && !v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
-    {!v.film && !flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
+    {(pano ?? bye) && <Pano id={(pano ?? bye)!} bye={!pano} lang={lang} tour={!!v.tour} close={closeShot} show={setShot} />}
+    {v.tour ? <Guide e={e} v={v} lang={lang} more={() => setTours(true)} /> : v.film && <Film e={e} v={v} lang={lang} />}
+    {!film && !v.ship && trip === null && <Card key="card" eras={eras} e={e} v={v} lang={lang} travel={openTrip} open={info} setOpen={showInfo} />}
+    {!film && !flying && trip === null && !v.ship && <Time e={e} v={v} lang={lang} open={eras} setOpen={setEras} />}
     {credits && <Credits lang={lang} close={() => setCredits(false)} />}
+    {tours && <Tours e={e} lang={lang} close={() => setTours(false)} play={id => { setTours(false); setEras(false); setMenu(false); e.playTour(id) }} />}
     {news && <News lang={lang} close={() => setNews(false)} />}
   </>
 }
@@ -99,7 +109,7 @@ const pickAny = (e: Engine) => { const D = e.deep, r = Math.random(), any = (n: 
 const low = new WeakMap<string[], string[]>()
 /** Case-insensitive search in a catalogue's name list. */
 const find = (names: string[] | undefined, k: string, n: number) => { if (!names || k.length < 2) return []; let l = low.get(names); if (!l) low.set(names, l = names.map(s => s.toLowerCase())); const out: number[] = []; for (let i = 0; i < l.length && out.length < n; i++) if (l[i].includes(k)) out.push(i); return out }
-function Finder({ e, v, lang, go }: { e: Engine; v: View; lang: Lang; go: (id: string) => void }) {
+function Finder({ e, v, lang, go, tours }: { tours: () => void; e: Engine; v: View; lang: Lang; go: (id: string) => void }) {
   const [s, setS] = useState(''), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
   useEffect(() => { const f = (x: PointerEvent) => { if (!box.current?.contains(x.target as Node)) setOpen(false) }; addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f) }, [])
   const pick = (id: string) => { setOpen(false); setS(''); (document.activeElement as HTMLElement)?.blur(); go(id) }, k = s.trim().toLowerCase()
@@ -113,7 +123,7 @@ function Finder({ e, v, lang, go }: { e: Engine; v: View; lang: Lang; go: (id: s
   const px = (b: { id: string }) => b.id.startsWith('proxima')
   return <div className="finder" ref={box} onKeyDown={x => { if (x.key === 'Escape') setOpen(false); if (x.key === 'Enter' && (x.target as HTMLElement).tagName === 'INPUT' && k) { if (bodies[0]) pick(bodies[0].id); else if (deep[0]) pick(deep[0].id); else if (stars[0]) pick(e.ensureStar(stars[0])); else if (hip > 0) pick(e.ensureStar(e.starRec(hip))); else if (sys[0] !== undefined) pick(D.ensureSystem(sys[0])); else if (gals[0] !== undefined) pick(D.ensureGalaxy(gals[0])); else if (qsos[0] !== undefined) pick(D.ensureQuasar(qsos[0])); else if (spots[0]) goPlace(...spots[0]) } }}>
     <input type="search" value={s} placeholder={t(lang, 'search')} aria-label={t(lang, 'search')} onFocus={() => setOpen(true)} onChange={x => { setS(x.target.value); setOpen(true) }} />
-    <div className="scales" role="group" aria-label={t(lang, 'scales')}>{SCALES.map(([n, id, d]) => <button key={n} className="btn" onClick={() => { setOpen(false); e.flyTo(id, d) }}>{t(lang, n)}</button>)}<button className="btn" disabled={!v.cat} onClick={() => { setOpen(false); go(pickAny(e)) }}>{t(lang, 'surprise')}</button></div>
+    <div className="scales" role="group" aria-label={t(lang, 'scales')}><button className="btn tourbtn" onClick={() => { setOpen(false); tours() }}>{t(lang, 'tours')}</button>{SCALES.map(([n, id, d]) => <button key={n} className="btn" onClick={() => { setOpen(false); e.flyTo(id, d) }}>{t(lang, n)}</button>)}<button className="btn" disabled={!v.cat} onClick={() => { setOpen(false); go(pickAny(e)) }}>{t(lang, 'surprise')}</button></div>
     {open && <div className="panel list">{group('holes', of('hole'))}{group('galaxies', of('galaxy'))}{group('nebulae', of('nebula'))}{group('solar', bodies.filter(b => !px(b)))}{group('proximaSys', bodies.filter(px))}
       {(stars.length > 0 || hip > 0) && <section><h3>{t(lang, 'nearStars')}</h3>{stars.map(x => <button key={x.i} onClick={() => pick(e.ensureStar(x))}><span>{x.n}</span><small>{fmtDist(lang, Math.hypot(...x.p) * 3.0856775814913673e13)}</small></button>)}{hip > 0 && <button onClick={() => pick(e.ensureStar(e.starRec(hip)))}><span>HIP {hm![1]}</span><small>{t(lang, 'star')}</small></button>}</section>}
       {sys.length > 0 && <section><h3>{t(lang, 'worlds')}</h3>{sys.map(i => <button key={i} onClick={() => pick(D.ensureSystem(i))}><span>{D.sys[i][0]}</span><small>{D.sys[i][7].length} {t(lang, D.sys[i][7].length === 1 ? 'exo' : 'exos').toLowerCase()}</small></button>)}</section>}
@@ -171,7 +181,7 @@ function Card({ e, v, lang, travel, open, setOpen, eras }: { eras: boolean; e: E
   const kids = [...e.bodies.values()].filter(o => o.def.parent === d.id && (d.kind === 'star' && d.id !== 'sun' || d.kind === 'hole')), core: Record<string, string> = { milkyway: 'sgra', m87: 'm87bh', sgra: 'milkyway', m87bh: 'm87' }
   return <article className={'panel card' + (eras ? ' under' : '')}><header><button className="btn hide" aria-expanded onClick={() => setOpen(false)}>{t(lang, 'hideInfo')}</button><h1 className={d.name[lang].length > 18 ? 'long' : ''}>{d.name[lang]}</h1><p>{t(lang, d.kind)}{d.hypo && <em>{t(lang, 'hypo')}</em>}</p></header>
     <div className="seg tabs" role="group">{(['tabInfo', 'tabData', 'tabPlaces'] as const).slice(0, places ? 3 : 2).map((k, i) => <button key={k} aria-pressed={tb === i} onClick={() => setTab(i)}>{t(lang, k)}</button>)}</div>
-    <div className="scroll" key={d.id + tb} tabIndex={0}>{tb === 2 ? <Places e={e} id={d.id} lang={lang} off={v.gone} /> : tb === 0 ? <>{era && <EraNote era={era} lang={lang} />}<p className="lead">{lead}</p>{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}{FLIGHTS[d.id] && <section><h2>{t(lang, 'flights')}</h2><p className="note">{t(lang, 'flightsNote')}</p><ul className="places">{FLIGHTS[d.id].map(f => <li key={f.name.en}><button disabled={v.gone} onClick={() => e.flyLow(d.id, f)}><b>{f.name[lang]}</b><small>{f.text[lang]}</small></button></li>)}</ul></section>}</>
+    <div className="scroll" key={d.id + tb} tabIndex={0}>{tb === 2 ? <Places e={e} id={d.id} lang={lang} off={v.gone} /> : tb === 0 ? <>{era && <EraNote era={era} lang={lang} />}<p className="lead">{lead}</p>{PHOTOS.some(p => p.body === d.id) && <section><h2>{t(lang, 'photos')}</h2><div className="thumbs">{PHOTOS.filter(p => p.body === d.id).map(p => <button key={p.id} onClick={() => e.onShot(p.id)}><img src={thumbUrl(p)} alt="" width="112" height="75" loading="lazy" /><span>{p.name[lang]}</span></button>)}</div></section>}{(kids.length > 0 || core[d.id]) && <section><h2>{t(lang, kids.length && d.kind === 'star' ? 'planetsOf' : 'goTo')}</h2><div className="kids">{(core[d.id] ? [e.bodies.get(core[d.id])!] : kids).map(o => <button key={o.def.id} className="btn" onClick={() => e.flyTo(o.def.id)}>{o.def.name[lang]}</button>)}</div></section>}{host && host.id !== 'sun' && host.kind !== 'planet' && <p className="kids"><button className="btn" onClick={() => e.flyTo(host.id)}>{host.name[lang]}</button></p>}{texts.map(([k, s]) => <section key={k}><h2>{t(lang, k)}</h2><p>{s}</p></section>)}{FLIGHTS[d.id] && <section><h2>{t(lang, 'flights')}</h2><p className="note">{t(lang, 'flightsNote')}</p><ul className="places">{FLIGHTS[d.id].map(f => <li key={f.name.en}><button disabled={v.gone} onClick={() => e.flyLow(d.id, f)}><b>{f.name[lang]}</b><small>{f.text[lang]}</small></button></li>)}</ul></section>}{SHOTS.some(s => s.body === d.id) && <section><h2>{t(lang, 'shots')}</h2><p className="note">{t(lang, 'shotsNote')}</p><ul className="places">{SHOTS.filter(s => s.body === d.id).map(s => <li key={s.id}><button disabled={v.gone} onClick={() => e.visitShot(s)}><b>{s.mission[lang]}</b><small>{s.name[lang]}<br />{shotDate(s, lang)}</small></button></li>)}</ul></section>}</>
       : groups.filter(g => g[1].length).map(([k, r]) => <section key={k}><h2>{t(lang, k)}</h2><dl>{r.map(([n, c]) => <div key={n}><dt>{t(lang, n)}</dt><dd>{c}</dd></div>)}</dl></section>)}</div>
     {!v.gone && <Tales e={e} id={d.id} lang={lang} />}<button className="go" disabled={v.gone} onClick={() => travel(d.id)}>{t(lang, 'travel')}</button></article>
 }
@@ -298,6 +308,7 @@ function Credits({ lang, close }: { lang: Lang; close: () => void }) {
   const A = ({ h, c }: { h: string; c: string }) => <a href={h} target="_blank" rel="noreferrer">{c}</a>
   return <dialog ref={ref} className="panel credits" onClose={close}><h2>{t(lang, 'credits')}</h2><ul>
     <li><A h="https://www.solarsystemscope.com/textures/" c="Solar System Scope" />, CC BY 4.0: {it ? 'mappe di Sole, pianeti, Luna, pianeti nani, anelli e Via Lattea (convertite e, per la Via Lattea, elaborate)' : 'maps of the Sun, planets, Moon, dwarf planets, rings and Milky Way (converted and, for the Milky Way, processed)'}</li>
+    <li>{it ? 'Foto delle missioni e dal suolo' : 'Mission photos and photos from the ground'}: <A h="https://images.nasa.gov" c="NASA Image and Video Library" />, <A h="https://esahubble.org/copyright/" c="ESA/Hubble" />, <A h="https://esawebb.org/copyright/" c="ESA/Webb" /> {it ? 'ed' : 'and'} <A h="https://www.eso.org/public/outreach/copyright/" c="ESO" /> {it ? '(CC BY 4.0, ridotte di dimensione)' : '(CC BY 4.0, reduced in size)'}; {it ? 'autore e pagina originale sono indicati accanto a ogni foto. L’uso non implica l’approvazione di questi enti.' : 'the author and the original page are given beside each photo. Their use does not imply endorsement by these organisations.'}</li>
     <li>{it ? 'Dettaglio da vicino, pubblico dominio' : 'Close-up detail, public domain'}: <A h="https://earthdata.nasa.gov/gibs" c="NASA GIBS, Blue Marble" /> {it ? '(Terra)' : '(Earth)'}, <A h="https://trek.nasa.gov/moon/" c="NASA Moon Trek, LRO WAC" /> {it ? '(Luna)' : '(Moon)'}, <A h="https://trek.nasa.gov/mars/" c="NASA Mars Trek / USGS, Viking" /> {it ? '(Marte)' : '(Mars)'}, <A h="https://trek.nasa.gov/mercury/" c="NASA Mercury Trek, MESSENGER MDIS" /> {it ? '(Mercurio)' : '(Mercury)'}, <A h="https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_140m" c="NASA/JPL/DLR Dawn FC, USGS" /> {it ? '(Cerere, anche mappa di base)' : '(Ceres, base map too)'}, <A h="https://astrogeology.usgs.gov/search" c="USGS Astrogeology, Galileo / Voyager / Cassini / New Horizons" /> {it ? '(Io, Ganimede, Callisto, Encelado, Plutone, Caronte)' : '(Io, Ganymede, Callisto, Enceladus, Pluto, Charon)'}; {it ? 'colori adattati alle mappe di base' : 'colours matched to the base maps'}</li>
     <li>{it ? 'Altezze per il volo radente, pubblico dominio' : 'Heights for low flight, public domain'}: <A h="https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m" c="NASA LRO LOLA / USGS" /> {it ? '(Luna)' : '(Moon)'}, <A h="https://astrogeology.usgs.gov/search/map/mars_mgs_mola_dem_463m" c="NASA MGS MOLA / USGS" /> {it ? '(Marte)' : '(Mars)'}, <A h="https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m" c="NASA MESSENGER / USGS" /> {it ? '(Mercurio)' : '(Mercury)'}, <A h="https://www.ncei.noaa.gov/products/etopo-global-relief-model" c="NOAA ETOPO 2022" /> {it ? '(Terra, terre e fondali)' : '(Earth, land and sea floor)'}</li>
     <li>{it ? 'Nomi dei luoghi, pubblico dominio' : 'Place names, public domain'}: <A h="https://planetarynames.wr.usgs.gov" c="IAU/USGS Gazetteer of Planetary Nomenclature" />, <A h="https://www.naturalearthdata.com" c="Natural Earth" /> {it ? '(Terra)' : '(Earth)'}</li>
@@ -334,4 +345,20 @@ function Pad({ e, lang }: { e: Engine, lang: Lang }) {
     <div className="side"><Stick label={t(lang, 'padMove')} on={(x, y) => { p.move = [x, y] }} /><div className="keys"><Hold label={t(lang, 'zoomIn')} on={x => { p.zoom = x ? 1 : 0 }}>+</Hold><Hold label={t(lang, 'zoomOut')} on={x => { p.zoom = x ? -1 : 0 }}>−</Hold></div></div>
     <div className="side"><div className="keys"><Hold label={t(lang, 'rollL')} on={x => { p.roll = x ? -1 : 0 }}>⟲</Hold><Hold label={t(lang, 'rollR')} on={x => { p.roll = x ? 1 : 0 }}>⟳</Hold><button className="btn" aria-label={t(lang, 'level')} title={t(lang, 'level')} onClick={() => e.level()}>⊙</button></div><Stick label={t(lang, 'padLook')} on={(x, y) => { p.look = [x, y] }} /></div>
   </div>
+}
+
+/** The list of guided tours. */
+function Tours({ e, lang, close, play }: { e: Engine; lang: Lang; close: () => void; play: (id: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null), list = useMemo(() => TOURS.map(x => { const c = e.tourChapters(x.id); return { x, n: c.length, min: Math.max(1, Math.round((c.reduce((a, y) => a + y.sec, 0) + x.stops.length * 3) / 60)) } }), [e]); useEffect(() => { ref.current?.showModal() }, [])
+  return <dialog ref={ref} className="panel credits news tours" onClose={close}><header><h2>{t(lang, 'tours')}</h2><button className="btn" aria-label={t(lang, 'close')} title={t(lang, 'close')} onClick={() => ref.current?.close()}>✕</button></header><p>{t(lang, 'toursNote')}</p>
+    {list.map(({ x, n, min }) => <button key={x.id} className="tour" onClick={() => play(x.id)}><b>{x.name[lang]}</b><small>{t(lang, 'tourLen', String(n)).replace('{y}', String(min))}</small><span>{x.text[lang]}</span></button>)}</dialog>
+}
+/** Commentary and controls of the tour under way. The screen is kept awake while it runs. */
+function Guide({ e, v, lang, more }: { e: Engine; v: View; lang: Lang; more: () => void }) {
+  const r = v.tour!, c = r.ch[r.i], d = fmtDate(lang, v.day), on = !r.paused && !r.done
+  useEffect(() => { if (!on) return; let w: { release: () => Promise<void> } | null = null, off = false; const ask = () => { if (document.visibilityState === 'visible') (navigator as any).wakeLock?.request('screen').then((x: any) => { if (off) x.release(); else w = x }, () => {}) }; ask(); document.addEventListener('visibilitychange', ask); return () => { off = true; document.removeEventListener('visibilitychange', ask); w?.release().catch(() => {}) } }, [on])
+  return <section className="panel flight film" aria-label={r.name[lang]}><header><h2>{r.name[lang]}</h2><p>{t(lang, 'tourAt', String(r.i + 1)).replace('{y}', String(r.ch.length))}</p><p className="when"><b>{d.date}</b></p></header>
+    <div className="tale" aria-live="polite"><h3>{c.name[lang]}{c.est && <small>{t(lang, 'tourEst')}</small>}</h3><p>{c.text[lang]}</p></div>
+    <progress value={r.f} max={1} aria-label={t(lang, 'progress')} />
+    <div className="acts"><button className="btn" onClick={() => e.pauseTour()}>{t(lang, r.done ? 'replay' : r.paused ? 'resume' : 'pause')}</button><button className="btn" disabled={!r.i} onClick={() => e.tourGo(r.i - 1)}>{t(lang, 'back')}</button><button className="btn" disabled={r.i === r.ch.length - 1} onClick={() => e.tourGo(r.i + 1)}>{t(lang, 'forward')}</button>{r.done && <button className="go" onClick={more}>{t(lang, 'otherTours')}</button>}<button className="btn" onClick={() => e.stopTour()}>{t(lang, 'close')}</button></div></section>
 }

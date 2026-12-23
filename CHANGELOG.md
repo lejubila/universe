@@ -2,6 +2,40 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.23.0] - 2026-12-23
+
+### Added
+- Real pictures of galaxies and nebulae: 18 photographs by Hubble, Webb and the telescopes of ESO, from Andromeda and the Magellanic Clouds to the Whirlpool, the Sombrero, the Cartwheel and the Ring and Helix nebulae. Find them in each card, beside the app's own reconstruction.
+- The two images of black holes made by the Event Horizon Telescope, M87* and Sagittarius A*, in their cards and in the Black holes tour.
+- The ground of Titan seen by Huygens, also in the tour of the moons, a close view of Rhea by Cassini, and the volcano Maat Mons on Venus, computed from Magellan's radar data.
+
+### Changed
+- When a film of a birth or an end starts in another age, the view dissolves into it instead of cutting. In the tours, photographs fade in and out too.
+- Sharper maps of a planet or moon now melt into view instead of replacing the old picture at once, and a tour gets the next stop ready in advance.
+- The tour of the moons visits Saturn as it is today before telling how its rings were born.
+
+### Fixed
+- Low flights in the tours now move smoothly: a slow glide over the land was taken for a still view and drawn only twice a second.
+- Automatic resolution now reacts when only some frames are late, which was already felt as a stutter, and keeps its level through a tour instead of starting over at every world.
+- Large maps and heights reach the graphics card a little at a time, without freezing the view.
+- Coming down to a low flight no longer freezes the view while the heights of the land are prepared.
+- Leaving a low flight for another world no longer flips the ground below from day to night at once.
+- The scene hidden behind a photograph is no longer drawn, so panoramas turn smoothly.
+- Black holes: the disc of Cygnus X-1 lights up gradually, and the growth of Sagittarius A* no longer stutters.
+
+## [0.22.0] - 2026-12-23
+
+### Added
+- Mission photos: 33 real pictures taken by probes and telescopes, from Mariner 10 to Juno, Webb and Artemis II, in the cards of 26 bodies: the Sun, the planets, moons, dwarf planets, four nebulae and the galaxy M87. Tap a thumbnail to open one, then zoom and slide. Each gives its date, author and source, and says when its colours are enhanced or added.
+- The guided tours show four of them: the plumes of Io, the jets of Enceladus, Saturn lit from behind, and the Pale Blue Dot.
+
+## [0.21.0] - 2026-12-23
+
+### Added
+- Guided tours: a new button under the search box opens six of them: Life and death of the Sun, From Earth to the edge of the universe, Story of the Earth, Great landscapes, The moons of Jupiter and Saturn, and Black holes. The view moves on its own and every stop has its comment; you can pause, skip or go back, and turn the view as you like. What is reconstructed or estimated is marked.
+- Photos from the ground: 18 real panoramas taken on the Moon by the Apollo astronauts and on Mars by landers and rovers, from Viking 1 to Perseverance. Find them in the card of the Moon and Mars, or tap an orange ring on the surface: the view goes there and the photo opens, ready to look around. The Great landscapes tour stops at two of them.
+- The screen stays on while a tour runs, on devices that allow it.
+
 ## [0.20.0] - 2026-12-22
 
 ### Added

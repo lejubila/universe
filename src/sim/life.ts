@@ -98,7 +98,7 @@ export interface HoleState { born: boolean; mass: number; disc: number; star: nu
 /** mass and disc relative to today's; star: the progenitor still shining; flash: the faint glow of the collapse. */
 const SGRA = [[SGRA_SEED, .023, 1], [-12.6, .09, 1], [-11, .35, 1], [-9, .72, 1], [-6, .93, 1], [0, 1, 1]]
 export function holeAt(id: string, g: number): HoleState {
-  if (id === 'cygx1') { const y = (g - CYGX1) / YR; return { born: y >= 0, mass: 1, star: y < 0 ? 1 : 0, flash: y < -.6 ? 0 : y < 0 ? smooth(-.6, 0, y) * .6 : Math.exp(-y / .25) * .6, disc: y < 0 ? 0 : smooth(40, 250, y) * .35 + smooth(1e4, 3e6, y) * .65 } }
+  if (id === 'cygx1') { const y = (g - CYGX1) / YR; return { born: y >= 0, mass: 1, star: y < 0 ? 1 : 0, flash: y < -.6 ? 0 : y < 0 ? smooth(-.6, 0, y) * .6 : Math.exp(-y / .25) * .6, disc: smooth(40, 3e6, y) } }
   if (id === 'sgra') { if (g < SGRA_SEED) return { born: false, mass: SGRA[0][1], disc: 0, star: 0, flash: 0 }
     const [m] = track(SGRA, g), early = 1 - smooth(-10, -7, g), fermi = Math.exp(-(((g - FERMI) / (.6 * MYR)) ** 2))
     return { born: true, mass: m, disc: smooth(SGRA_SEED, SGRA_SEED + .02, g) * (1 + early * 1.1 + fermi * 1.2), star: 0, flash: 0 } }
