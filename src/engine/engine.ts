@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { BODIES, BodyDef } from '../data/bodies'
-import { bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
+import { orbitTimes, bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
 import { AU, C, DAY, LY, PC, V3, add, clamp, cross, dot, eqToWorld, len, lerp, mul, norm, smooth, sub } from '../sim/units'
 import { ShipId, WORM_T, easeEnds, hopAt, moment, pathAt, phaseOf, pilotSpeed, totals, wormAt } from '../sim/voyage'
 import * as S from './shaders'
@@ -12,25 +12,29 @@ import { DeepSky, isVol, NebulaPass } from './deep'
 import type { Ev } from '../data/deep'
 import { DAY_MAX, DAY_MIN, ENGULF, SUN_LIFE, YG, ageOfDay, earthAt, sunAt } from '../sim/cosmos'
 import { BIRTHS, Birth, GROWN, holeAt, STAR_LIFE, StarLife, TRITON_END, exoBirth, galaxySize, guessLife, moonOrbit, nebSize, planetAt, saturnRing, starAt, swallowed, tritonOrbit } from '../sim/life'
-import { Story, storiesFor } from '../data/stories'
+import { PASSES, Story, storiesFor } from '../data/stories'
 import { Form, Genesis } from './genesis'
 import { Ship, makeShip } from './ships'
 import { Sound } from './sound'
 import { Surface, hasThird, hasTiles, tileUniforms } from './surface'
 import { DEM_BODIES, Dem, heightAt, loadDem, patchGeometry } from './terrain'
+import { Comet } from './comet'
+import { loadShape } from './shapes'
 import { OrbitLine } from './orbitLine'
 import { PLACE_BODIES, Place, loadPlaces, placeDir, placeName } from '../data/places'
 import { SHOTS, Shot, shotUrl } from '../data/ground'
 import { PICS } from '../data/missions'
 import { FLIGHTS, Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
-import { Chapter, Stop, TOURS, Tour, chapters, cutStory } from '../data/tours'
+import { Chapter, Stop, TOURS, Tour, chapters, cutStory, withoutPics } from '../data/tours'
 import { SHIP, ShipOutput } from './shipLayer'
 
 export type Quality = 'low' | 'med' | 'high'
 const YR = 31557600
 /** Planetary theories are only valid for some thousand years around now; far epochs reuse a representative configuration. */
 const orbOf = (day: number) => Math.abs(day) < 4e6 ? day : day % 36525
-export const RATES = [-1e8 * YR, -1e6 * YR, -1e3 * YR, -YR, -2592000, -86400, -3600, 0, 1, 60, 3600, 86400, 2592000, YR, 1e3 * YR, 1e6 * YR, 1e8 * YR]
+/** Maps changed after a browser may have stored them, for up to a week: a new address makes it fetch them again. */
+const REDONE: Record<string, string> = { bennu: '?2' }
+export const RATES = [-1e8 * YR, -1e6 * YR, -1e3 * YR, -100 * YR, -10 * YR, -YR, -2592000, -86400, -3600, 0, 1, 60, 3600, 86400, 2592000, YR, 10 * YR, 100 * YR, 1e3 * YR, 1e6 * YR, 1e8 * YR]
 /** Pixel ratio cap, MSAA samples, atmosphere steps, texture size (k). Phones get their own budget. */
 /** Low quality on a computer draws at most this many pixels, whatever the screen size. */
 /** Pixels drawn at low quality on a computer: gas clouds and galaxies cost much more per pixel than solid bodies. */
@@ -41,11 +45,11 @@ const PHONE: Record<Quality, Profile> = { low: { pr: 1, msaa: 0, steps: 8, tex: 
 export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv: number; s: string; c: string }
 export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; turn: 0 | 1 | 2; phase: 'acc' | 'brake' | 'cruise' | 'opening' | 'throat' | 'leaving' }
 export interface PilotView { v: number; rate: number; throttle: number; aim: string | null; near: string; alt: number }
-export interface FilmView { id: string; body: string; kind: 'birth' | 'end'; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean }
+export interface FilmView { id: string; body: string; kind: Story['kind']; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean }
 export interface TourView { id: string; name: Tour['name']; i: number; ch: Chapter[]; f: number; paused: boolean; done: boolean; shot?: string }
 export interface View { film: FilmView | null; tour: TourView | null; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
-export interface Body { dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
+export interface Body { shape?: THREE.BufferGeometry | null; comet?: Comet; dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
 interface Film { s: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number }
 interface Pilot { throttle: number; v: number; rate: number; aim: string | null; near: string; alt: number; st: V3; chase: THREE.Quaternion }
 interface Voyage { az?: number; ship: ShipId; dest: string; origin: string; D: number; dir: V3; P0: V3; P1: V3; off0: V3; off1: V3; O0: V3; O1: V3; day0: number; film: number; w: number; paused: boolean; done: boolean; avoid: V3 | null; q0: THREE.Quaternion; x: number; rem: number }
@@ -56,6 +60,7 @@ export function kToRgb(k: number): [number, number, number] {
   const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -.1332, g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -.0755, b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04
   return [f(r), f(g), f(b)]
 }
+const SMALL = new Set(['asteroid', 'comet', 'kbo'])
 const KNOWN: Record<string, [number, number]> = { Sirius: [1.711, 9940], 'Rigil Kentaurus': [1.2175, 5790], Toliman: [.859, 5260], Betelgeuse: [764, 3600], "Barnard's Star": [.187, 3195], Vega: [2.5, 9600], Rigel: [74, 12100], Antares: [680, 3660], Polaris: [46, 6015], Aldebaran: [45, 3900], Arcturus: [25.4, 4286], Procyon: [2.05, 6530], Altair: [1.8, 7700], Deneb: [203, 8525], Canopus: [71, 7400], Capella: [12, 4970], Pollux: [9, 4666], Spica: [7.5, 25300] }
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]), v3a = (v: THREE.Vector3): V3 => [v.x, v.y, v.z]
 /** The point an angle a (radians) away from unit vector t on a sphere, setting out at bearing az (degrees east of north). */
@@ -137,7 +142,7 @@ export class Engine {
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: sc }, uNorth: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(...def.color) }, uSunO: { value: new THREE.Vector3() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uOff: { value: def.off ?? 0 }, uBump: { value: def.bump ?? 0 }, uRocky: { value: def.rocky ?? 0 }, uGain: { value: def.gain ?? 1 }, uSunAng: { value: .005 }, uTime: { value: 0 }, uR: { value: def.R }, uRingR: { value: new THREE.Vector2(...(def.ring ?? [1, 2])) }, uSky: { value: new THREE.Vector3(.0035, .0045, .007) }, uSat: { value: def.sat ?? 1 }, uSeed: { value: def.seed ?? (def.id.charCodeAt(0) * 3.7 + def.id.length * 5.1) % 23 }, uBirth: { value: new THREE.Vector4() }, uLump: { value: 0 }, uClock: { value: 0 }, uRingK: { value: 1 }, uFade: { value: 1 }, uIce: { value: 0 }, uEra: { value: new THREE.Vector4(0, 1, 1, 1) } }
     // with real heights, real slopes replace the ones guessed from the map's shades
-    const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump && !DEM_BODIES.has(def.id)) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''
+    const defines: Record<string, string> = {}; if (def.id === 'earth') defines.EARTH = ''; if (def.proc) defines['PROC_' + def.proc.toUpperCase()] = ''; if (def.bump && !DEM_BODIES.has(def.id)) defines.BUMP = ''; if (def.ring) defines.RING = ''; if (def.rocky && !def.atmo) defines.AIRLESS = ''; if (def.young) defines.YOUNG = ''; if (def.reach) defines.SHAPE = ''
     const dem = DEM_BODIES.has(def.id); if (dem) { defines.DEM = defines.NTEX = ''; U.uNz = { value: noiseTable() }; Object.assign(U, { uDem: { value: null }, uDemSize: { value: new THREE.Vector2(1, 1) }, uDemK: { value: 0 }, uFog: { value: new THREE.Vector4() }, uFogH: { value: new THREE.Vector2(0, 10) }, uPc: { value: new THREE.Vector3(1, 0, 0) }, uPe1: { value: new THREE.Vector3(0, 1, 0) }, uPe2: { value: new THREE.Vector3(0, 0, 1) }, uRho: { value: .1 }, uLift: { value: 0 }, uCamO: { value: new THREE.Vector3() } }) }
     if (hasTiles(def.id)) { defines.HD = ''; if (hasThird(def.id)) defines.HD3 = ''; Object.assign(U, tileUniforms()) }
     const mat = new THREE.ShaderMaterial({ vertexShader: S.planetVert, fragmentShader: isStar ? S.sunFrag : S.planetFrag, uniforms: U, defines }), mesh = new THREE.Mesh(this.ball, mat); group.add(mesh)
@@ -189,7 +194,7 @@ export class Engine {
       if (d.deep) { if (d.kind === 'hole') { const hs = holeAt(d.id, g); b.form = { hole: hs }; d.R = b.R0! * hs.mass } if (d.deep.gal) d.R = b.R0! * (g > -.01 ? 1 : galaxySize(ageOfDay(this.day))); else if (d.deep.neb) d.R = b.R0! * Math.max(1e-3, nebSize(d.id, 2000 + this.day / 365.25)); b.gone = g < -13.55; continue }
       const h = this.bodies.get(this.starOf(d.id))!, hs = h.form?.star, solar = h.def.id === 'sun'
       if (b.birth === undefined) { b.birth = solar ? BIRTHS[d.id] ?? null : h.life ? exoBirth(h.life, b.R0! > 2.2e4) : null; b.eaten = solar ? ENGULF[d.id] ?? Infinity : this.eatenAt(h, b.orb?.a ?? d.dist ?? 1e99) }
-      const p = b.birth && !calm ? planetAt(b.birth, g) : GROWN; b.gone = h.gone || p.gone || g >= b.eaten! || !!hs?.sn && !solar || d.id === 'triton' && g > TRITON_END + .004; b.form = p === GROWN ? undefined : { planet: p }
+      const p = b.birth && !calm ? planetAt(b.birth, g) : GROWN; b.gone = h.gone || p.gone || d.since !== undefined && g < d.since || g >= b.eaten! || !!hs?.sn && !solar || d.id === 'triton' && g > TRITON_END + .004; b.form = p === GROWN ? undefined : { planet: p }
       d.R = b.R0! * p.size; const f = d.flat ?? [1, 1, 1], U = b.mat.uniforms; b.group.scale.set(d.R * f[0], d.R * f[1], d.R * f[2]); U.uR.value = d.R
       const a = b.orb?.a ?? (solar ? this.bodies.get(d.parent ?? d.id)!.def.dist : d.dist) ?? 1e12, heat = calm || !h.form ? 0 : 278 * ((h.def.R / 695700) ** 2 * (h.def.kelvin! / 5772) ** 4) ** .25 / Math.sqrt(a / AU), melt = b.birth?.gas || d.proc === 'gas' ? 0 : smooth(1000, 1700, heat) * (d.proc === 'lava' ? 0 : 1)
       U.uBirth.value.set(Math.max(p.molten, melt), 0, p.swarm * Math.min(1, p.size * 4), Math.max(p.bare, melt)); U.uLump.value = p.lump + (d.id === 'triton' ? .5 * smooth(TRITON_END - .06, TRITON_END + .004, g) : 0); U.uFade.value = p.air * (1 - melt); if (d.ring) U.uRingK.value = saturnRing(g)
@@ -202,13 +207,15 @@ export class Engine {
 
   // ---------------------------------------------------------------- films of births and ends
   private told = new Map<string, Story[]>()
-  stories(id: string): Story[] { let s = this.told.get(id); const b = this.bodies.get(id); if (s || !b) return s ?? []; s = storiesFor(b.def, b.R0!, b.def.kind === 'star' ? b.life ?? null : this.bodies.get(this.starOf(id))?.life ?? null, b.birth ?? null, b.eaten ?? Infinity); this.told.set(id, s); return s }
+  stories(id: string): Story[] { let s = this.told.get(id); const b = this.bodies.get(id); if (s || !b) return s ?? []; s = storiesFor(b.def, b.R0!, b.def.kind === 'star' ? b.life ?? null : this.bodies.get(this.starOf(id))?.life ?? null, b.birth ?? null, b.eaten ?? Infinity).concat(PASSES.filter(p => p.body === id)); this.told.set(id, s); return s }
   /** Plays a story: time and camera follow its chapters; the view can still be turned and zoomed. back = time speed to resume afterwards. */
   play(s: Story, back: number | null = null) {
     if (this.voy && !this.voy.done || !this.bodies.has(s.focus)) return; this.dissolve(); this.endFilm(); this.tween = null; this.rate = 0; this.day = s.steps[0].g * YG
     if (s.view === 'behind' && !this.bodies.get(s.focus)!.orb) { const id = this.bodies.get(s.focus)!.def.parent ?? s.focus, P = period(id); let bd = 1e99; for (let i = 0; i < 90; i++) { const o = P * i / 90, d = len(relPos(id, o)); if (d < bd) { bd = d; this.orb = o } } } else this.orb = orbOf(this.day)
     this.genesis.restart(); this.film = { s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.agedAt = 1e99; this.updateBodies(); this.flyTo(s.focus, s.steps[0].cam, true); const b = this.bodies.get(s.focus)!
-    if (b.def.deep) this.setOrbit(mul(norm(this.arrive(s.focus)), s.steps[0].cam)); else { let o = this.offset(), y = this.yaw; if (s.view === 'behind') { const d = sub(this.bodies.get(this.starOf(s.focus))!.pos, b.pos); y = Math.atan2(d[2], d[0]) + 2.5 } o = this.offset(y, s.view === 'behind' ? .1 : s.view === 'above' ? .42 : .3, s.steps[0].cam); this.setOrbit(o) } this.emit()
+    if (b.def.deep) this.setOrbit(mul(norm(this.arrive(s.focus)), s.steps[0].cam)); else if (s.view === 'orbit') { // from above its path, turned so that it rounds the Sun at the top, clear of the panel
+      const p = this.posAt(s.body, s.at * YG), n = norm(cross(p, this.posAt(s.body, s.at * YG + 20))), a = norm(p); this.film.k = this.w < this.h ? 1.75 : 1; this.setOrbit(mul(norm(add(mul(n, n[1] < 0 ? -.88 : .88), a, -.47)), s.steps[0].cam * this.film.k)) }
+    else { let o = this.offset(), y = this.yaw; if (s.view === 'behind') { const d = sub(this.bodies.get(this.starOf(s.focus))!.pos, b.pos); y = Math.atan2(d[2], d[0]) + 2.5 } o = this.offset(y, s.view === 'behind' ? .1 : s.view === 'above' ? .42 : .3, s.steps[0].cam); this.setOrbit(o) } this.emit()
   }
   /** The date is about to jump: a copy of the last picture lies over the new one and fades away. */
   private meltAt = -1
@@ -224,7 +231,7 @@ export class Engine {
   private runFilm(f: Film, dt: number) {
     const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) f.t += dt
     let i = 0, t = f.t; while (i < S.length && t >= S[i].sec) t -= S[i++].sec; if (i === S.length) { i--; t = S[i].sec; if (!f.done) { f.done = true; if (f.back !== null && !this.chain) { this.rate = f.back; this.day = f.s.end.g * YG; this.endFilm(); this.emit(); return } this.emit() } }
-    const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end; this.day = (a.g + (b.g - a.g) * k) * YG; this.orb += dt * (f.s.id === 'moon+birth' ? 1.1 : f.s.body === 'triton' ? .35 : f.s.view === 'behind' ? .002 : .025); let d = a.cam * (b.cam / a.cam) ** smooth(0, 1, k)
+    const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end; this.day = (a.g + (b.g - a.g) * k) * YG; if (f.s.view === 'orbit') this.orb = this.day; else if (!f.paused && this.bodies.get(this.focus)!.def.kind !== 'hole') this.orb += dt * (f.s.id === 'moon+birth' ? 1.1 : f.s.body === 'triton' ? .35 : f.s.view === 'behind' ? .002 : .025); let d = a.cam * (b.cam / a.cam) ** smooth(0, 1, k)
     const h = this.bodies.get(this.focus)!; if (h.def.kind === 'hole') { const m0 = holeAt(h.def.id, a.g), m1 = holeAt(h.def.id, b.g); if (m0.born && m0.mass !== m1.mass) d *= holeAt(h.def.id, this.day / YG).mass / (m0.mass * (m1.mass / m0.mass) ** smooth(0, 1, k)) * (1 - .3 * Math.min(1, Math.abs(Math.log(m1.mass / m0.mass))) * Math.sin(Math.PI * k) ** 2) } // the view backs off at the pace of a growing hole, coming a little closer halfway
     this.gDist = Math.max(d * f.k, this.minDist(this.focus))
   }
@@ -234,8 +241,11 @@ export class Engine {
   /** True while the tour itself moves the view: any other move ends the tour. */
   private guiding = false
   private filmOf = (of: string, id: string) => this.stories(of).find(s => s.id === id)
-  tourChapters(id: string) { return chapters(TOURS.find(t => t.id === id)!, this.filmOf) }
-  playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: TOURS.find(t => t.id === id)!, ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
+  /** Whether tours stop at photographs. */
+  pics = true
+  private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics ? t : withoutPics(t) }
+  tourChapters(id: string) { return chapters(this.tourOf(id), this.filmOf) }
+  playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
   stopTour() { this.endFilm(); this.emit() }
   pauseTour() { const t = this.tour; if (!t) return; if (t.done) { this.playTour(t.d.id); return } t.paused = !t.paused; if (this.film) this.film.paused = t.paused; this.emit() }
   /** Goes to a chapter: inside the film on screen, or to another stop. */
@@ -289,7 +299,7 @@ export class Engine {
   // ---------------------------------------------------------------- textures
   private texture(name: string): Promise<THREE.Texture> {
     let p = this.tex.get(name); if (p) return p
-    const file = `${import.meta.env.BASE_URL}textures/${name}.${name === 'saturn_ring' ? 'png' : 'webp'}`
+    const file = `${import.meta.env.BASE_URL}textures/${name}.${name === 'saturn_ring' ? 'png' : 'webp'}${REDONE[name.split('_')[0]] ?? ''}`
     p = fetch(file).then(r => { if (!r.ok) throw new Error(file); return r.blob() }).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(img => {
       const t = new THREE.Texture(img); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
       t.colorSpace = /clouds|normal|spec/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.needsUpdate = true; return t })
@@ -348,7 +358,7 @@ export class Engine {
   private groundAt(b: Body, off: V3, spread = 1) { if (!b.dem) return 0; const o = v3(off).applyQuaternion(b.q.clone().invert()).normalize(), f = b.def.flat ?? [1, 1, 1]
     return heightAt(b.dem, o.x, o.y, o.z, spread) + b.def.R * (1 / Math.hypot(o.x / f[0], o.y / f[1], o.z / f[2]) - 1) }
   /** Closest the camera may come; in low flight, 300 m over the highest ground nearby. */
-  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (this.bodies.get(id)!.dem && !this.onShip && !this.film) return d.R + this.ground(id) + .3; if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
+  private minDist(id: string) { const d = this.bodies.get(id)!.def, f = Math.max(...(d.flat ?? [1])); if (this.bodies.get(id)!.dem && !this.onShip && !this.film) return d.R + this.ground(id) + .3; if (isVol(d)) return d.R * (d.kind === 'galaxy' ? .002 : .02); if (d.kind === 'hole' || this.bodies.get(id)!.form?.star?.stage === 'hole') return d.R * 1.8; if (d.reach) return d.R * d.reach * 1.06 + .002; return d.R * f * (d.kind === 'star' ? 1.25 : (d.atmo?.top ?? 1) * 1.004 + .002) }
   private offset(y = this.yaw, p = this.pitch, d = this.dist): V3 { return [d * Math.cos(p) * Math.cos(y), d * Math.sin(p), d * Math.cos(p) * Math.sin(y)] }
   private lookQ(dir: V3) { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), v3(dir), new THREE.Vector3(0, 1, 0))); return q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.head)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookP + this.tilt, this.lookY, 0, 'YXZ'))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.roll)) }
   private setOrbit(o: V3) { const d = len(o); this.yaw = this.gYaw = Math.atan2(o[2], o[0]); this.pitch = this.gPitch = Math.asin(clamp(o[1] / d, -.999, .999)); this.dist = this.gDist = d; this.lookY = this.lookP = this.head = this.roll = 0; this.gaze = null }
@@ -356,6 +366,7 @@ export class Engine {
   private arrive(id: string): V3 {
     const b = this.bodies.get(id)!, d = b.def
     if (d.deep) { const hole = d.deep.hole, n: V3 = hole ? [0, Math.cos(hole.tilt), Math.sin(hole.tilt)] : d.deep.gal?.n ?? norm(add(mul(norm(d.deep.pos), -1), [0, 1, 0], .5)), u = norm(cross(n, Math.abs(n[0]) > .9 ? [0, 1, 0] : [1, 0, 0])); return hole ? mul(norm(add(u, n, hole.disc ? .17 : .4)), d.R * (hole.disc ? 26 : 13)) : d.kind === 'nebula' ? mul(norm(add(mul(norm(d.deep.pos), -1), [0, 1, 0], .12)), d.R * 2.5) : mul(norm(add(u, n, d.deep.gal!.type === 1 ? .4 : 1.05)), d.R * 2.9) }
+    if (d.reach) return this.sunny(id, 0)
     let y: number; const k = d.kind === 'star' ? 6 : d.ring ? 6.2 : 3.4
     if (d.kind === 'star') { const c = norm(sub(this.camPos, b.pos)); y = Math.atan2(c[2], c[0]) } else { const s = norm(sub(this.bodies.get(this.starOf(id))!.pos, b.pos)); y = Math.atan2(s[2], s[0]) + .75 }
     if (d.ring) { // sunlit side of the ring plane
@@ -363,11 +374,15 @@ export class Engine {
       return mul(norm(add(add(mul(p, .78), q, .62), n, Math.sign(h) * .3)), d.R * k) }
     return this.offset(y, .16, d.R * k)
   }
+  /** Small bodies: lit from one side at the date the view is heading for; a comet from afar is seen from the side, to show its tails. */
+  private sunny(id: string, dist: number): V3 { const d = this.bodies.get(id)!.def, s = norm(mul(this.posAt(id, this.tween?.day ?? this.day), -1)), y = Math.atan2(s[2], s[0]), far = !!d.comet && dist > 1e5
+    if (far) { const t = this.tween?.day ?? this.day, v = sub(this.posAt(id, t + .5), this.posAt(id, t - .5)), n = norm(cross(s, v)), up = n[1] < 0 ? mul(n, -1) : n, e = cross(s, up); return mul(norm(add(add(mul(up, .8), e, .6), s, .12)), dist) } // the dust spreads in the plane of the orbit: look down on it
+    return this.offset(y + .75, .2, dist || d.R * (this.w < this.h ? 3.7 : 2.9) * d.reach!) }
   private begin(dur: number) { this.shotWait = ''; const from = this.onShip ? 'ship' : this.focus, p = from === 'ship' ? this.shipPos : this.bodies.get(from)!.pos; this.trans = { k: 0, dur, from, off: sub(this.camPos, p), abs: this.camPos, q: this.cam.quaternion.clone() } }
   flyTo(id: string, dist = 0, film = false) {
     if (!this.bodies.has(id) || this.voy && !this.voy.done) return; if (!film) this.endFilm()
     const D = len(sub(this.bodies.get(id)!.pos, this.camPos)); this.begin(D > .1 * LY || dist > LY ? 7 : D > 1e6 ? 4.5 : 2.5); this.voy = null; this.endPilot(); this.rescale(id); if (id !== this.focus && !film && !this.bodies.get(id)!.def.deep) this.recover(); this.focus = id; this.onShip = false; const o = this.arrive(id); if (id === 'milkyway' && dist > 1e6 * LY && dist < 1e7 * LY) { const u = norm(this.posAt('andromeda', 0)), p = norm(cross(u, [0, 1, 0])); this.setOrbit(mul(norm(add(add(mul(u, -.8), p, -.5), [0, 1, 0], .3)), dist)) } // both large galaxies of the Local Group in view
-    else this.setOrbit(dist ? mul(norm(dist > LY || id === 'sun' ? [.62, .55, .56] : o), dist) : o); this.emit()
+    else if (this.bodies.get(id)!.def.reach) { const p = this.sunny(id, dist); this.setOrbit(p); if (this.w < this.h && dist > 1e5) { const t = v3(norm(this.posAt(id, this.tween?.day ?? this.day))).applyQuaternion(this.lookQ(mul(p, -1)).invert()); this.head = Math.atan2(-t.x, t.y) } } /* on a tall screen the tails point up */ else this.setOrbit( dist ? mul(norm(dist > LY || id === 'sun' ? [.62, .55, .56] : o), dist) : o); this.emit()
   }
   /** Nebulae and black holes cost more than planets: the resolution lost there is given back on leaving. */
   private rescale(id: string) { const a = this.bodies.get(this.focus)?.def.deep, b = this.bodies.get(id)!.def.deep; if (!a && b) this.fullScale = this.scale; else if (a && !b && this.scale < this.fullScale) { this.scale = this.fullScale; this.times = []; this.resize() } }
@@ -548,7 +563,8 @@ export class Engine {
     if (w) { w.k = Math.min(1, w.k + dt / 2.6); const s = w.k * w.k * (3 - 2 * w.k), p = w.a + (w.b - w.a) * s; this.day = Math.sinh(p) * 365.25 + this.day0; if (w.near) this.orb = this.day; if (w.k >= 1) { this.day = w.day; if (!w.keep) this.orb = orbOf(w.day); this.rate = w.rate; this.tween = null } return }
     const step = dt * this.rate / DAY, d = clamp(this.day + step, DAY_MIN, DAY_MAX); if (this.follow && !this.tour && step > 30 && !this.ship && !this.trans) for (const s of this.stories(this.focus)) { const g0 = s.steps[0].g * YG; if (g0 > this.day && g0 <= d && (s.end.g - s.steps[0].g) * YG < step / dt * 60) { this.play(s, this.rate); return } }
     if ((d === DAY_MIN || d === DAY_MAX) && this.rate) this.rate = 0; this.day = d
-    if (Math.abs(this.rate) > YR) this.orb += dt * 20 * Math.sign(this.rate); else if (Math.abs(d) < 4e6) this.orb = d; else this.orb += step // at cosmic speed orbits advance slowly, or planets would only flicker
+    const F = this.bodies.get(this.focus)!.def, far = Math.abs(this.rate) <= 10 * YR && Math.abs(d) < 4e6 && !this.onShip && (F.id === 'sun' || !F.deep && !F.parent && F.kind !== 'star' && period(F.id) > 4000) // ten years a second suits the outer planets and the comets, watched from the Sun or from one of them; anywhere else sunlight would flash
+    if (Math.abs(this.rate) > YR && !far) this.orb += dt * 20 * Math.sign(this.rate); else if (Math.abs(d) < 4e6) this.orb = d; else this.orb += step // at cosmic speed orbits advance slowly, or planets would only flicker
   }
   private day0 = (Date.now() - 946728000000) / 864e5
   /** Travels through time; passes through the epochs in between. */
@@ -560,7 +576,7 @@ export class Engine {
   /** A lowered resolution only serves motion: once the view has been still for half a second the full picture is drawn again, until the next move. */
   private settle(dt: number, fly: boolean) {
     const o = this.camOff, L = len(o) || 1, q = this.cam.quaternion, F = this.bodies.get(this.focus)!, near = F.dem && !this.onShip ? clamp((L - F.def.R - this.ground(this.focus, 0)) / L, 1e-6, 1) : 1, /* in low flight a few metres already move the picture */ a = [o[0] / L, o[1] / L, o[2] / L, Math.log(L), q.x, q.y, q.z, q.w, this.sx, this.sy, this.tilt].map(x => x * 1e4), f = this.focus + (this.onShip ? '+' : '')
-    const moved = f !== this.seenF || a.some((x, i) => !(Math.abs(x - this.seenV[i]) < (i < 4 ? near : 1))) || this.touching || !!this.trans || !!this.tween || fly || !!this.man || !!this.film && !this.film.paused && !this.film.done || Math.abs(this.rate) > 300 // about a tenth of a pixel; fast time moves the scene too
+    const moved = f !== this.seenF || a.some((x, i) => !(Math.abs(x - this.seenV[i]) < (i < 4 ? near : 1))) || this.touching || !!this.trans || !!this.tween || fly || !!this.man || !!this.film && !this.film.paused || /* at the end of a film the world goes on turning */ Math.abs(this.rate) > 300 // about a tenth of a pixel; fast time moves the scene too
     this.seenV = a; this.seenF = f; this.still = moved ? 0 : this.still + dt
     const want = this.adaptive && this.still > .5 && (this.scale < 1 || this.noMsaa); if (want === this.rest) return
     this.rest = want; this.times = []; this.samples(); this.resize()
@@ -588,16 +604,18 @@ export class Engine {
     this.since += dt; if (!live && this.since < .5) return false
     return true
   }
+  private tail = 0; private tailDay = 0 // the knots of a comet's tail drift with the date, but never so fast as to flicker
   private place(dt: number) {
+    this.tail = (this.tail + clamp(this.day - this.tailDay, -.2, .2) * 8) % 1e4; this.tailDay = this.day
     this.veil = 0; const f = this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360), inv = new THREE.Quaternion(), tmp = new THREE.Vector3(), da = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>; let i = 0
     for (const b of this.bodies.values()) {
       const d = b.def; b.rel = this.frel && d.id === this.relId ? this.frel : sub(b.pos, this.camPos); b.dist = len(b.rel); b.px = d.R / b.dist * f }
     for (const b of this.bodies.values()) {
-      const d = b.def; if (d.deep) continue; if (b.gone) { b.group.visible = false; if (b.ring) b.ring.visible = false; if (b.corona) b.corona.visible = false; if (b.orbit) b.orbit.visible = false; continue }
+      const d = b.def; if (d.deep) continue; if (b.gone) { b.group.visible = false; if (b.ring) b.ring.visible = false; if (b.corona) b.corona.visible = false; if (b.comet) b.comet.group.visible = false; if (b.orbit) b.orbit.visible = false; continue }
       if (b.form?.star?.stage === 'hole') { b.group.visible = false; if (b.corona) b.corona.visible = false; continue } // drawn by the black-hole pass
       const star = d.kind === 'star', sid = this.starOf(d.id), sb = this.bodies.get(sid)!, vis = b.px > .5; b.group.visible = vis; const U = b.mat.uniforms, sv = sub(sb.pos, b.pos), sd = len(sv) || 1
       if (vis) {
-        if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); b.mesh.geometry = b.px > 140 ? this.sphere : this.ball
+        if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); if (d.reach && b.shape === undefined && b.px > 1.5) { b.shape = null; loadShape(d.id).then(g => { b.shape = g ?? undefined; this.dirty = true }) } b.mesh.geometry = b.shape ?? (b.px > 140 ? this.sphere : this.ball)
         const r = b.orb && !star ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.orb), z = cross(r.prime, r.north); b.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z)))
         if (b.patch) this.terrain(b)
         if (star) U.uT.value = this.T; else { if (U.uMapK.value < 1 && (U.uMapK.value += dt / 1.3) >= 1) { U.uMapK.value = 1; U.uMapO.value = null }
@@ -609,8 +627,9 @@ export class Engine {
       }
       if (b.ring) { b.ring.visible = vis && !!U.uRing.value && U.uRingK.value > .004; b.ring.position.copy(b.group.position); b.ring.quaternion.copy(b.q) }
       if (b.corona) { b.corona.visible = b.px > 2; b.corona.position.set(...b.rel) }
-      let mag: number, fade = 1; if (star) { mag = d.absM! + 5 * Math.log10(b.dist / PC / 10); fade = 1 - .975 * smooth(6, 90, b.px) } else { const ph = (1 - dot(norm(b.rel), norm(sv))) / 2; mag = -26.74 - 2.5 * Math.log10(Math.max(1e-30, d.albedo * (d.R / b.dist) ** 2 / (sd / AU) ** 2 * (1 - ph * .98) * 10 ** (-.4 * (sb.def.absM! - 4.83)))); fade = 1 - smooth(1, 2.6, b.px); if (d.ring) fade *= .999 }
+      let mag: number, fade = 1; if (star) { mag = d.absM! + 5 * Math.log10(b.dist / PC / 10); fade = 1 - .975 * smooth(6, 90, b.px) } else { const ph = (1 - dot(norm(b.rel), norm(sv))) / 2; mag = -26.74 - 2.5 * Math.log10(Math.max(1e-30, d.albedo * (d.R / b.dist) ** 2 / (sd / AU) ** 2 * (1 - ph * .98) * 10 ** (-.4 * (sb.def.absM! - 4.83)))); fade = 1 - smooth(1, 2.6, b.px); if (d.ring) fade *= .999; if (d.comet) mag = Math.min(mag, d.comet[1] + 5 * Math.log10(b.dist / AU) + d.comet[2] * Math.log10(sd / AU)) }
       if (i < 400 && fade > 0) { const k = Math.max(.02, 1 - d.R * 1.08 / b.dist) * Math.min(1, 1e15 / b.dist); da.position.setXYZ(i, b.rel[0] * k, b.rel[1] * k, b.rel[2] * k); const c = star ? kToRgb(d.kelvin!) : d.color, m = Math.max(...c); da.color.setXYZ(i, c[0] / m, c[1] / m, c[2] / m); da.mag.setX(i, mag); da.fade.setX(i, fade); i++ }
+      if (d.comet) { if (!b.comet) { b.comet = new Comet(d.comet[0]); this.scene.add(b.comet.group) } const w = sub(this.local(b, this.day, this.orb + .25), this.local(b, this.day, this.orb - .25)); b.comet.update(b.rel, mul(sv, -1), w, this.tail, f) }
       this.placeOrbit(b)
     }
     this.weigh(); this.hd.update(this.bodies.get(this.focus), dt, !!this.trans, !!this.tour)
@@ -631,10 +650,10 @@ export class Engine {
   private lineRes = { value: new THREE.Vector2(1, 1) }; private lineW = { value: 1.2 }
   private placeOrbit(b: Body) {
     const d = b.def, p = b.orb?.P ?? period(d.id); if (!p) return; const par = b.pos, c: V3 = d.parent ? this.bodies.get(d.parent)!.rel : this.bodies.get('sun')!.rel, size = len(sub(par, d.parent ? this.bodies.get(d.parent)!.pos : [0, 0, 0])), cd = len(c)
-    const show = this.orbits && !(this.film && this.film.s.id !== 'moon+birth' && this.film.s.id !== 'sun+end' && this.film.s.body !== 'triton') && !(this.voy && !this.voy.done) && !this.onShip && cd < size * 40 && cd > 0 && (!d.parent || cd < size * 25), o = show ? smooth(25, 160, b.dist / d.R) * (d.parent ? .32 : .42) * (d.kind === 'dwarf' ? .4 : 1) * (1 - smooth(15, 40, cd / size)) * (.16 + .84 * smooth(.05, .8, this.dist / size)) : 0
+    const show = this.orbits && !(this.film && this.film.s.id !== 'moon+birth' && this.film.s.id !== 'sun+end' && !(this.film.s.view === 'orbit' && (d.kind === 'planet' || d.id === this.film.s.body)) && this.film.s.body !== 'triton') && !(this.voy && !this.voy.done) && !this.onShip && cd < size * 40 && cd > 0 && (!d.parent || cd < size * 25), o = show ? (d.reach ? smooth(4e5, 4e6, b.dist) : smooth(25, 160, b.dist / d.R)) * (d.parent ? .32 : .42) * (d.kind === 'dwarf' || SMALL.has(d.kind) ? .4 : 1) * (1 - smooth(15, 40, cd / size)) * (.16 + .84 * smooth(.05, .8, this.dist / size)) : 0
     if (o < .01) { if (b.orbit) b.orbit.visible = false; return }
     if (!b.orbit || Math.abs(this.orb - b.orbitDay) > Math.max(36525, p * 3)) {
-      const n = 360, v = new Float32Array((n + 1) * 3); for (let i = 0; i <= n; i++) v.set(this.local(b, this.day, this.orb + p * (i % n) / n), i * 3); b.orbitDay = this.orb
+      const n = d.comet ? 1440 : 360, v = new Float32Array((n + 1) * 3), T = b.orb ? undefined : orbitTimes(d.id, this.orb, n); for (let i = 0; i <= n; i++) v.set(this.local(b, this.day, T ? T[i % n] : this.orb + p * (i % n) / n), i * 3); b.orbitDay = this.orb
       if (!b.orbit) { b.orbit = new OrbitLine(new THREE.Color(...d.color).lerp(new THREE.Color(.6, .65, .75), .5), this.lineRes, this.lineW); this.scene.add(b.orbit) } b.orbit.path(v) }
     b.orbit.visible = true; b.orbit.position.set(...c); b.orbit.material.uniforms.uA.value = o
   }
@@ -706,7 +725,7 @@ export class Engine {
     const big = [...this.bodies.values()].filter(b => b.px > 12 && !b.def.deep && !b.gone), hid = (rel: V3, dist: number) => big.some(o => o.dist < dist * .999 && dot(norm(rel), norm(o.rel)) > Math.cos(Math.asin(Math.min(1, o.def.R / o.dist))))
     if (this.labels) {
       const day = this.veil > .5 // under a daylit sky only the Sun and the Moon are named
-      for (const b of this.bodies.values()) { const d = b.def; if (day && d.id !== 'sun' && d.id !== 'moon' || this.film && (d.kind === 'dwarf' || d.kind === 'nebula' || d.kind === 'hole' || d.id === this.focus || (b.form?.planet?.size ?? 1) < .3) || b.gone || b.px > (d.deep ? 260 : 46) || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
+      for (const b of this.bodies.values()) { const d = b.def; if (day && d.id !== 'sun' && d.id !== 'moon' || this.film && (d.kind === 'dwarf' || d.kind === 'nebula' || d.kind === 'hole' || SMALL.has(d.kind) && d.id !== this.film.s.body || d.id === this.focus && this.film.s.body === d.id || (b.form?.planet?.size ?? 1) < .3) || b.gone || b.px > (d.deep ? 260 : 46) || !this.relevant(b) || d.id === this.focus && !this.onShip && b.px > 20) continue; if (b.star && d.id !== 'proxima' && d.id !== this.focus && d.id !== this.voy?.dest && d.absM! + 5 * Math.log10(b.dist / PC / 10) > 3) continue; if (d.id === 'proxima' && b.dist > .5 * LY && this.voy?.dest !== 'proxima' && this.focus !== 'proxima' && this.starOf(this.voy?.dest ?? 'sun') !== 'proxima') continue
         const [x, y, f] = this.project(b.rel); if (!f || hid(b.rel, b.dist)) continue; if (d.parent) { const p = this.project(this.bodies.get(d.parent)!.rel), pp = this.bodies.get(d.parent)!.px; if (Math.hypot(p[0] - x, p[1] - y) < Math.min(pp, 400) + 14) continue }
         out.push({ id: d.id, text: d.name[this.lang], x, y: y + Math.min(b.px, 46), cls: d.kind, pr: d.id === this.voy?.dest ? 0 : d.kind === 'star' ? 1 : d.kind === 'planet' || d.kind === 'exo' ? 2 : d.kind === 'moon' ? 3 : d.deep ? 3.5 : 4 }) }
       if (this.T > this.faintAt) { this.faintAt = this.T + 1; const cp = mul(this.camPos, 1 / PC); this.faint = len(cp) > 3000 || Math.abs(this.day) > 3.65e8 ? [] : this.stars.filter(s => !this.bodies.has('hyg' + s.i) && s.n !== 'Proxima Centauri').map(s => ({ s, m: s.M + 5 * Math.log10(len(sub(s.p, cp)) / 10) })).filter(o => o.m < 1.7).sort((a, b) => a.m - b.m).slice(0, 18).map(o => o.s) }

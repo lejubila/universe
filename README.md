@@ -80,6 +80,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/names.py`: rigenera `public/names/` (nomi dei luoghi) dai file IAU e Natural Earth salvati in `raw/names`; gli indirizzi sono in testa allo script.
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
+- `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
 - `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.

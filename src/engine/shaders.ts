@@ -15,6 +15,9 @@ export const planetVert = LV + `
 uniform vec3 uScale; uniform float uLump; varying vec3 vP,vN,vO; varying vec2 vUv;
 void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
  if(uLump>0.){ vec3 g=vec3(0.); float h=0.,a=.16; mat3 m=mat3(.5,1.7,-.9, -1.6,.7,1.1, 1.2,.9,1.6); vec3 k=vec3(1.3,2.1,.7); for(int i=0;i<4;i++){ float t=dot(k,p)+float(i)*2.3; h+=a*sin(t); g+=a*cos(t)*k; k=m*k; a*=.42; } p*=1.+uLump*h; q=normalize(q)-uLump*(g-position*dot(g,position)); } // a small body is not round yet
+ #ifdef SHAPE
+ q=normal;
+ #endif
  vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*q);
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
@@ -82,7 +85,12 @@ void main(){
   N=normalize(N-uDemK*(E*hx/(t.x*6.2831853*uR*coast)+B*hy/(t.y*3.1415927*uR))); }
  #endif
  vec3 alb=uColor; float ocean=0.,ice=0.,hw=0.,wat=0.,det=1.;
- vec3 o=normalize(vO),os=o+uSeed,glow=vec3(0.);
+ #ifdef SHAPE
+ vec3 o=vO;
+ #else
+ vec3 o=normalize(vO);
+ #endif
+ vec3 os=o+uSeed,glow=vec3(0.);
  #ifdef PROC_ICE
  { float sub=dot(o,uSunO), n=fbm(os*3.1+4.), n2=fbm(os*9.+n*2.); float t=sub+(n-.5)*.55;
    float land=smoothstep(.5,.54,fbm(os*2.3+11.)+(n2-.5)*.18);
@@ -129,7 +137,8 @@ void main(){
   alb=mix(alb,vec3(.3,.25,.21)*(.45+1.1*m),uBirth.w); ocean*=1.-uBirth.w; alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uBirth.x);
   float k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.7*smoothstep(.66-.16*uBirth.x,.86-.1*uBirth.x,m); glow=max(glow*(1.-.35*uBirth.x),vec3(2.,.46,.07)*k*uBirth.x);
   if(uBirth.z>0.) for(int i=0;i<5;i++){ float f=float(i),c=uClock*.45+f*.2,t=fract(c),s=floor(c)+f*17.; vec3 a=normalize(vec3(h31(vec3(s,1.,2.)),h31(vec3(s,5.,3.)),h31(vec3(s,9.,7.)))-.5); float d=length(o-a)/(.05+.13*h31(vec3(s,4.,4.))); glow+=uBirth.z*(vec3(4.,2.2,1.)*exp(-d*d*(1.5+t*3.))*exp(-t*5.)+vec3(1.8,.4,.06)*smoothstep(.35,0.,abs(d-.4-t*2.))*exp(-t*4.)); } }
- // Procedural fine relief appears only where the maps run out of resolution
+ // Procedural fine relief appears only where the maps run out of resolution; never on measured shapes, where it would pass for real craters
+ #ifndef SHAPE
  if(uRocky>0.&&uBirth.x<.6){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
   for(int i=0;i<7;i++){ float w=1.-smoothstep(.2,.55,f*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,f/420.); vec3 p=o*f; float e=.35,c=vn(p);
    g+=w*a*vec3(vn(p+Eo*e)-c,vn(p+Bo*e)-c,0.); s+=w*a*(c-.5); f*=2.07; a*=.72; }
@@ -142,6 +151,7 @@ void main(){
   for(int i=0;i<5;i++){ float w=1.-smoothstep(.12,.4,cf*fw); if(w<=0.)break; w*=smoothstep(.45*det,.95*det,cf/150.); vec3 p=o*cf; if(cw>0.) p+=cw*(vn(p*.8)-.5)*vec3(1.,-.8,.6); vec3 q=craters(p); g+=w*ca*vec3(dot(q,Eo),dot(q,Bo),0.); cf*=2.63; }
   #endif
   float k=uRocky*(1.-ocean)*(1.-.6*ice)*(1.-smoothstep(.3,.6,uBirth.x)); alb*=1.+.28*k*s; N=normalize(N-k*.55*(E*g.x+B*g.y)); }
+ #endif
  vec3 G=normalize(vN); float g0=dot(G,L),nl=max(0.,dot(N,L))*smoothstep(-.06,.06,g0),nv=max(.02,dot(G,V));
  float shade=1.;
  for(int i=0;i<4;i++){ if(uOcc[i].w<=0.)continue; vec3 c=uOcc[i].xyz-(vP-uCenter); float t=dot(c,L); if(t<=0.)continue;

@@ -14,7 +14,7 @@ export class Genesis {
   private gas: THREE.Mesh; private disc: THREE.Mesh; private belt: THREE.Mesh; private jets: THREE.Mesh; private rocks: THREE.Points; private theia: THREE.Mesh; private flash: THREE.Mesh; private T = 0; private all: THREE.Object3D[]
   constructor(private e: Engine) {
     const pre = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const, add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const, plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
-    this.gas = new THREE.Mesh(new THREE.SphereGeometry(1.03, 48, 24), new THREE.ShaderMaterial({ ...pre, side: THREE.BackSide, depthTest: false, vertexShader: G.gasVert, fragmentShader: G.gasFrag, uniforms: u({ uNoise: null, uCam: v3([0, 0, 3]), uSun: v3([1, 0, 0]), uUp: v3([0, 1, 0]), uTint: new THREE.Color(1, 1, 1), uK: 1, uT: 0, uBody: 0, uSeed: .3, uType: 0, uN: 28 }) })); this.gas.renderOrder = 6
+    this.gas = new THREE.Mesh(new THREE.SphereGeometry(1.03, 48, 24), new THREE.ShaderMaterial({ ...pre, side: THREE.BackSide, depthTest: false, vertexShader: G.gasVert, fragmentShader: G.gasFrag, uniforms: u({ uNoise: null, uCam: v3([0, 0, 3]), uSun: v3([1, 0, 0]), uUp: v3([0, 1, 0]), uTint: new THREE.Color(1, 1, 1), uK: 1, uT: 0, uBody: 0, uLump: 0, uB: new THREE.Matrix3(), uSeed: .3, uType: 0, uN: 28 }) })); this.gas.renderOrder = 6
     const flat = (belt: number) => new THREE.Mesh(plane, new THREE.ShaderMaterial({ ...pre, side: THREE.DoubleSide, vertexShader: G.discVert, fragmentShader: G.discFrag, uniforms: u({ uIn: .001, uT: 0, uK: 1, uGap: 0, uHole: 0, uBelt: belt, uHot: 0, uBody: 1, uTint: new THREE.Color(1, 1, 1), uNorth: v3([0, 1, 0]), uSun: v3([1, 0, 0]) }) })); this.disc = flat(0); this.disc.renderOrder = 3; this.belt = flat(1); this.belt.renderOrder = 3
     this.jets = new THREE.Mesh(new THREE.ConeGeometry(.13, 1, 40, 12, true).translate(0, -.5, 0), new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, vertexShader: G.jetVert, fragmentShader: G.jetFrag, uniforms: u({ uT: 0, uK: 1 }) })); this.jets.renderOrder = 4; const down = new THREE.Mesh(this.jets.geometry, this.jets.material); down.rotation.x = Math.PI; down.renderOrder = 4; down.frustumCulled = false; this.jets.add(down)
     const N = 900, s = new Float32Array(N * 4).map(() => Math.random()), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 4))
@@ -23,10 +23,10 @@ export class Genesis {
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ ...add, depthTest: false, vertexShader: FLASH_VERT, fragmentShader: G.flashFrag, uniforms: u({ uTint: new THREE.Color(1, .8, .5), uK: 1, uSize: 1 }) })); this.flash.renderOrder = 7
     this.all = [this.gas, this.disc, this.belt, this.jets, this.rocks, this.theia, this.flash]; for (const m of this.all) { m.frustumCulled = false; m.visible = false; e.scene.add(m) }
   }
-  private set(m: THREE.Object3D, o: Record<string, number | THREE.Vector3 | THREE.Color>) { const U = ((m as THREE.Mesh).material as THREE.ShaderMaterial).uniforms; for (const k in o) U[k].value = o[k] }
+  private set(m: THREE.Object3D, o: Record<string, number | THREE.Vector3 | THREE.Color | THREE.Matrix3>) { const U = ((m as THREE.Mesh).material as THREE.ShaderMaterial).uniforms; for (const k in o) U[k].value = o[k] }
   private face(m: THREE.Object3D, n: V3) { m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v3(n)) }
   /** Drawn at unit size: in kilometres such distances exceed what graphics cards interpolate precisely. */
-  private cloud(rel: V3, R: number, type: number, o: Record<string, number | THREE.Vector3 | THREE.Color>) {
+  private cloud(rel: V3, R: number, type: number, o: Record<string, number | THREE.Vector3 | THREE.Color | THREE.Matrix3>) {
     const noise = this.e.deep.noise; if (!noise) return; const U = (this.gas.material as THREE.ShaderMaterial).uniforms; U.uNoise.value = noise; this.gas.visible = true; this.gas.position.set(rel[0] / R, rel[1] / R, rel[2] / R); U.uCam.value.set(-rel[0] / R, -rel[1] / R, -rel[2] / R); this.set(this.gas, { uType: type, uT: this.T, uBody: 0, uN: this.e.lite ? (type === 3 ? 7 : type ? 18 : 14) : type === 3 ? 14 : 34, ...o }) }
   /** Runs after the bodies are placed, before drawing. */
   update(dt: number) {
@@ -39,7 +39,8 @@ export class Genesis {
       if (s.disc > .003) { const M = Math.max(1, h.def.R / 4e6), k = s.disc * (h === f ? 1 : .55); this.disc.visible = true; this.disc.position.set(...h.rel); this.disc.scale.setScalar(DISC * Math.min(M, 3)); this.face(this.disc, n); this.set(this.disc, { uT: this.T, uK: k, uGap: s.gap, uHole: s.hole, uIn: Math.max(2.6 * R / DISC, 3e-4), uNorth: v3(n), uTint: new THREE.Color(1, 1, 1).lerp(tint, .35) }) }
       if (s.jet > .003) { this.jets.visible = true; this.jets.position.set(...h.rel); this.jets.scale.setScalar(700 * AU); this.face(this.jets, n); this.set(this.jets, { uT: this.T, uK: s.jet }) }
       if (s.cloud > .004 && h === f) this.cloud(h.rel, s.cloudR, 0, { uK: s.cloud, uUp: v3(n), uTint: new THREE.Color(1.3, .55, .22).multiplyScalar(s.stage === 'cloud' ? .35 + .65 * Math.min(1, R / 5e5) : 1), uBody: 0 })
-      if (s.shell > .003 && h === f && !(s.stage === 'hole' && h.dist < h.def.R * 400)) this.cloud(h.rel, s.shellR, s.sn ? 2 : 1, { uK: s.shell * (s.sn ? 1 : 1.2), uUp: v3(n), uSeed: h.def.R % 1 * .5 + .2 })
+      const deepIn = s.stage === 'hole' ? smooth(Math.log(1e4), Math.log(1e10), Math.log(h.dist / h.def.R)) : 1 // on the way down to a black hole the nebula around it thins out bit by bit
+      if (s.shell * deepIn > .003 && h === f) this.cloud(h.rel, s.shellR, s.sn ? 2 : 1, { uK: s.shell * deepIn * (s.sn ? 1 : 1.2), uUp: v3(n), uSeed: h.def.R % 1 * .5 + .2 })
       if (s.stage === 'blast' && h === f) this.burst(h.rel, Math.max(h.def.R * 7, len(h.rel) * .5), .35, new THREE.Color(.8, .88, 1))
       else if (s.stage === 'neutron' && h === f) this.burst(h.rel, len(h.rel) * .05, .5, new THREE.Color(.65, .8, 1))
     }
@@ -48,7 +49,7 @@ export class Genesis {
     const swarm = (rel: V3, R: number, k: number, mode: number, out: number, n: V3, c = tint) => { this.rocks.visible = k > .01; this.rocks.position.set(...rel); this.rocks.scale.setScalar(R); this.face(this.rocks, n); const q = this.rocks.quaternion.clone().invert(); this.set(this.rocks, { uT: this.T, uK: k, uMode: mode, uOut: out, uPx: px, uSun: v3(sun).applyQuaternion(q), uTint: c }) }
     const belt = (o: Body, a: number, z: number, k: number, hot: number, c: THREE.Color, n = this.axis(o)) => { if (k < .004) return; const R = (o.R0 ?? o.def.R) * z; this.belt.visible = true; this.belt.position.set(...o.rel); this.belt.scale.setScalar(R); this.face(this.belt, n); this.set(this.belt, { uT: this.T, uK: k, uIn: a / z, uHot: hot, uTint: c, uNorth: v3(n) }) }
     if (p && !f.gone) {
-      if (p.swarm > .01 || p.dust > .01) { const ax = this.axis(f); swarm(f.rel, Math.max(b.R, R0 * .12), Math.max(p.swarm, p.dust * .8), 0, 7, ax); if (p.dust > .01) this.cloud(f.rel, R0 * 8, 3, { uK: p.dust * .8, uUp: v3(ax), uSun: v3(sun), uBody: b.R / (R0 * 8), uTint: icy ? new THREE.Color(.5, .52, .58) : new THREE.Color(.62, .45, .3) }) }
+      if (p.swarm > .01 || p.dust > .01) { const ax = this.axis(f); swarm(f.rel, Math.max(b.R, R0 * .12), Math.max(p.swarm, p.dust * .8), 0, 7, ax); if (p.dust > .01) this.cloud(f.rel, R0 * 8, 3, { uK: p.dust * .8, uUp: v3(ax), uSun: v3(sun), uBody: b.R / (R0 * 8), uLump: f.mat.uniforms.uLump.value, uB: new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(), f.q, f.group.scale.clone().divideScalar(R0 * 8)).invert()), uTint: icy ? new THREE.Color(.5, .52, .58) : new THREE.Color(.62, .45, .3) }) }
       belt(f, 1.35, 6.5, p.disc, .25, new THREE.Color(.75, .55, .38))
     }
     const gulp = (g - (f.eaten ?? Infinity)) / 8e-5; if (gulp > -.15 && gulp < 1) this.burst(f.rel, len(f.rel) * (gulp < 0 ? .6 : 1.2), (gulp < 0 ? 1 + gulp / .15 : (1 - gulp) ** 2) * 1.2, new THREE.Color(1, .75, .45))
@@ -75,7 +76,7 @@ export class Genesis {
     if (f.def.id === 'cygx1' && hs) { const n: V3 = [0, Math.cos(1.2), Math.sin(1.2)], yr = (this.e.day / YG - CYGX1) * 1e9 // the progenitor, wrapped in its own wind, then the faint glow of the collapse
       if (hs.star > 0 && yr > -3000) { this.burst(f.rel, 3.5e7 * (1 - .35 * smooth(-.6, 0, yr)), 1.25 * (1 - smooth(-.3, 0, yr)), new THREE.Color(.62, .76, 1)); this.cloud(f.rel, 4.5e7, 1, { uK: .3 * (1 - smooth(-.5, 0, yr)), uUp: v3(n), uSeed: .55 }) }
       if (hs.flash > .01) this.burst(f.rel, 1.5e7, hs.flash, new THREE.Color(1, .55, .35)) }
-    if (f.def.id === 'sgra') { const t = this.e.day / YG - SGRA_SEED; if (t < .004 && t > -.05) { const R = f.R0! * .023; this.burst(f.rel, R * 220 * (3 - 2 * smooth(-.05, 0, t)), .7 * smooth(-.05, -.03, t) * (1 - smooth(0, .004, t)), new THREE.Color(.75, .82, 1)) } } // gas falling together into the seed
+    if (f.def.id === 'sgra') { const t = this.e.day / YG - SGRA_SEED; if (t < 0 && t > -.05) { const R = f.R0! * .023; this.burst(f.rel, Math.min(R * 220 * (3 - 2 * smooth(-.05, 0, t)), d * 1.3), .7 * smooth(-.05, -.03, t) * (1 - smooth(-.013, 0, t)), new THREE.Color(.75, .82, 1)) } } // gas falling together into the seed
     if (f.def.id === 'ring' && y < -2500 && y > -6000) this.burst(f.rel, d * .12, y < -5000 ? .8 : .8 * (1 - (y + 5000) / 2500), y < -5000 ? new THREE.Color(1, .5, .25) : new THREE.Color(.7, .85, 1))
   }
   /** Plane of the disc: the one of the planets that will form in it. */

@@ -9,12 +9,15 @@ const LV = `#include <common>
  #include <logdepthbuf_fragment>
 `
 export const gasVert = `varying vec3 vO; void main(){ vO=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=0.; }`
-/** A ball of gas or dust. uType: 0 star-forming cloud, 1 shell shed by a dying star, 2 supernova remnant, 3 dust around a growing world. The body inside (uBody) stops the ray. */
-export const gasFrag = `uniform highp sampler3D uNoise; uniform vec3 uCam,uSun,uTint,uUp; uniform float uK,uT,uBody,uSeed; uniform int uType,uN; varying vec3 vO;
+/** A ball of gas or dust. uType: 0 star-forming cloud, 1 shell shed by a dying star, 2 supernova remnant, 3 dust around a growing world. The body inside stops the ray: for type 3 its true outline, flattened (uB takes the cloud's space to the body's unit sphere) and lumpy as in planetVert. */
+export const gasFrag = `uniform highp sampler3D uNoise; uniform vec3 uCam,uSun,uTint,uUp; uniform float uK,uT,uBody,uSeed,uLump; uniform mat3 uB; uniform int uType,uN; varying vec3 vO;
+float lumps(vec3 p){ float h=0.,a=.16; mat3 m=mat3(.5,1.7,-.9, -1.6,.7,1.1, 1.2,.9,1.6); vec3 k=vec3(1.3,2.1,.7); for(int i=0;i<4;i++){ h+=a*sin(dot(k,p)+float(i)*2.3); k=m*k; a*=.42; } return h; }
+// Distance along the ray to the body, negative when missed
+float body(vec3 o,vec3 d){ float R=1.+.27*uLump,a=dot(d,d),b=dot(o,d)/a; vec3 q=o-d*b; float h=(R*R-dot(q,q))/a; if(h<0.)return -1.; h=sqrt(h); float t=-b-h; if(t<0.||uLump<=0.)return t; float s=2.*h/32.;
+ for(int i=0;i<32;i++){ t+=s; vec3 p=o+d*t; float r=length(p); if(r<1.+uLump*lumps(p/r)){ float l=t-s; for(int j=0;j<5;j++){ float m=.5*(l+t); p=o+d*m; r=length(p); if(r<1.+uLump*lumps(p/r))t=m; else l=m; } return t; } } return -1.; }
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 q=o-d*b;float h=r*r-dot(q,q);if(h<0.)return vec2(1.,-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
 float ns(vec3 p){ return texture(uNoise,p).r; }
-void main(){ vec3 d=normalize(vO-uCam); vec2 a=hit(uCam,d,1.); if(a.y<max(a.x,0.))discard; a.x=max(a.x,0.); vec2 s=hit(uCam,d,uBody); if(s.y>s.x&&s.x>0.)a.y=min(a.y,s.x);
- if(uType==3){ float hc=dot(uCam,uUp),hd=dot(d,uUp),k=1./(abs(hd)<1e-4?1e-4:hd),t0=(-.24-hc)*k,t1=(.24-hc)*k; a.x=max(a.x,min(t0,t1)); a.y=min(a.y,max(t0,t1)); if(a.y<=a.x)discard; } // all samples inside the thin dust layer
+void main(){ vec3 d=normalize(vO-uCam); vec2 a=hit(uCam,d,1.); if(a.y<max(a.x,0.))discard; a.x=max(a.x,0.); if(uType==3){ float s=body(uB*uCam,uB*d); if(s>0.)a.y=min(a.y,s);  float hc=dot(uCam,uUp),hd=dot(d,uUp),k=1./(abs(hd)<1e-4?1e-4:hd),t0=(-.24-hc)*k,t1=(.24-hc)*k; a.x=max(a.x,min(t0,t1)); a.y=min(a.y,max(t0,t1)); if(a.y<=a.x)discard; } // all samples inside the thin dust layer
  float st=(a.y-a.x)/float(uN),j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),T=1.,tw=1.-exp(-uT/35.); vec3 c=vec3(0.); // twisting stops after a while, or the gas would wind up into rings
  for(int i=0;i<uN;i++){ vec3 p=uCam+d*(a.x+st*(float(i)+j)); float r=length(p),h=dot(p,uUp),dn=0.; vec3 e=vec3(0.);
   if(uType==0){ float w=uT*.04+1.3*tw/(r+.3),cs=cos(w),sn=sin(w); vec3 q=vec3(p.x*cs-p.z*sn,p.y,p.x*sn+p.z*cs); float n=ns(q*.55+uSeed)+.5*(ns(q*1.7+uSeed*2.)-.5); dn=max(0.,n-.38-.35*smoothstep(.5,1.,r))*(1.-r)*9.*(.35+.65/(1.+6.*h*h/(r*r+.01))); dn+=.6*exp(-r*r*26.); e=vec3(.10,.085,.11)*(.5+n)+uTint*.028/(r*r+.012)*exp(-r*1.5); }

@@ -19,6 +19,7 @@ export interface Chapter { stop: number; step: number; sec: number; name: L; tex
 
 const ev = (id: string, sec: number, dist?: number): Stop => { const x = EVENTS.find(e => e.id === id)!; return { see: x.focus!, dist, g: x.gyr, sec, name: x.name, text: x.text, est: true } }
 
+const [HALLEY86, HALLEY61] = ['halley86', 'halley61'].map(id => EVENTS.find(e => e.id === id)!.day! / 365.25e9)
 export const TOURS: Tour[] = [
   { id: 'sun', name: l('Vita e morte del Sole', 'Life and death of the Sun'), text: l('Dalla nube di gas alla nana bianca: dodici miliardi di anni della nostra stella.', 'From a cloud of gas to a white dwarf: twelve billion years of our star.'), stops: [
     { story: 'sun+birth', of: 'sun' },
@@ -45,6 +46,19 @@ export const TOURS: Tour[] = [
     { see: 'earth', sec: 10, name: l('Oggi', 'Today'), text: l('Se la storia della Terra durasse un giorno, la nostra specie sarebbe comparsa negli ultimi sei secondi. Sul lato notturno si vedono le luci delle città.', 'If Earth’s history lasted one day, our species would have appeared in the last six seconds. City lights show on the night side.') },
     ev('dry', 10),
     { see: 'earth', g: 7.35, sec: 10, name: l('Di nuovo magma', 'Magma again'), text: l('Il Sole, ormai una gigante rossa, fonde la superficie. Se poi la Terra sarà inghiottita o si salverà allontanandosi, non è certo.', 'The Sun, by now a red giant, melts the surface. Whether Earth will then be swallowed or escape by drifting outwards is uncertain.'), est: true } ] },
+  { id: 'small', name: l('Asteroidi e comete', 'Asteroids and comets'), text: l('Mucchi di sassi, mondi incollati e la cometa di Halley con le sue code. Le forme sono quelle misurate dalle sonde.', 'Heaps of rubble, worlds stuck together, and Halley’s Comet with its tails. The shapes are those measured by probes.'), stops: [
+    { see: 'vesta', sec: 12, name: l('Vesta, il pianeta mancato', 'Vesta, the planet that never was'), text: l('Largo 525 km, è il secondo corpo della fascia tra Marte e Giove. Come un pianeta ha crosta, mantello e nucleo, ma Giove gli impedì di crescere ancora.', 'At 525 km wide it is the second largest body in the belt between Mars and Jupiter. Like a planet it has a crust, a mantle and a core, but Jupiter kept it from growing further.') },
+    { see: 'eros', sec: 12, name: l('Eros, la banana di roccia', 'Eros, the rocky banana'), text: l('Lungo 34 km, gira su sé stesso in poco più di cinque ore. È troppo piccolo perché la gravità lo renda rotondo. La forma viene dalle misure della sonda NEAR Shoemaker.', 'It is 34 km long and spins in just over five hours. It is too small for gravity to make it round. The shape comes from measurements by the NEAR Shoemaker probe.') },
+    { shot: 'eros2', sec: 13 },
+    { see: 'bennu', sec: 12, name: l('Bennu, un mucchio di sassi', 'Bennu, a heap of rubble'), text: l('Largo appena 500 metri: ci sta dentro una collina. Quando la sonda OSIRIS-REx toccò il suolo, sprofondò come in una piscina di palline.', 'Only 500 metres wide, no bigger than a hill. When the OSIRIS-REx probe touched the ground, it sank in as if into a ball pit.') },
+    { shot: 'bennu1', sec: 13 },
+    { see: '67p', sec: 12, name: l('67P, la cometa papera', '67P, the duck comet'), text: l('Due comete unite da uno scontro lento. Qui nel 2014 scese Philae, il primo modulo a posarsi su una cometa. Lontana dal Sole è solo un sasso scuro e gelato.', 'Two comets joined by a slow collision. In 2014 Philae came down here, the first craft to land on a comet. Far from the Sun it is just a dark, frozen rock.') },
+    { shot: '67p1', sec: 12 },
+    { see: 'halley', dist: 1.4e7, g: HALLEY86, sec: 15, name: l('Halley, marzo 1986', 'Halley, March 1986'), text: l('Vicino al Sole il ghiaccio diventa gas e la cometa si accende. La coda azzurra di gas punta dritta lontano dal Sole; quella di polvere resta indietro e si incurva. Direzioni calcolate, luminosità illustrativa.', 'Near the Sun the ice turns to gas and the comet lights up. The blue gas tail points straight away from the Sun; the dust one lags behind and bends. Directions are computed, brightness is illustrative.') },
+    { shot: 'halley1', sec: 12 },
+    { see: 'arrokoth', sec: 13, name: l('Arrokoth, dall’alba dei pianeti', 'Arrokoth, from the dawn of the planets'), text: l('A 6,6 miliardi di chilometri dal Sole, due lobi si sono toccati piano e sono rimasti insieme. Quasi nulla li ha cambiati in 4,5 miliardi di anni.', 'At 6.6 billion kilometres from the Sun, two lobes touched gently and stayed together. Almost nothing has changed them in 4.5 billion years.') },
+    { shot: 'arrokoth1', sec: 12 },
+    { see: 'halley', dist: 2.2e7, g: HALLEY61, sec: 13, name: l('Prossimo appuntamento: estate 2061', 'Next appointment: summer 2061'), text: l('Halley sta già tornando: ha superato il punto più lontano nel dicembre 2023. Passerà vicino al Sole il 28 luglio 2061 e si vedrà a occhio nudo molto meglio che nel 1986.', 'Halley is already on its way back: it passed its farthest point in December 2023. It will swing by the Sun on 28 July 2061 and should be far easier to see with the naked eye than in 1986.'), est: true } ] },
   { id: 'lands', name: l('Grandi paesaggi', 'Great landscapes'), text: l('In volo radente su Luna, Mercurio, Marte e Terra, con i rilievi misurati dalle sonde. In due luoghi si scende fino alle foto scattate dal suolo.', 'Low flights over the Moon, Mercury, Mars and Earth, with relief measured by probes. In two places you come down to the photos taken on the ground.'), stops: [
     { fly: 'moon', n: 0, sec: 14, text: l('Un cratere largo 85 km e giovane per la Luna: circa 108 milioni di anni. Il picco al centro è roccia rimbalzata verso l’alto subito dopo l’impatto.', 'A crater 85 km wide and young for the Moon: about 108 million years old. The peak at its centre is rock that rebounded right after the impact.') },
     { fly: 'moon', n: 3, sec: 13, text: l('Il monte più alto degli Appennini lunari, circa 5.500 metri sopra la pianura. Queste montagne sono il bordo di un enorme bacino scavato da un impatto quasi 4 miliardi di anni fa.', 'The highest mountain of the lunar Apennines, about 5,500 metres above the plain. These mountains are the rim of a huge basin dug by an impact almost 4 billion years ago.') },
@@ -82,6 +96,8 @@ export const TOURS: Tour[] = [
 
 /** The part of a film a stop asks for; the cut closes where the next chapter would have started. */
 export function cutStory(s: Story, from = 0, to = s.steps.length): Story { return { ...s, steps: s.steps.slice(from, to), end: s.steps[to] ?? s.end } }
+/** The same tour without its photographs. */
+export const withoutPics = (t: Tour): Tour => ({ ...t, stops: t.stops.filter(s => !('shot' in s)) })
 /** All the chapters of a tour in order. film: finds a film of a body by its id. */
 export function chapters(t: Tour, film: (of: string, id: string) => Story | undefined): Chapter[] {
   return t.stops.flatMap((s, stop): Chapter[] => {

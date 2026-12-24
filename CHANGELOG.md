@@ -2,6 +2,24 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.24.0] - 2026-12-25
+
+### Added
+- Asteroids and comets: Vesta, Eros, Bennu, Halley's Comet, comet 67P and Arrokoth, on their real orbits, with a card each and eight photographs from Dawn, NEAR Shoemaker, OSIRIS-REx, Rosetta, New Horizons and an observatory on Easter Island. Find them under Asteroids and comets in the search box.
+- Their true shapes, measured by the probes: the banana of Eros, the two lobes of 67P and Arrokoth, the rubble of Bennu. Only Halley's surface is invented, on a nucleus of the measured size.
+- Comets wake up near the Sun: a head of gas, a blue tail pointing straight away from the Sun and a dust tail that lags behind and bends. Two new epochs, Halley in 1986 and its return in 2061, take you there.
+- A new guided tour, Asteroids and comets.
+- Universe can be installed as an app: in Chrome on Android use Install in Settings, or Add to Home screen in the browser's menu. It opens full window, without the address bar. It still needs a connection.
+- Watch Halley go round the Sun in 1986: a short film, from the button in its card, shows its tails swinging so as to point always away from the Sun.
+- Time can also run at 10 and 100 years a second, forwards and backwards.
+- Guided tours can skip their photographs: untick Show photographs during tours, in the list of tours.
+
+### Fixed
+- Newborn worlds, still irregular, no longer hide a dark disc behind them in the films of their birth.
+- The last scene of those films turns smoothly: it was drawn only twice a second.
+- In the birth of Sagittarius A* the black hole now emerges from the glow of the collapsing cloud, and at the end of stars such as Rigel the nebula thins out on the way down to the black hole, instead of cutting from one scene to the next.
+- The companion star of Cygnus X-1 no longer jumps across the sky at the end of its film.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

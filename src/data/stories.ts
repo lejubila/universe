@@ -6,7 +6,7 @@ const l = (it: string, en: string): L => ({ it, en }), MYR = 1e-3, YR = 1e-9, DY
 /** One chapter of a film: starts at time g (Gyr from now) with the camera at cam km, and lasts sec seconds. */
 export interface Step { g: number; cam: number; sec: number; name: L; text: L }
 /** body: whom it is about; focus: what the camera follows. end: time and camera distance at the close. */
-export interface Story { id: string; body: string; focus: string; kind: 'birth' | 'end'; at: number; name: L; title: L; steps: Step[]; end: { g: number; cam: number }; est?: boolean; view?: 'behind' | 'above' }
+export interface Story { id: string; body: string; focus: string; kind: 'birth' | 'end' | 'pass'; at: number; name: L; title: L; steps: Step[]; end: { g: number; cam: number }; est?: boolean; view?: 'behind' | 'above' | /** orbits run with the date */ 'orbit' }
 const step = (g: number, cam: number, sec: number, name: L, text: L): Step => ({ g, cam, sec, name, text })
 const BORN = l('Nascita', 'Birth'), END = l('Fine', 'End'), CHANGE = l('Trasformazione', 'Transformation')
 
@@ -126,6 +126,13 @@ FIXED.push({ id: 'cygx1+birth', body: 'cygx1', focus: 'cygx1', kind: 'birth', at
   step(-9, sg(.72), 9, l('Rallenta', 'It slows down'), l('Quando si forma il disco della galassia, al centro arriva molto meno gas. Il buco nero cresce sempre più piano.', 'Once the galaxy’s disc forms, far less gas reaches the centre. The black hole grows more and more slowly.')),
   step(FERMI - 1.5e-3, sg(1), 12, l('Le bolle di Fermi', 'The Fermi bubbles'), l('Pochi milioni di anni fa un ultimo grande pasto lo riaccende. L’energia gonfia due bolle di gas alte 25.000 anni luce sopra e sotto la galassia, scoperte dal telescopio Fermi nel 2010. Oggi è di nuovo quasi a digiuno.', 'A few million years ago one last big meal lights it up again. The energy inflates two bubbles of gas 25,000 light-years tall above and below the galaxy, found by the Fermi telescope in 2010. Today it is almost starving again.')) ] })
 
+const on = (d: string) => (Date.parse(d + 'T00:00Z') - 946728000000) / 864e5 / 365.25e9
+/** A comet going round the Sun, seen from above: neither a birth nor an end, so it stays out of the lists of those. */
+export const PASSES: Story[] = [{ id: 'halley+pass', body: 'halley', focus: 'sun', kind: 'pass', at: on('1986-02-09'), name: l('Cometa di Halley', 'Halley’s Comet'), title: l('Il passaggio del 1986', 'The 1986 passage'), view: 'orbit', end: { g: on('1986-06-10'), cam: 3 * AU }, steps: [
+  step(on('1985-11-01'), 2.7 * AU, 11, l('In arrivo', 'Coming in'), l('Halley torna dopo 76 anni, più in fretta a ogni giorno che passa. Il ghiaccio comincia a diventare gas e si forma la coda. Gira al contrario dei pianeti.', 'Halley is back after 76 years, faster with every day. Its ice starts turning into gas and a tail forms. It goes round the opposite way to the planets.')),
+  step(on('1986-01-05'), 2.2 * AU, 14, l('Intorno al Sole', 'Around the Sun'), l('Il 9 febbraio passa a 88 milioni di chilometri dal Sole, a circa 55 km al secondo. Guarda le code: puntano sempre lontano dal Sole, non all’indietro lungo la strada.', 'On 9 February it passes 88 million kilometres from the Sun, at about 55 km a second. Watch the tails: they always point away from the Sun, not back along the path.')),
+  step(on('1986-03-15'), 2.2 * AU, 11, l('Se ne va', 'Leaving'), l('Ora la cometa viaggia preceduta dalle sue code. A marzo cinque sonde le sono passate vicino; Giotto ne ha fotografato il nucleo. Tornerà nel 2061.', 'Now the comet travels with its tails ahead of it. In March five probes flew past; Giotto photographed its nucleus. It will be back in 2061.')) ] }]
+
 /** All dated stories of one body. The caller provides what depends on live data (life of the star, present radius). */
 export function storiesFor(d: BodyDef, R0: number, life: StarLife | null, birth: Birth | null, eaten: number): Story[] {
   const o = FIXED.filter(s => s.body === d.id || s.focus === d.id); if (d.deep) return o
@@ -133,7 +140,7 @@ export function storiesFor(d: BodyDef, R0: number, life: StarLife | null, birth:
   if (birth && d.id !== 'moon') o.unshift(planetBirth(d, birth, R0)); if (Number.isFinite(eaten)) o.push(planetEnd(d, eaten, R0, life?.est)); return o
 }
 /** The guided list: solar system, notable stars, Milky Way. star = catalogue name of a star that may not exist as a body yet. */
-export interface Entry { id: string; body: string; star?: string; kind: 'birth' | 'end'; at: number; name: L; title: L }
+export interface Entry { id: string; body: string; star?: string; kind: Story['kind']; at: number; name: L; title: L }
 export function entries(defs: BodyDef[], R0: (id: string) => number): Entry[] {
   const out: Entry[] = [], put = (s: Story, star?: string) => out.push({ id: s.id, body: s.body, star, kind: s.kind, at: s.at, name: s.name, title: s.title })
   FIXED.forEach(s => put(s)); for (const d of defs) if (!d.id.startsWith('proxima')) storiesFor(d, R0(d.id), d.id === 'sun' ? SUN_LIFE : null, BIRTHS[d.id] ?? null, ENGULF[d.id] ?? Infinity).forEach(s => { if (!out.some(o => o.id === s.id)) put(s) })

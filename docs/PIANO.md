@@ -57,13 +57,14 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Fatte nella 0.22.0: 33 foto di sonde e telescopi per 26 corpi (9 MB), con quattro tappe nei tour.
    - Aggiunte nella 0.23.0: 23 immagini (8 MB) per 21 corpi, cioè galassie e nebulose da ESA/Hubble, ESA/Webb ed ESO, i due buchi neri dell'Event Horizon Telescope, il suolo di Titano, Rea e Maat Mons su Venere.
    - Mancano Eris, Haumea, Makemake e Proxima, mai visti da vicino, e pochi oggetti lontani come IC 1101.
-   - Possibili aggiunte: uomini e macchine nello spazio (Aldrin, il sorgere della Terra, i selfie dei rover, la Stazione Spaziale). Le foto di comete e asteroidi arrivano con il punto 5.
-5. **Comete e asteroidi (prossimo passo, chiesto dal proprietario il 23 dicembre 2026).**
-   - Oggi non esistono nell'app: vanno aggiunti come corpi, con orbita e scheda in due lingue.
-   - Insieme ai corpi vanno aggiunte le loro foto, nella scheda come per gli altri: Vesta (Dawn), Eros (NEAR Shoemaker), Bennu (OSIRIS-REx), 67P (Rosetta), Arrokoth (New Horizons), Halley (Giotto o foto da terra). Licenza da controllare una per una, soprattutto per quelle ESA di Rosetta e Giotto.
-   - Candidati: Vesta, Eros, Bennu, la cometa 67P e Arrokoth, già visitati da sonde; in più la cometa di Halley.
-   - Da decidere: forme vere, che sono irregolari (servono modelli 3D con licenza chiara), code delle comete vicino al Sole, fascia degli asteroidi e fascia di Kuiper.
-6. **Viaggi più ricchi.**
+   - Possibili aggiunte: uomini e macchine nello spazio (Aldrin, il sorgere della Terra, i selfie dei rover, la Stazione Spaziale).
+5. **Comete e asteroidi.**
+   - Fatti nella 0.24.0: Vesta, Eros, Bennu, Halley, 67P e Arrokoth, con orbita, scheda, otto foto, forme misurate, code delle comete, due epoche (1986 e 2061), un tour e il filmato del passaggio di Halley.
+   - Halley: il modello del nucleo (Stooke, pubblico dominio) sta su un archivio che blocca gli accessi automatici. Se il proprietario lo scarica a mano, può sostituire la superficie inventata.
+   - Possibili aggiunte: fascia degli asteroidi e fascia di Kuiper come nubi di punti dalle orbite vere del catalogo JPL; altri corpi (Itokawa, Ryugu, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
+6. **Installazione come app.**
+   - Fatta nella 0.24.0 (manifest e icone). Possibile aggiunta: uso senza rete, con un service worker che conservi almeno le mappe più leggere.
+7. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
 

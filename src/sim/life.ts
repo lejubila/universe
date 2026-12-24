@@ -94,13 +94,13 @@ export const BH_MASS = 20
 export const holeKm = (M: number) => 2.953 * clamp(M * .4, 5, 25)
 /** Cygnus X-1 collapsed "in the dark", with almost no explosion: date estimated from its birth cluster, Cyg OB3. */
 export const CYGX1 = -5 * MYR, SGRA_SEED = -13.4, FERMI = -3.5 * MYR
-export interface HoleState { born: boolean; mass: number; disc: number; star: number; flash: number }
+export interface HoleState { /** how much of it shows: it comes out of the glow of the collapse */ seen?: number; born: boolean; mass: number; disc: number; star: number; flash: number }
 /** mass and disc relative to today's; star: the progenitor still shining; flash: the faint glow of the collapse. */
 const SGRA = [[SGRA_SEED, .023, 1], [-12.6, .09, 1], [-11, .35, 1], [-9, .72, 1], [-6, .93, 1], [0, 1, 1]]
 export function holeAt(id: string, g: number): HoleState {
-  if (id === 'cygx1') { const y = (g - CYGX1) / YR; return { born: y >= 0, mass: 1, star: y < 0 ? 1 : 0, flash: y < -.6 ? 0 : y < 0 ? smooth(-.6, 0, y) * .6 : Math.exp(-y / .25) * .6, disc: smooth(40, 3e6, y) } }
-  if (id === 'sgra') { if (g < SGRA_SEED) return { born: false, mass: SGRA[0][1], disc: 0, star: 0, flash: 0 }
+  if (id === 'cygx1') { const y = (g - CYGX1) / YR; return { born: y >= 0, seen: y >= 0 ? 1 : 0, mass: 1, star: y < 0 ? 1 : 0, flash: y < -.6 ? 0 : y < 0 ? smooth(-.6, 0, y) * .6 : Math.exp(-y / .25) * .6, disc: smooth(40, 3e6, y) } }
+  if (id === 'sgra') { const seen = smooth(SGRA_SEED - .013, SGRA_SEED - .004, g), lit = smooth(SGRA_SEED - .007, SGRA_SEED + .001, g); if (g < SGRA_SEED) return { born: false, seen, mass: SGRA[0][1], disc: lit * 2.1, star: 0, flash: 0 }
     const [m] = track(SGRA, g), early = 1 - smooth(-10, -7, g), fermi = Math.exp(-(((g - FERMI) / (.6 * MYR)) ** 2))
-    return { born: true, mass: m, disc: smooth(SGRA_SEED, SGRA_SEED + .02, g) * (1 + early * 1.1 + fermi * 1.2), star: 0, flash: 0 } }
+    return { born: true, mass: m, disc: lit * (1 + early * 1.1 + fermi * 1.2), star: 0, flash: 0 } }
   return { born: true, mass: 1, disc: 1, star: 0, flash: 0 }
 }

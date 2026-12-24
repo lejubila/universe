@@ -15,6 +15,8 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 
 ## 2. Qualità e prestazioni
 
+- **Installazione come app:** `public/manifest.webmanifest` e le icone di `scripts/icons.mjs`; il pulsante in Impostazioni (`src/install.ts`) appare solo quando il browser lo permette. Serve HTTPS. Non c'è un service worker, quindi senza rete non funziona.
+
 - Tre livelli di qualità (Bassa, Media, Alta), con profili separati per PC e telefono (`PHONE` e `DESKTOP` in `src/engine/engine.ts`).
 - **Risoluzione adattiva:** se i fotogrammi sono lenti mentre la vista si muove, l'app toglie l'antialiasing e poi abbassa la risoluzione, fino alla metà. Quando la vista è ferma da mezzo secondo (e il tempo non scorre più veloce di 5 minuti al secondo) ridisegna a risoluzione piena con antialiasing, fino al movimento successivo. Si può spegnere in Impostazioni ("Risoluzione automatica"): allora la risoluzione resta sempre quella della qualità scelta. Il valore attuale è in Impostazioni, alla voce "Risoluzione effettiva". Conta come lento anche un movimento in cui un fotogramma su quattro arriva in ritardo. Cambiando corpo si riprova da piena risoluzione, tranne nei tour, dove la vista si muove sempre e il calo si ripeterebbe a ogni tappa.
 - **Disegno solo quando serve:** a vista ferma da mezzo secondo il ciclo del browser ridisegna la scena due volte al secondo invece che a ogni fotogramma, quanto basta per il tempo che scorre piano e per le immagini che arrivano. Disegna a ogni fotogramma mentre la vista si muove, con il tempo veloce, nei filmati e nei viaggi, vicino a una stella (la superficie ribolle), a un buco nero o a una nascita, nel volo radente con il tempo che scorre e mentre si compone una nebulosa. Gli script di prova, che chiamano `tick` a mano, disegnano sempre. Nel volo radente la soglia che distingue una vista ferma si misura sulla quota dal suolo e non sul raggio del corpo (`settle` in `src/engine/engine.ts`): pochi metri a fotogramma sono nulla per un pianeta, ma spostano l'immagine.
@@ -36,6 +38,17 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
 - **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, Eris, Haumea, Makemake, anelli e Via Lattea; le mappe di questi tre pianeti nani sono inventate, perché nessuna sonda li ha visitati. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
 - **Cerere:** mosaico globale della sonda Dawn, camera FC, elaborato dal DLR (febbraio 2016, 140 m per pixel, pubblico dominio, distribuito dall'USGS). È in bianco e nero, come Cerere appare quasi grigia. Le ombre vicino ai poli sono quelle delle foto, scattate con il Sole basso. L'orientamento segue l'IAU (rapporto WGCCRE 2015): il meridiano zero passa per il cratere Kait, come nella mappa e nel catalogo dei nomi.
+- **Asteroidi e comete** (Vesta, Eros, Bennu, Halley, 67P, Arrokoth), preparati da `scripts/small.mjs`:
+  - **Orbite:** elementi del JPL (`KEP` in `src/sim/ephemeris.ts`), valide bene per qualche decennio. Non seguono le deviazioni dovute ai pianeti: per Bennu, prima del 1999, l'errore è di circa un decimo di unità astronomica. Halley usa le date vere dei passaggi vicino al Sole, dal 1066 al 2134. La posizione è controllata con gli incontri reali (`ephemeris.test.ts`).
+  - **Forme misurate** (`public/shapes`, `src/engine/shapes.ts`): Vesta dal modello di altezze Dawn/DLR (USGS), Eros da NASA 3D Resources (due metà per la stampa 3D, ricongiunte dallo script), Bennu dal laser OLA di OSIRIS-REx (NASA SVS), 67P dal modello SHAP5 a 97.000 facce (Gaskell, Jorda e altri, NASA PDS), Arrokoth da Porter e altri 2024 (NASA PDS). I lobi non si fanno ombra a vicenda.
+  - **Halley:** ellissoide di 15,3 × 7,2 × 7,2 km con superficie inventata. Il suo asse di rotazione non è reale.
+  - **Mappe:** Vesta mosaico Dawn, Bennu mosaico OSIRIS-REx dell'albedo (entrambi 8k). Il mosaico di Bennu è vuoto oltre circa 45-60° di latitudine: `fillPoles` in `small.mjs` riempie i poli con terreno vero preso vicino all'equatore, quindi lì l'aspetto è inventato. Il polo nord di Vesta è scuro nelle foto, perché era inverno. Gli altri hanno un colore uniforme medio, più chiaro del vero. L'allineamento fra mappa e forma di Bennu non è stato verificato punto per punto.
+  - **Poli delle forme a griglia** (Vesta, Bennu, Halley): `even` in `small.mjs` media ogni riga sulla larghezza che un punto ha all'equatore, altrimenti il rumore diventa una raggiera.
+  - **Mappe rifatte:** il browser le conserva fino a 7 giorni. Se una mappa cambia, va aggiunta a `REDONE` in `engine.ts`, che ne cambia l'indirizzo.
+  - **Fasi di rotazione:** periodo e asse sono reali; l'angolo di oggi è approssimato.
+  - **Chiome e code** (`src/engine/comet.ts`): la coda di gas punta lontano dal Sole; quella di polvere è calcolata dalla spinta della luce e dal ritardo lungo l'orbita. Lunghezza, luminosità e colori sono illustrativi. Si accendono entro circa 5 unità astronomiche. Viste da lontano sono disegnate più larghe e più luminose del vero, altrimenti sparirebbero.
+  - **Nessun rilievo inventato da vicino:** sui corpi con forma misurata lo shader non aggiunge né crateri né grana (`SHAPE` in `shaders.ts`).
+  - **Passaggio di Halley** (`PASSES` in `src/data/stories.ts`): filmato con posizioni e date reali, da novembre 1985 a giugno 1986.
 - **Lune di Giove e Saturno, Tritone, Plutone e Caronte:** mappe a 8k preparate da `scripts/moonprep.mjs`.
   - Il dettaglio viene dai mosaici globali USGS in bianco e nero (pubblico dominio): Io e Ganimede 1 km per pixel (Galileo e Voyager), Callisto 1 km, Encelado 110 m (Cassini), Plutone e Caronte 300 m (New Horizons).
   - Il colore resta quello delle mappe già in uso, che hanno meno dettaglio ma colori uniformi: ogni punto è colore × (grigio / grigio sfocato alla risoluzione della mappa a colori). Io usa il mosaico USGS a colori; Encelado resta in bianco e nero, come appare a occhio.
@@ -94,6 +107,10 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Confine dell'universo osservabile:** la sfera è illustrativa.
 
 ## 5. Tempo, nascite e fini
+
+- **Velocità del tempo:** fino a 1 anno al secondo le orbite seguono la data. Oltre avanzano piano, altrimenti la luce lampeggerebbe; a 10 anni al secondo seguono ancora la data se si guarda dal Sole, da un pianeta esterno o da una cometa.
+- **Polvere attorno ai corpi nascenti:** il raggio si ferma sul contorno vero del corpo, irregolare o schiacciato (`body` in `genesisShaders.ts`), non su una sfera.
+- **Buchi neri nei filmati:** compaiono sfumando (`seen` in `holeAt`, distanza da 3000 a 300 raggi in `deep.ts`).
 
 - `src/sim/life.ts` descrive nascita, crescita e fine di ogni corpo come funzioni pure del tempo.
 - `src/data/stories.ts` contiene le tappe e i testi dei filmati.
@@ -156,6 +173,8 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 | Texture delle navi | disegnate dal codice su canvas |
 
 ## 8. Dati pesanti fuori da git
+
+- **`raw/small/`** (circa 1,6 GB, cancellabile): originali di asteroidi e comete. Indirizzi: `planetarymaps.usgs.gov/mosaic/` (`Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif` come `vesta.tif`, `Vesta_Dawn_HAMO_DTM_DLR_Global_48ppd.tif` come `vesta_dtm.tif`), `svs.gsfc.nasa.gov/5069` (`bennu_OLA_v21_PTM_very-high.glb` come `bennu.glb`, mosaico dell'albedo come `bennu.tif`), `github.com/nasa/NASA-3D-Resources` (Eros), `pdssbn.astro.umd.edu/holdings` (67P `cg_spc_shap5_097k_cart.wrl` come `67p.wrl`, Arrokoth `arrokoth_porter_2024_v01.obj` come `arrokoth.obj`).
 
 - **`raw/`:** è escluso da git. Contiene i file originali scaricati: mappe, cataloghi e riquadri NASA (`raw/hd`, circa 2,7 GB). Gli indirizzi per riscaricarli sono in testa agli script che li usano.
 - **`public/`:** contiene i file già pronti che l'app carica (`textures/`, `tiles/`, cataloghi `.bin`). Questi sono in git.
