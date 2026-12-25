@@ -320,7 +320,7 @@ export class Engine {
   private filmOf = (of: string, id: string) => this.stories(of).find(s => s.id === id)
   /** Whether tours stop at photographs. */
   pics = true
-  private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics ? t : withoutPics(t) }
+  private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics && navigator.onLine !== false ? t : withoutPics(t) /* without network there are no photographs */ }
   tourChapters(id: string) { return chapters(this.tourOf(id), this.filmOf) }
   playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
   stopTour() { if (this.sky.on) this.closeSky(); else this.endFilm(); this.emit() }
@@ -416,7 +416,7 @@ export class Engine {
   /** Loads the heights of a body, once. */
   private relief(b: Body) {
     if (b.dem !== undefined) return; b.dem = null; const U = b.mat.uniforms
-    loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) return; this.demPut.set(b.def.id, () => { if (this.pour(d.tex)) return true; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / b.def.R }); this.ready.push(() => this.putRelief(b.def.id)) })
+    loadDem(b.def.id, Math.min(8192, this.renderer.capabilities.maxTextureSize)).then(d => { if (!d) { setTimeout(() => { if (b.dem === null) b.dem = undefined }, 30000); return } /* no network, perhaps: tried again later */ this.demPut.set(b.def.id, () => { if (this.pour(d.tex)) return true; b.dem = d; U.uDem.value = d.tex; U.uDemSize.value.set(d.tex.image.width, d.tex.image.height); U.uDemK.value = 1; if (b.atmo) (b.atmo.material as THREE.ShaderMaterial).uniforms.uFloor.value = 1 + (d.lo - .05) / b.def.R }); this.ready.push(() => this.putRelief(b.def.id)) })
   }
   /** Relief from real heights: loaded once the body is close, then a patch of rings under the camera takes the place of the sphere. It reaches past the horizon, so nothing of the sphere would show. */
   private terrain(b: Body) {

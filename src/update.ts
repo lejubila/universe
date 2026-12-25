@@ -1,3 +1,4 @@
+import { wantsCopy, workerUrl } from './offline'
 /** New versions: the app looks for one when the person comes back to it after a while, or when one of its files has gone from the server; a small worker can do it with the app closed. */
 const base = import.meta.env.BASE_URL, BOX = 'universe-news', PAUSE = 6e5; let found: string | null = null, last = Date.now(); const subs = new Set<() => void>()
 export const newer = (a: string, b: string) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
@@ -22,9 +23,9 @@ export async function tellMe(lang: string): Promise<Tell> {
   try {
     const p = await navigator.permissions.query({ name: 'periodic-background-sync' as PermissionName }); if (p.state !== 'granted') return 'install'
     if (await Notification.requestPermission() !== 'granted') return 'denied'
-    await remember(lang); await navigator.serviceWorker.register(base + 'sw.js'); await syncOf(await navigator.serviceWorker.ready).register('version', { minInterval: 12 * 3600e3 }); return 'on'
+    await remember(lang); await navigator.serviceWorker.register(workerUrl()); await syncOf(await navigator.serviceWorker.ready).register('version', { minInterval: 12 * 3600e3 }); return 'on'
   } catch (e) { console.warn('notices', e); return 'failed' }
 }
-export async function hush() { const r = await navigator.serviceWorker.getRegistration(base); if (r) { await syncOf(r).unregister('version').catch(() => {}); await r.unregister() } await caches.delete(BOX) }
+export async function hush() { const r = await navigator.serviceWorker.getRegistration(base); if (r) { await syncOf(r).unregister('version').catch(() => {}); if (!wantsCopy()) await r.unregister() } await caches.delete(BOX) }
 /** At every start: the version now open is the one to compare with. The switch goes back to off if the permission was taken away meanwhile. */
 export async function settle(lang: string): Promise<boolean> { if (Notification.permission !== 'granted' || !await navigator.serviceWorker.getRegistration(base)) { await hush().catch(() => {}); return false } await remember(lang); return true }

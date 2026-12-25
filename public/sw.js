@@ -1,6 +1,6 @@
-// Installed only when the person asks to be told about new versions. Chrome wakes it now and then, even with the app closed:
-// it compares the version on the site with the one last opened and, if there is a newer one, says so once. It touches nothing else: no pages or files are kept.
-const BOX = 'universe-news', KEY = 'state'
+// Installed only on request, for one of two things. Notices: Chrome wakes it now and then, even with the app closed, to compare the version on the site with the one last opened.
+// Use without network (sw.js?offline): it answers with the copy kept by src/offline.ts when the network does not. With the network, pages always come from the site: an old copy never hides a new version.
+const BOX = 'universe-news', KEY = 'state', KEEP = 'universe-keep', ROOT = self.registration.scope
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
 async function check() {
   const box = await caches.open(BOX), was = await box.match(KEY); if (!was) return; const s = await was.json(), r = await fetch('version.json', { cache: 'no-store' }); if (!r.ok) return
@@ -12,4 +12,27 @@ async function check() {
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
 self.addEventListener('periodicsync', e => { if (e.tag === 'version') e.waitUntil(check()) })
-self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l[0] ? l[0].navigate(self.registration.scope).then(c => c && c.focus(), () => l[0].focus()) : self.clients.openWindow(self.registration.scope))) })
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l[0] ? l[0].navigate(ROOT).then(c => c && c.focus(), () => l[0].focus()) : self.clients.openWindow(ROOT))) })
+
+// ---- without network
+let kept = null // { cache, local }: the copy in use; local: the page now open came from it, so its other files must too
+const load = () => kept || (kept = caches.open(KEEP).then(async k => { const s = await k.match('copy'); if (!s) return null; return { cache: (await s.json()).cache, local: !!await k.match('local') } }))
+async function setLocal(s, on) { if (s.local === on) return; s.local = on; const k = await caches.open(KEEP); if (on) await k.put('local', new Response('1')); else await k.delete('local') }
+const within = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('slow')), ms); p.then(r => { clearTimeout(t); ok(r) }, e => { clearTimeout(t); no(e) }) })
+/** The file itself or, for a map kept only in a smaller size, the largest there is. */
+async function copyOf(c, path) {
+  const r = await c.match(ROOT + path, { ignoreVary: true }); if (r) return r; const m = /^textures\/(.+)_(8|4)k\.webp$/.exec(path); if (!m) return undefined
+  return m[2] === '8' && await c.match(`${ROOT}textures/${m[1]}_4k.webp`) || c.match(`${ROOT}textures/${m[1]}_2k.webp`)
+}
+async function serve(req, path) {
+  const s = await load(); if (!s) return fetch(req); const c = await caches.open(s.cache)
+  if (req.mode === 'navigate') { if (path && path !== 'index.html') return fetch(req)
+    if (self.navigator.onLine !== false) try { const r = await within(fetch(req), 6000); if (r.ok) { await setLocal(s, false); return r } } catch (e) { /* no network, or too slow: the copy */ }
+    const r = await c.match(ROOT + 'index.html', { ignoreVary: true }); if (!r) return fetch(req); await setLocal(s, true); return r }
+  if (path.startsWith('assets/') || s.local) return await copyOf(c, path) || fetch(req) // the names of the program's files change with their content
+  try { return await fetch(req) } catch (e) { const r = await copyOf(c, path); if (r) return r; throw e }
+}
+if (self.location.search === '?offline') {
+  self.addEventListener('message', e => { if (e.data === 'copy') kept = null })
+  self.addEventListener('fetch', e => { const r = e.request; if (r.method !== 'GET' || !r.url.startsWith(ROOT)) return; const path = r.url.slice(ROOT.length).split(/[?#]/)[0]; if (/^(version|offline)\.json$|^sw\.js$/.test(path)) return; e.respondWith(serve(r, path)) })
+}

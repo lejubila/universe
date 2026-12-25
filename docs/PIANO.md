@@ -63,7 +63,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Halley: il modello del nucleo (Stooke, pubblico dominio) sta su un archivio che blocca gli accessi automatici. Se il proprietario lo scarica a mano, può sostituire la superficie inventata.
    - Possibili aggiunte: fascia degli asteroidi e fascia di Kuiper come nubi di punti dalle orbite vere del catalogo JPL; Ryugu aggiunto nella 0.25.0; altri corpi (Itokawa, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
 6. **Installazione come app.**
-   - Fatta nella 0.24.0 (manifest e icone). Possibile aggiunta: uso senza rete, con un service worker che conservi almeno le mappe più leggere.
+   - Fatta nella 0.24.0 (manifest e icone). Uso senza rete aggiunto nella 0.28.0 (Impostazioni, a richiesta, 34 MB).
 7. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
@@ -72,7 +72,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble; le altre missioni Apollo con lo stesso metodo di Apollo 11 (`scripts/apollo.mjs`).
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
-   - Prossimo passo proposto: uso senza rete con l'app installata (cielo di stasera e pianeti in montagna, senza segnale).
+   - Prossimo passo proposto: pulsante "Aggiungi al calendario" per gli eventi del cielo (file .ics).
    - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; passaggi della Stazione Spaziale; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.
 

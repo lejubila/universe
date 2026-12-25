@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.28.0] - 2026-12-25
+
+### Added
+- Use without network, in Settings: a 34 MB copy of the app on your device, so that it opens in the mountains too, where the sky is best and the signal is not. Tonight's sky with its calendar and towns, pointing at the sky, constellations, planets and moons, nebulae, galaxies, starships, real missions and tours (without their photographs) all work. Photographs, the sharpest maps and the relief of low flight still need the network.
+- The copy renews itself when there is a new version, downloading only what changed. With the network you always get the latest version, never an old copy.
+
+### Fixed
+- Relief that could not be downloaded is asked for again, instead of being given up until the next visit.
+
 ## [0.27.0] - 2026-12-25
 
 ### Added

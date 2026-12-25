@@ -13,7 +13,7 @@ const decode = (url: string, max: number) => new Promise<Heights | null>(ok => {
 /** Downloads a height map and gets it ready for the graphics card. */
 export function loadDem(id: string, maxTex: number): Promise<Dem | null> {
   if (!cache.has(id)) cache.set(id, decode(new URL(`${import.meta.env.BASE_URL}dem/${id}.bin`, location.href).href, maxTex).then(d => {
-    if (!d) return null
+    if (!d) { cache.delete(id); return null }
     const tex = new THREE.DataTexture(d.half, d.tw, d.th, THREE.RedFormat, THREE.HalfFloatType); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true
     return { w: d.w, h: d.h, km: d.km, tex, lo: d.lo }
   }))

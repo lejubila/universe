@@ -225,4 +225,12 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 ## 10. Avvisi di nuova versione
 
 - La build scrive `version.json` con il numero di versione (`vite.config.ts`). `src/update.ts` lo legge quando si torna sulla pagina dopo almeno 10 minuti, o quando un pezzo del programma non si carica più. Se il numero è più alto compare la riga "Aggiorna", mai durante filmati, tour, viaggi o costellazioni.
-- Ad app chiusa: `public/sw.js`, registrato solo da chi accende "Avvisami delle nuove versioni". Usa Periodic Background Sync, che esiste solo in Chrome e simili e solo per l'app installata su https; la frequenza la decide il browser. Non serve un server e non si raccoglie nulla. Il service worker non intercetta le richieste e non conserva pagine: nella cache c'è solo l'ultima versione aperta e la lingua.
+- Ad app chiusa: `public/sw.js`, registrato solo da chi accende "Avvisami delle nuove versioni". Usa Periodic Background Sync, che esiste solo in Chrome e simili e solo per l'app installata su https; la frequenza la decide il browser. Non serve un server e non si raccoglie nulla. Per i soli avvisi il service worker non intercetta le richieste e non conserva pagine: nella cache c'è solo l'ultima versione aperta e la lingua.
+
+## 11. Uso senza rete
+
+- Si accende in Impostazioni; chi non lo chiede non scarica nulla in più. Serve https.
+- **Cosa c'è nella copia:** la build scrive `offline.json` con percorso, peso e impronta dei file scelti (`KEEP` in `vite.config.ts`): programma, stelle, galassie, nomi, città, forme, missioni, modelli delle sonde, miniature, mappe a 2k e alcune a 4k. Restano fuori foto, mappe a 8k, riquadri da vicino (`tiles/`) e altezze (`dem/`). Un file nuovo in `public/` che serve all'avvio va aggiunto a `KEEP`.
+- **Scaricamento** (`src/offline.ts`): in una cache nuova, che sostituisce la vecchia solo quando è completa. Con una versione nuova si riscaricano solo i file con impronta diversa.
+- **Risposte** (`public/sw.js?offline`): la pagina arriva sempre dal sito se la rete risponde entro 6 secondi, altrimenti dalla copia; in quel caso anche gli altri file vengono dalla copia, per non mescolare due versioni. Una mappa che manca nella misura chiesta è sostituita dalla più grande presente.
+- Il browser può cancellare la copia se lo spazio manca o, su Safari, se il sito non è installato e non si apre da giorni: l'app se ne accorge e la riscarica.
