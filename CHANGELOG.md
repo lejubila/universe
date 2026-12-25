@@ -2,6 +2,11 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.29.1] - 2026-12-26
+
+### Changed
+- A file that lets Google Search recognise the site. Nothing changes in the app.
+
 ## [0.29.0] - 2026-12-25
 
 ### Added

@@ -246,3 +246,4 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 - `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano.
 - L'indirizzo del sito è `SITE` in quel file. `index.html` contiene i segnaposto `<!--head-->` e `<!--read-->`.
 - Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`.
+- `public/google….html` è la verifica di Google Search Console: va lasciato, altrimenti il proprietario perde l'accesso ai dati.
