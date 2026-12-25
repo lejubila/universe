@@ -1,8 +1,9 @@
+import { gunzip } from '../gunzip'
 /** Decodes a height map: differences from the plane through the left, upper and upper-left neighbours, one byte each unless large. Heavy (millions of points), so it runs in a worker: see dem.worker.ts. */
 export interface Heights { w: number; h: number; km: Float32Array; lo: number; tw: number; th: number; half: Uint16Array }
 export async function decodeDem(url: string, maxTex: number): Promise<Heights | null> {
-  const r = await fetch(url); if (!r.ok || !r.body) return null
-  const buf = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), v = new DataView(buf.buffer)
+  const r = await fetch(url); if (!r.ok ) return null
+  const buf = new Uint8Array(await gunzip(r)), v = new DataView(buf.buffer)
   const w = v.getInt32(0, true), h = v.getInt32(4, true), step = v.getInt32(8, true) / 1000, q = new Int32Array(w * h); let p = 12, lo = 1e9
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
     let d = buf[p++]; if (d === 255) { d = buf[p] | buf[p + 1] << 8; d = d << 16 >> 16; p += 2 } else d -= 127

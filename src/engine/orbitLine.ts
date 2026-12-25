@@ -24,3 +24,14 @@ export class OrbitLine extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
   /** Closed or open path: xyz triplets. */
   path(v: Float32Array) { const b = new THREE.InstancedInterleavedBuffer(v, 3), g = this.geometry; g.dispose(); g.setAttribute('A', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('B', new THREE.InterleavedBufferAttribute(b, 3, 3)); g.instanceCount = v.length / 3 - 1 }
 }
+/** Many separate segments, each with its own colour and strength, drawn behind everything else: only bodies in front of them hide them. */
+export class Segments extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  private b: THREE.InstancedInterleavedBuffer; private n = 0
+  constructor(private max: number, res: THREE.IUniform, width: THREE.IUniform) {
+    const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 10), 10); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('A', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('B', new THREE.InterleavedBufferAttribute(b, 3, 3)); g.setAttribute('C', new THREE.InterleavedBufferAttribute(b, 4, 6))
+    super(g, new THREE.ShaderMaterial({ vertexShader: vert.replace('attribute vec3 A,B;', 'attribute vec3 A,B; attribute vec4 C; varying vec4 vC;').replace('vE=position.y*h;', 'vC=C; vE=position.y*h;'), fragmentShader: `uniform float uW; varying float vE,vQ; varying vec4 vC; void main(){ float e=clamp(uW*.5+.5-abs(vE),0.,1.); if(e<=0.)discard; gl_FragColor=vec4(vC.rgb,vC.a*e); gl_FragDepth=.999999; }`, uniforms: { uRes: res, uW: width }, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.b = b; this.frustumCulled = false
+  }
+  begin() { this.n = 0 }
+  put(a: number[], b: number[], c: number[], k: number) { if (this.n >= this.max) return; const o = this.n++ * 10, v = this.b.array; v[o] = a[0]; v[o + 1] = a[1]; v[o + 2] = a[2]; v[o + 3] = b[0]; v[o + 4] = b[1]; v[o + 5] = b[2]; v[o + 6] = c[0]; v[o + 7] = c[1]; v[o + 8] = c[2]; v[o + 9] = k }
+  end() { this.b.needsUpdate = true; this.geometry.instanceCount = this.n }
+}

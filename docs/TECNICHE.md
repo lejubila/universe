@@ -102,6 +102,19 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 ## 4. Stelle, galassie e universo
 
 - **Stelle:** [HYG Database 4.1](https://github.com/astronexus/HYG-Database) (CC BY-SA 4.0), 119.626 stelle con posizione, luminosità, colore e moto proprio (`scripts/stars.py`, `scripts/deepsky.py`). Il colore viene dall'indice B-V convertito in temperatura. Le stelle visitabili, Sole compreso, hanno il colore del corpo nero alla loro temperatura (`kToRgb` in `src/engine/engine.ts`): per questo il Sole appare bianco, com'è visto dallo spazio, e non giallo come lo fa sembrare l'atmosfera terrestre. La scheda del Sole lo spiega.
+- **Costellazioni** (`src/sim/sky.ts`, `src/engine/sky.ts`, `src/ui/Heaven.tsx`):
+  - **Linee:** cultura celeste "Modern (IAU)" di [Stellarium](https://github.com/Stellarium/stellarium/tree/master/skycultures/modern_iau) (CC BY-SA 4.0), figure di Sky & Telescope e IAU. `scripts/constellations.py` le converte in numeri di stella (`src/data/figures.ts`). Nomi e confini sono ufficiali, le linee no: la scheda lo dice.
+  - **Testi:** scritti per l'app in `src/data/constellations.ts` (origine, autore, curiosità). Mese e latitudini di osservazione sono calcolati dalle stelle della figura.
+  - **Distanze:** quelle di HYG. Dieci stelle delle figure non ne avevano (HYG le mette a 100.000 parsec): per sette si usa la media pesata delle parallassi di Hipparcos (nuova riduzione) e Gaia DR3, dall'[archivio ESA Gaia](https://gea.esac.esa.int/archive/); per Beta Phoenicis, Mu Sagittarii e Mu Cephei una stima. Oltre circa 800 anni luce l'app scrive "circa" e due cifre.
+  - **Di lato:** la camera parte dal Sole e ruota attorno a un punto a metà della profondità della figura; le posizioni sono quelle vere in 3D. Lo sfondo della Via Lattea resta quello visto dalla Terra, attenuato.
+  - **Nel tempo:** moto proprio misurato, in linea retta e a velocità costante, fino a 100.000 anni prima e dopo. È un'approssimazione: trascura l'orbita attorno alla galassia.
+  - **Nascosti:** in questa vista non si disegnano Sole, Luna e pianeti. Nello Zodiaco Sole e pianeti sono segni luminosi: posizioni calcolate, dimensioni e luce no.
+  - **Zodiaco:** il cammino del Sole è il piano dell'orbita terrestre (y = 0 nel sistema dell'app). Le date in cui il Sole sta in ogni costellazione vengono dalle effemeridi e dai confini ufficiali (`sunStays` in `src/sim/borders.ts`); quelle degli oroscopi sono le convenzionali.
+  - **Cielo di stasera** (`src/sim/horizon.ts`, `src/engine/tonight.ts`): orizzonte, altezza e direzione dal tempo siderale e dalle coordinate del luogo; la Luna è vista dal punto esatto, con la fase calcolata. Un test confronta Sole, Luna, Venere e Giove con `Horizon` di astronomy-engine (entro 0,15°). Non c'è la rifrazione dell'aria (mezzo grado all'orizzonte). Sole, Luna e pianeti sono ingranditi. Il terreno è un velo disegnato: niente montagne o edifici.
+  - **Puntamento** (`src/engine/sensors.ts`): angoli del dispositivo dall'evento `deviceorientation`; su iPhone e iPad il nord viene da `webkitCompassHeading`, altrove da `deviceorientationabsolute`. La bussola dà il nord magnetico: la correzione è il World Magnetic Model 2025 di NOAA e British Geological Survey (pubblico dominio, `src/data/wmm.ts`), provata sui valori ufficiali. Trascinando si corregge a mano. Vale fino al 2030, poi va aggiornato.
+  - **Permessi:** posizione e sensori funzionano solo su https (o localhost). La posizione, arrotondata a 0,01°, resta in `localStorage`; senza permesso si parte dalla città del fuso orario.
+  - **Confini:** quelli di Delporte (1930), adottati dall'IAU, dallo stesso file di Stellarium (elenco di P. Barbier, pbarbier.com). Sono archi nelle coordinate del 1875, portati al 2000 con la precessione IAU 1976. Un test controlla che le stelle con un nome cadano nella costellazione indicata da HYG.
+  - Le nebulose e le galassie sono assegnate alla costellazione delle stelle di catalogo più vicine in cielo.
 - **Galassie:** posizioni reali dal 2MASS Redshift Survey (43.412 galassie).
 - **Quasar:** posizioni reali da un campione di SDSS DR16Q (40.584 quasar).
 - **Esopianeti:** [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu), 6.451 pianeti in 4.842 sistemi. Orbite e dimensioni sono reali; l'aspetto della superficie è inventato in base a temperatura e dimensione.
@@ -197,3 +210,10 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 - **`raw/hyb2/`** (cancellabile): file della JAXA, indirizzi in testa a `scripts/hayabusa2.py`. **`raw/craft/`** (cancellabile): modelli originali della NASA, nomi in `scripts/craft.mjs`. `raw/small/ryugu.obj`: `SHAPE_SFM_49k_v20180804.obj` da `data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/`.
 - **`raw/`:** è escluso da git. Contiene i file originali scaricati: mappe, cataloghi e riquadri NASA (`raw/hd`, circa 2,7 GB). Gli indirizzi per riscaricarli sono in testa agli script che li usano.
 - **`public/`:** contiene i file già pronti che l'app carica (`textures/`, `tiles/`, cataloghi `.bin`). Questi sono in git.
+
+## 9. Browser supportati
+
+- La build è tradotta per Safari 15, Chrome 100 e Firefox 100 (`build.target` in `vite.config.ts`). Senza, il codice di Three.js contiene sintassi che Safari capisce solo dalla 16.4 e la pagina resta nera. Serve comunque WebGL2.
+- `src/gunzip.ts` scompatta altezze, forme e traiettorie: dove manca `DecompressionStream` (Safari prima della 16.4) carica la libreria fflate, inclusa in Three.js.
+- Un piccolo script in `index.html`, in sintassi vecchia, mostra un messaggio se il programma non parte.
+- Provato con il WebKit 15.4 di Playwright 1.22, che non ha WebGL2: tutto tranne il disegno 3D.

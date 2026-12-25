@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react'
+import type { Engine, View } from '../engine/engine'
+import { canPoint } from '../engine/sensors'
+import { CONS } from '../data/constellations'
+import { Place, loadPlaces, placeName } from '../data/places'
+import { Lang, num, t } from '../i18n'
+import { useAwake } from './awake'
+
+const T0 = 946728000000, clock = (lang: Lang, day: number) => new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + day * 864e5)), save = (x: object) => { try { localStorage.setItem('place', JSON.stringify(x)) } catch { /* private mode */ } }
+const cities = () => loadPlaces('earth').then(l => l.filter(p => p[1] === 'cc' || p[1] === 'ci'))
+/** The place used last; else the city that names the time zone of this device, which needs no permission. */
+export async function firstPlace(e: Engine, lang: Lang) {
+  try { const s = JSON.parse(localStorage.getItem('place') ?? 'null'); if (s && isFinite(s.lat) && isFinite(s.lon)) { e.sky.night.move(s.lat, s.lon, s.mine ? t(lang, 'mine') : String(s.name)); return } } catch { /* unreadable: start afresh */ }
+  const zone = (Intl.DateTimeFormat().resolvedOptions().timeZone ?? '').split('/').pop()!.replace(/_/g, ' ').toLowerCase(), l = await cities().catch(() => [] as Place[]), p = l.find(p => p[0].toLowerCase().replace(/ city$/, '') === zone) ?? l.find(p => p[0] === 'Rome'); if (p) e.sky.night.move(p[2], p[3], placeName(p, lang)); e.sky.night.place ||= t(lang, 'mine')
+}
+/** Asks the device where it is. The answer is kept to about a kilometre, here only. */
+const locate = (e: Engine, lang: Lang) => new Promise<boolean>(ok => { if (!isSecureContext || !navigator.geolocation) { ok(false); return } navigator.geolocation.getCurrentPosition(p => { const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2); e.sky.night.move(lat, lon, t(lang, 'mine')); save({ lat, lon, mine: true }); ok(true) }, () => ok(false), { maximumAge: 6e5, timeout: 15000 }) })
+
+function Where({ e, lang, close }: { e: Engine; lang: Lang; close: () => void }) {
+  const [q, setQ] = useState(''), [l, setL] = useState<Place[]>([]), [st, setSt] = useState<'' | 'locating' | 'placeOff' | 'insecure'>(''); useEffect(() => { cities().then(setL, () => {}) }, [])
+  const k = q.trim().toLowerCase(), m = /^(-?\d{1,2}(?:[.,]\d+)?)[\s,;]+(-?\d{1,3}(?:[.,]\d+)?)$/.exec(k), xy = m && [m[1], m[2]].map(x => +x.replace(',', '.')), good = xy && Math.abs(xy[0]) <= 90 && Math.abs(xy[1]) <= 180, go = (lat: number, lon: number, name: string) => { e.sky.night.move(lat, lon, name); save({ lat, lon, name }); e.emit(); close() }
+  return <div className="where"><button className="btn" disabled={st === 'locating'} onClick={() => { if (!isSecureContext) { setSt('insecure'); return } setSt('locating'); locate(e, lang).then(ok => { if (ok) { e.emit(); close() } else setSt('placeOff') }) }}>{t(lang, 'useMine')}</button>
+    <input type="search" value={q} placeholder={t(lang, 'whereFind')} aria-label={t(lang, 'whereFind')} onChange={x => setQ(x.target.value)} />
+    <ul>{good && <li><button onClick={() => go(xy[0], xy[1], `${num(lang, xy[0], 4)}°, ${num(lang, xy[1], 5)}°`)}>{num(lang, xy[0], 4)}°, {num(lang, xy[1], 5)}°</button></li>}{l.filter(p => k && (p[0].toLowerCase().includes(k) || !!p[6] && p[6].toLowerCase().includes(k))).slice(0, 5).map(p => <li key={p[0] + p[2]}><button onClick={() => go(p[2], p[3], placeName(p, lang))}>{placeName(p, lang)}</button></li>)}</ul><p className="note">{t(lang, st || 'privacy')}</p></div>
+}
+/** The part of the panel about tonight: where to look, place, hour, and the device as a window on the sky. */
+export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
+  const n = v.sky!.night!, [where, setWhere] = useState(false), N = e.sky.night, dir = t(lang, 'dirs').split('|')[Math.round(n.az / 45) % 8], c = CONS.find(x => x.id === (n.target ?? v.sky!.id))!, d = new Date(T0 + v.day * 864e5), local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), noon = new Date(d); noon.setHours(12, 0, 0, 0); if (d.getHours() < 12) noon.setDate(noon.getDate() - 1)
+  const min = Math.round((d.getTime() - noon.getTime()) / 60000), rs = n.rise === undefined && n.set === undefined ? t(lang, n.alt > 0 ? 'always' : 'never') : n.alt > 0 ? [n.set !== undefined && t(lang, 'setsAt', clock(lang, n.set)), n.rise !== undefined && t(lang, 'thenRise', clock(lang, n.rise))].filter(Boolean).join(', ') + '.' : [n.rise !== undefined && t(lang, 'riseAt', clock(lang, n.rise)), n.set !== undefined && t(lang, 'setAt', clock(lang, n.set))].filter(Boolean).join(', ') + '.'
+  const start = () => { N.sensors.onChange = () => e.emit(); void N.sensors.start(); void locate(e, lang).then(() => { N.time(); e.emit() }); N.time(); e.emit() }, off = n.feel
+  return <><p className="tale" aria-live="polite"><b>{c.name[lang]}</b>. {n.alt <= 0 ? t(lang, 'nightDown') : n.alt > 75 ? t(lang, 'nightTop') : t(lang, 'nightUp', dir).replace('{y}', String(Math.round(n.alt)))} {rs}{n.sun > -4 && <small> {t(lang, 'stillDay')}</small>}</p>
+    {(off === 'none' || off === 'denied' || off === 'insecure') && <p className="note warn">{t(lang, off === 'none' ? 'pointNone' : off === 'denied' ? 'pointDenied' : 'insecure')}</p>}
+    <div className="acts spot"><button className="btn" aria-expanded={where} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')}</button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
+    {where && <Where e={e} lang={lang} close={() => setWhere(false)} />}
+    <div className="ages hour"><input type="range" min={0} max={1439} step={5} value={min} aria-label={t(lang, 'hourBar')} aria-valuetext={clock(lang, v.day)} onChange={x => { N.time((noon.getTime() + +x.target.value * 60000 - T0) / 864e5); e.emit() }} /><b>{clock(lang, v.day)}</b></div>{Math.abs(-d.getTimezoneOffset() / 60 - n.lon / 15) > 3.5 && <p className="note">{t(lang, 'hereTime')}</p>}
+    {canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}</>
+}
+/** While the device is held up to the sky only this stays: what is at the centre, and the way to the one looked for. */
+export function Pointing({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
+  const s = v.sky!, n = s.night!, here = CONS.find(c => c.id === s.id)!, want = n.target && CONS.find(c => c.id === n.target), N = e.sky.night, [tip, setTip] = useState(true); useAwake(true)
+  useEffect(() => { const h = setTimeout(() => setTip(false), 12000); return () => clearTimeout(h) }, []); useEffect(() => { e.frame(0, -.06, .4) }, [e])
+  const list = CONS.map(c => ({ c, up: N.at.Z.reduce((a, x, i) => a + x * e.sky.build().get(c.id)!.dir[i], 0) > .05 })).sort((a, b) => a.c.name[lang].localeCompare(b.c.name[lang]))
+  return <>{want && !n.hit && n.feel !== 'wait' && <div className="toward" aria-hidden style={{ transform: `translate(-50%,-50%) rotate(${n.way}deg)` }}><svg viewBox="0 0 220 220" width="220" height="220"><path d="M176 92l28 18-28 18" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>}
+    <section className="panel flight film heaven pointing" aria-label={t(lang, 'point')}><header><h2>{want ? n.hit ? t(lang, 'gotIt', want.name[lang]) : t(lang, 'goThere', want.name[lang]).replace('{y}', String(Math.round(n.off))) : here.name[lang]}</h2>{!want && <p>{lang === 'it' ? here.latin : ''}</p>}</header>
+      {(tip || n.feel !== 'on') && <p className="tale">{t(lang, n.feel === 'wait' ? 'pointWait' : n.feel === 'loose' ? 'pointLoose' : 'pointHow')} {n.feel === 'on' && t(lang, 'pointFix')}</p>}
+      <div className="acts"><select value={n.target ?? ''} aria-label={t(lang, 'findOne')} onChange={x => { N.target = x.target.value || null; e.emit() }}><option value="">{t(lang, n.target ? 'stopFind' : 'findOne')}</option>{list.filter(x => x.up).map(({ c }) => <option key={c.id} value={c.id}>{c.name[lang]}</option>)}<optgroup label={t(lang, 'belowNow')}>{list.filter(x => !x.up).map(({ c }) => <option key={c.id} value={c.id}>{c.name[lang]}</option>)}</optgroup></select><button className="btn" onClick={() => { N.sensors.stop(); N.target = null; e.emit() }}>{t(lang, 'pointStop')}</button></div></section></>
+}

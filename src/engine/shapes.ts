@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import { gunzip } from '../gunzip'
 /** Measured shapes of small bodies (public/shapes, from scripts/small.mjs), in units of the radius of the sphere of equal volume. */
 const cache = new Map<string, Promise<THREE.BufferGeometry | null>>()
 export function loadShape(id: string) { if (!cache.has(id)) cache.set(id, load(id).catch(e => { console.warn('shape', e); setTimeout(() => cache.delete(id), 15000); return null })); return cache.get(id)! }
 async function load(id: string) {
-  const r = await fetch(`${import.meta.env.BASE_URL}shapes/${id}.bin`); if (!r.ok || !r.body) throw new Error(id + ' ' + r.status)
-  return decodeShape(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const r = await fetch(`${import.meta.env.BASE_URL}shapes/${id}.bin`); if (!r.ok) throw new Error(id + ' ' + r.status)
+  return decodeShape(await gunzip(r))
 }
 /** Numbers stored as differences from the one a step before, low bytes first. */
 function undo(b: Uint8Array, at: number, n: number, step: number) { const o = new Int32Array(n); for (let i = 0; i < n; i++) { const z = b[at + i] | b[at + n + i] << 8; o[i] = (z >> 1 ^ -(z & 1)) + (i >= step ? o[i - step] : 0) } return o }

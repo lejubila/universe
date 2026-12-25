@@ -1,0 +1,46 @@
+import * as THREE from 'three'
+import { Place3, altAz, daylight, declination, fromAltAz, moonFrom, riseSet, standing, toSky } from '../sim/horizon'
+import { seen } from '../sim/borders'
+import type { Figure } from '../sim/sky'
+import { V3, clamp, cross, dot } from '../sim/units'
+import { t as tr } from '../i18n'
+import { Feel, Sensors } from './sensors'
+/** What the interface shows: angles in degrees, moments in days since 2000. */
+export interface NightView { lat: number; lon: number; place: string; live: boolean; feel: Feel; az: number; alt: number; rise?: number; set?: number; sun: number; moon: number; target: string | null; /** degrees away from the target, and the way to turn on the screen, clockwise from the right */ off: number; way: number; hit: boolean }
+const D = Math.PI / 180, vert = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position.z=0.; }`
+/** Below the horizon the ground, half transparent; above it a veil of light by day and at dusk. */
+const frag = `uniform vec3 uUp; uniform float uDay,uK; varying vec3 vD; void main(){ float a=dot(normalize(vD),uUp),w=fwidth(a)*1.2; float g=smoothstep(w,-w,a); vec3 sky=mix(vec3(.05,.08,.16),vec3(.2,.36,.62),uDay); float s=exp(-max(a,0.)*7.)*.35*(.35+uDay)+uDay*.33;
+ vec3 land=mix(vec3(.012,.017,.02),vec3(.045,.06,.055),uDay); float line=smoothstep(w*2.,0.,abs(a)); vec3 c=mix(sky,land,g)+line*vec3(.3,.42,.5); gl_FragColor=vec4(c,clamp(mix(s,.86,g)+line*.7,0.,1.)*uK); }`
+/** The sky from a place on Earth at a given time: horizon, compass points, Sun, Moon and planets, and the device used as a window. */
+export class Tonight {
+  lat = 41.9; lon = 12.48; place = ''; live = true; day = 0; sensors = new Sensors(); target: string | null = null; at: Place3 = { N: [1, 0, 0], E: [0, 1, 0], Z: [0, 0, 1] }; az = 180; alt = 40; moon = moonFrom(0, this.at); /** seconds the wanted figure has been at the centre: then the search is over */ private hold = 0; private cur: THREE.Quaternion | null = null; private dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private k = 0; private key = ''; private rs: { rise?: number; set?: number; up: boolean } = { up: true }
+  get pointing() { return this.sensors.state === 'on' || this.sensors.state === 'loose' || this.sensors.state === 'wait' }
+  move(lat: number, lon: number, place: string) { this.lat = clamp(lat, -89.9, 89.9); this.lon = lon; this.place = place; this.sensors.decl = declination(this.lat, lon, 2000 + this.day / 365.25); this.tick() }
+  /** Sets the time; none: the present, from now on. */
+  time(day?: number) { this.live = day === undefined; if (day !== undefined) this.day = day; this.tick() }
+  tick() { if (this.live) this.day = (Date.now() - 946728000000) / 864e5; this.at = standing(this.lat, this.lon, this.day); this.moon = moonFrom(this.day, this.at) }
+  look(d: V3) { [this.az, this.alt] = altAz(d, this.at); this.alt = clamp(this.alt, -60, 88) }
+  drag(dx: number, dy: number, k: number) { if (this.pointing) { this.sensors.nudge -= dx * k / D; return } this.az = (this.az - dx * k / D / Math.max(.2, Math.cos(this.alt * D)) + 360) % 360; this.alt = clamp(this.alt + dy * k / D, -60, 88) }
+  /** Which way the view looks. */
+  aim(dt: number): { f: V3; up: V3; q?: THREE.Quaternion } {
+    const s = this.pointing ? this.sensors.aim() : null; if (!s) { this.cur = null; return fromAltAz(this.az, this.alt, this.at) }
+    const f = toSky(s.f, this.at), up = toSky(s.up, this.at), r = cross(f, up), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...r), new THREE.Vector3(...up), new THREE.Vector3(-f[0], -f[1], -f[2]))); this.cur = this.cur ? this.cur.slerp(q, 1 - Math.exp(-dt * 11)) : q; [this.az] = altAz(f, this.at); this.alt = clamp(altAz(f, this.at)[1], -60, 88) // a hand shakes: small moves are smoothed
+    const g = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cur), u = new THREE.Vector3(0, 1, 0).applyQuaternion(this.cur); return { f: [g.x, g.y, g.z], up: [u.x, u.y, u.z], q: this.cur.clone() }
+  }
+  draw(scene: THREE.Scene, dt: number, on: boolean) {
+    this.k += ((on ? 1 : 0) - this.k) * (1 - Math.exp(-dt * 4)); if (this.k < .01) { if (this.dome) this.dome.visible = false; return 0 }
+    if (!this.dome) { this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { uUp: { value: new THREE.Vector3() }, uDay: { value: 0 }, uK: { value: 0 } }, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false })); this.dome.frustumCulled = false; this.dome.renderOrder = -3; scene.add(this.dome) }
+    const u = this.dome.material.uniforms; this.dome.visible = true; u.uUp.value.set(...this.at.Z); u.uDay.value = daylight(this.day, this.at); u.uK.value = this.k; return this.k
+  }
+  /** f, up: the camera; hit: whether the wanted figure is now at the centre. */
+  view(f: Figure, target: Figure | null, cam: THREE.Quaternion, id: string, dt: number): NightView {
+    const w = target ?? f, k = `${w.id}|${this.lat}|${this.lon}|${Math.floor(this.day * 24)}`; if (k !== this.key) { this.key = k; this.rs = riseSet(() => w.dir, this.lat, this.lon, this.day) }
+    const [az, alt] = altAz(w.dir, this.at); let off = 0, way = 0; if (target) { const v = new THREE.Vector3(...target.dir).applyQuaternion(cam.clone().invert()); off = Math.acos(clamp(-v.z, -1, 1)) / D; way = -Math.atan2(v.y, v.x) / D } const near = !!target && (id === target.id && off < 14 || off < 7); this.hold = near ? this.hold + dt : 0; if (this.hold > 5) { this.target = null; this.hold = 0 }
+    return { lat: this.lat, lon: this.lon, place: this.place, live: this.live, feel: this.sensors.state, az, alt, rise: this.rs.rise, set: this.rs.set, sun: altAz(seen('sun', this.day), this.at)[1], moon: this.moon.lit, target: this.target, off, way, hit: near }
+  }
+  labels(out: { id: string; text: string; x: number; y: number; cls: string; pr: number; go?: () => void }[], L: 'it' | 'en', far: (d: V3) => [number, number, boolean], name: (id: string) => string, wander: string[], pick: (id: string) => void) {
+    tr(L, 'compass').split(' ').forEach((n, i) => { const [x, y, ok] = far(fromAltAz(i * 45, 0, this.at).f); if (ok) out.push({ id: `ca${L}${i}`, text: n, x, y: y - 24, cls: i % 2 ? 'card half' : 'card', pr: i % 2 ? .6 : -1, go: () => {} }) })
+    const put = (id: string, d: V3, dy: number, cls: string) => { if (dot(d, this.at.Z) < -.01) return; const [x, y, ok] = far(d); if (ok) out.push({ id: 'cw' + id, text: name(id), x, y: y + dy, cls, pr: .3, go: () => pick(id) }) }
+    put('sun', seen('sun', this.day), 14, 'star'); put('moon', this.moon.dir, 12, 'planet'); for (const id of wander) put(id, seen(id, this.day), 0, 'planet')
+  }
+}

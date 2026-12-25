@@ -1,3 +1,4 @@
+import { gunzip } from '../gunzip'
 import { bodyPos } from './ephemeris'
 import { V3, add, lerp, smooth } from './units'
 /** Real paths of space probes (public/missions, from scripts/missions.mjs): times in days from J2000, places in km and speeds in km/s from a centre, already in the app's axes. */
@@ -10,7 +11,7 @@ export function decodeTrack(buf: ArrayBuffer): Track {
   const L = head.map(([c, k]): Leg => { const t = new Float64Array(buf.slice(o, o + k * 8)); o += k * 8; const p = new Float32Array(buf.slice(o, o + k * 24)); o += k * 24; return { c, t, p } }), [sun, ...near] = L
   return { sun, near, t0: sun.t[0], t1: sun.t[sun.t.length - 1] }
 }
-export async function loadTrack(id: string) { const T = TRACKS.get(id); if (T) return T; const r = await fetch(`${import.meta.env.BASE_URL}missions/${id}.bin`); if (!r.ok || !r.body) throw new Error('mission ' + r.status); const k = decodeTrack(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); TRACKS.set(id, k); return k }
+export async function loadTrack(id: string) { const T = TRACKS.get(id); if (T) return T; const r = await fetch(`${import.meta.env.BASE_URL}missions/${id}.bin`); if (!r.ok) throw new Error('mission ' + r.status); const k = decodeTrack(await gunzip(r)); TRACKS.set(id, k); return k }
 /** Place along a leg between two samples, from places and speeds at both. */
 export function along(L: Leg, t: number): V3 {
   const T = L.t; let a = 0, b = T.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (T[m] <= t) a = m; else b = m }

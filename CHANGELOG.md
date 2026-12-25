@@ -2,6 +2,25 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.26.0] - 2026-12-25
+
+### Added
+- The 88 constellations, with their lines and names. Open them from Constellations, next to Real missions, or look one up in the search box, also by its meaning. Drag to turn the sky, zoom, tap a figure to choose it.
+- See a constellation from the side: the view swings out into space and the figure stretches and comes apart, because its stars lie at very different distances. Each named star shows its own.
+- Constellations through time: move the stars up to 100,000 years into the past or the future and watch the Plough bend, with today's shape left in pale lines.
+- Zodiac: follow the Sun through a whole year along its road across the sky, with the name of each constellation as it lights up and the planets of each day. The cards tell when the Sun is really in each constellation, and why horoscopes disagree.
+- Tonight's sky: the constellations, the Moon with its phase, the Sun and the planets above your horizon, for any place and hour. For each constellation it says where to look, how high, and when it rises and sets.
+- Point at the sky: hold up a phone or a tablet and the constellation in front of it lights up, with its name. Choose one to look for and an arrow leads you there. It uses the location, the compass and the gyroscope of the device, needs the https address of the site and asks for permission first; the location stays on the device.
+- The official borders of the constellations, switched on with Borders.
+- A new guided tour, The sky of the constellations: ten stops from Orion to the Southern Cross.
+- A card for every constellation: its story, who drew it, when and from where to see it, its named stars and the nebulae, galaxies and black holes within its borders.
+- Constellation lines can also stay on while you explore: switch them on in Settings.
+- From the card of a star, its constellation opens with a tap.
+
+### Fixed
+- Ten bright, distant stars without a measured distance in the catalogue, such as Mu Cephei, no longer disappear when you travel away from the Sun.
+- Universe starts again on older iPads and iPhones, down to iOS 15: the page stayed black. A browser that is too old now says so.
+
 ## [0.25.0] - 2026-12-25
 
 ### Added
