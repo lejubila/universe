@@ -2,6 +2,14 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.26.1] - 2026-12-25
+
+### Added
+- Tonight's sky knows almost 43,000 towns: every one in the world above 15,000 people and, in Italy, small ones too. Look them up by their English or Italian name; province or country tells apart those with the same name.
+
+### Fixed
+- Tonight's sky: the box to look up a city was squeezed to a small dot. The button with the name of the place now shows that it opens.
+
 ## [0.26.0] - 2026-12-25
 
 ### Added

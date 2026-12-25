@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Engine, View } from '../engine/engine'
 import { canPoint } from '../engine/sensors'
 import { CONS } from '../data/constellations'
+import { City, findCities, loadCities } from '../data/cities'
 import { Place, loadPlaces, placeName } from '../data/places'
 import { Lang, num, t } from '../i18n'
 import { useAwake } from './awake'
@@ -17,11 +18,12 @@ export async function firstPlace(e: Engine, lang: Lang) {
 const locate = (e: Engine, lang: Lang) => new Promise<boolean>(ok => { if (!isSecureContext || !navigator.geolocation) { ok(false); return } navigator.geolocation.getCurrentPosition(p => { const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2); e.sky.night.move(lat, lon, t(lang, 'mine')); save({ lat, lon, mine: true }); ok(true) }, () => ok(false), { maximumAge: 6e5, timeout: 15000 }) })
 
 function Where({ e, lang, close }: { e: Engine; lang: Lang; close: () => void }) {
-  const [q, setQ] = useState(''), [l, setL] = useState<Place[]>([]), [st, setSt] = useState<'' | 'locating' | 'placeOff' | 'insecure'>(''); useEffect(() => { cities().then(setL, () => {}) }, [])
+  const [q, setQ] = useState(''), [l, setL] = useState<City[] | null>(null), [lost, setLost] = useState(false), [st, setSt] = useState<'' | 'locating' | 'placeOff' | 'insecure'>(''); useEffect(() => { let on = true; loadCities().then(x => { if (on) setL(x) }, () => { if (on) setLost(true) }); return () => { on = false } }, [])
+  const land = useMemo(() => { try { return new Intl.DisplayNames([lang], { type: 'region' }) } catch { return null } }, [lang]), hits = useMemo(() => l ? findCities(l, q) : [], [l, q]), nm = (c: City) => lang === 'it' ? c.it : c.n
   const k = q.trim().toLowerCase(), m = /^(-?\d{1,2}(?:[.,]\d+)?)[\s,;]+(-?\d{1,3}(?:[.,]\d+)?)$/.exec(k), xy = m && [m[1], m[2]].map(x => +x.replace(',', '.')), good = xy && Math.abs(xy[0]) <= 90 && Math.abs(xy[1]) <= 180, go = (lat: number, lon: number, name: string) => { e.sky.night.move(lat, lon, name); save({ lat, lon, name }); e.emit(); close() }
   return <div className="where"><button className="btn" disabled={st === 'locating'} onClick={() => { if (!isSecureContext) { setSt('insecure'); return } setSt('locating'); locate(e, lang).then(ok => { if (ok) { e.emit(); close() } else setSt('placeOff') }) }}>{t(lang, 'useMine')}</button>
     <input type="search" value={q} placeholder={t(lang, 'whereFind')} aria-label={t(lang, 'whereFind')} onChange={x => setQ(x.target.value)} />
-    <ul>{good && <li><button onClick={() => go(xy[0], xy[1], `${num(lang, xy[0], 4)}°, ${num(lang, xy[1], 5)}°`)}>{num(lang, xy[0], 4)}°, {num(lang, xy[1], 5)}°</button></li>}{l.filter(p => k && (p[0].toLowerCase().includes(k) || !!p[6] && p[6].toLowerCase().includes(k))).slice(0, 5).map(p => <li key={p[0] + p[2]}><button onClick={() => go(p[2], p[3], placeName(p, lang))}>{placeName(p, lang)}</button></li>)}</ul><p className="note">{t(lang, st || 'privacy')}</p></div>
+    <ul>{good && <li><button onClick={() => go(xy[0], xy[1], `${num(lang, xy[0], 4)}°, ${num(lang, xy[1], 5)}°`)}>{num(lang, xy[0], 4)}°, {num(lang, xy[1], 5)}°</button></li>}{hits.map(c => <li key={c.n + c.lat + c.lon}><button onClick={() => go(c.lat, c.lon, nm(c))}>{nm(c)} <small>{[c.adm, c.cc !== 'IT' || lang !== 'it' ? land?.of(c.cc) ?? c.cc : ''].filter(Boolean).join(', ')}</small></button></li>)}</ul><p className="note">{t(lang, st || (lost ? 'citiesLost' : k && !l ? 'citiesWait' : k.length > 1 && l && !hits.length && !good ? 'citiesNone' : 'privacy'))}</p></div>
 }
 /** The part of the panel about tonight: where to look, place, hour, and the device as a window on the sky. */
 export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
@@ -30,7 +32,7 @@ export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
   const start = () => { N.sensors.onChange = () => e.emit(); void N.sensors.start(); void locate(e, lang).then(() => { N.time(); e.emit() }); N.time(); e.emit() }, off = n.feel
   return <><p className="tale" aria-live="polite"><b>{c.name[lang]}</b>. {n.alt <= 0 ? t(lang, 'nightDown') : n.alt > 75 ? t(lang, 'nightTop') : t(lang, 'nightUp', dir).replace('{y}', String(Math.round(n.alt)))} {rs}{n.sun > -4 && <small> {t(lang, 'stillDay')}</small>}</p>
     {(off === 'none' || off === 'denied' || off === 'insecure') && <p className="note warn">{t(lang, off === 'none' ? 'pointNone' : off === 'denied' ? 'pointDenied' : 'insecure')}</p>}
-    <div className="acts spot"><button className="btn" aria-expanded={where} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')}</button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
+    <div className="acts spot"><button className="btn" aria-expanded={where} title={t(lang, 'whereChange')} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')} <span aria-hidden>{where ? '▴' : '▾'}</span></button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
     {where && <Where e={e} lang={lang} close={() => setWhere(false)} />}
     <div className="ages hour"><input type="range" min={0} max={1439} step={5} value={min} aria-label={t(lang, 'hourBar')} aria-valuetext={clock(lang, v.day)} onChange={x => { N.time((noon.getTime() + +x.target.value * 60000 - T0) / 864e5); e.emit() }} /><b>{clock(lang, v.day)}</b></div>{Math.abs(-d.getTimezoneOffset() / 60 - n.lon / 15) > 3.5 && <p className="note">{t(lang, 'hereTime')}</p>}
     {canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}</>
