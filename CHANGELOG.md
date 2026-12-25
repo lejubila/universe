@@ -2,6 +2,12 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.26.2] - 2026-12-25
+
+### Added
+- When you come back to a page left open and a new version is out, a line offers to update. Update brings you back to the same body and date; Later hides the line, and the offer stays in Settings.
+- Tell me about new versions, in Settings: a notification even with the app closed. It is off until you ask for it, and works in Chrome and similar browsers with Universe installed as an app. The browser decides when to check, so it may take a few days.
+
 ## [0.26.1] - 2026-12-25
 
 ### Added

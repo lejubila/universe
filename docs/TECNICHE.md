@@ -218,3 +218,8 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 - `src/gunzip.ts` scompatta altezze, forme e traiettorie: dove manca `DecompressionStream` (Safari prima della 16.4) carica la libreria fflate, inclusa in Three.js.
 - Un piccolo script in `index.html`, in sintassi vecchia, mostra un messaggio se il programma non parte.
 - Provato con il WebKit 15.4 di Playwright 1.22, che non ha WebGL2: tutto tranne il disegno 3D.
+
+## 10. Avvisi di nuova versione
+
+- La build scrive `version.json` con il numero di versione (`vite.config.ts`). `src/update.ts` lo legge quando si torna sulla pagina dopo almeno 10 minuti, o quando un pezzo del programma non si carica più. Se il numero è più alto compare la riga "Aggiorna", mai durante filmati, tour, viaggi o costellazioni.
+- Ad app chiusa: `public/sw.js`, registrato solo da chi accende "Avvisami delle nuove versioni". Usa Periodic Background Sync, che esiste solo in Chrome e simili e solo per l'app installata su https; la frequenza la decide il browser. Non serve un server e non si raccoglie nulla. Il service worker non intercetta le richieste e non conserva pagine: nella cache c'è solo l'ultima versione aperta e la lingua.

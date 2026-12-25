@@ -82,6 +82,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
 - `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
+- `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.
 - `scripts/cities.py`: rigenera l'elenco delle città (`public/names/cities.bin`) dai file GeoNames in `raw/geonames`.
 - `scripts/constellations.py`: rigenera `src/data/figures.ts` (linee delle costellazioni). `scripts/sky.mjs <url> <cartella> [phone]`: prova le costellazioni dalla Terra, di lato e nel tempo. `scripts/night.mjs <url> <cartella> [phone]`: cielo di stasera e puntamento con un telefono simulato.
 - `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
