@@ -1,5 +1,5 @@
 /** Use without network: a copy of the program and of its lighter data, kept on request. public/sw.js answers from it when the network does not. */
-const base = new URL(import.meta.env.BASE_URL, location.href).href, KEEP = 'universe-keep', PRE = 'universe-copy-'
+const base = new URL(import.meta.env.BASE_URL, document.baseURI).href, KEEP = 'universe-keep', PRE = 'universe-copy-'
 export interface Manifest { version: string; files: [string, number, string][] }
 export interface Kept { state: 'off' | 'loading' | 'ready' | 'failed' | 'full'; /** 0 to 1 */ part: number; size: number }
 let now: Kept = { state: 'off', part: 0, size: 0 }, busy = false; const subs = new Set<() => void>(), set = (x: Partial<Kept>) => { now = { ...now, ...x }; subs.forEach(f => f()) }

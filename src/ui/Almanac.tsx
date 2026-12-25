@@ -3,6 +3,7 @@ import type { Engine } from '../engine/engine'
 import { tell } from '../data/events'
 import type { Kind, SkyEvent } from '../sim/events'
 import { Lang, t } from '../i18n'
+import { Save } from './Save'
 type Year = { events: SkyEvent[]; moon: { q: number; day: number }[] }
 const T0 = 946728000000, loc = (l: Lang) => l === 'it' ? 'it-IT' : 'en-GB', MOONS = ['🌑', '🌓', '🌕', '🌗'], ICON: Record<Kind, string> = { solar: '◐', lunar: '◑', meet: '⚬', shower: '☄', opposition: '●', elongation: '●', season: '☀' }
 export const hourOf = (lang: Lang) => (d: number) => new Intl.DateTimeFormat(loc(lang), { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + d * 864e5))
@@ -19,5 +20,5 @@ export function Almanac({ e, lang, close }: { e: Engine; lang: Lang; close: () =
   const f = (o: Intl.DateTimeFormatOptions, d: number) => new Intl.DateTimeFormat(loc(lang), o).format(new Date(T0 + d * 864e5)); let month = ''
   return <dialog ref={ref} className="panel credits news tours almanac" onClose={close}><header><h2>{t(lang, 'almanac')}</h2><button className="btn" aria-label={t(lang, 'close')} title={t(lang, 'close')} onClick={() => ref.current?.close()}>✕</button></header><p>{t(lang, 'almanacNote', N.place)}</p>
     {!y && <p role="status">{t(lang, bad ? 'almanacBad' : 'almanacWait')}</p>}{y && <><div className="moons" role="group" aria-label={t(lang, 'moonPhases')}>{y.moon.map(m => <div key={m.day}><span aria-hidden>{MOONS[m.q]}</span><b>{t(lang, (['moonNew', 'moonFirst', 'moonFull', 'moonLast'] as const)[m.q])}</b><small>{f({ day: 'numeric', month: 'short' }, m.day)}</small></div>)}</div>
-      {y.events.map(v => { const m = f({ month: 'long', year: 'numeric' }, v.day), head = m !== month; month = m; const s = tell(v, lang, name, hour); return <div key={v.id}>{head && <h3>{m}</h3>}<button className={'tour ' + v.kind} onClick={() => { e.sky.show(v); ref.current?.close() }}><b><i aria-hidden>{ICON[v.kind]}</i> {s.title}</b><small>{f({ weekday: 'short', day: 'numeric' }, v.day)}, {hour(v.day)}</small><span>{s.text}</span></button></div> })}</>}</dialog>
+      {y.events.map(v => { const m = f({ month: 'long', year: 'numeric' }, v.day), head = m !== month; month = m; const s = tell(v, lang, name, hour); return <div key={v.id} className="item">{head && <h3>{m}</h3>}<button className={'tour ' + v.kind} onClick={() => { e.sky.show(v); ref.current?.close() }}><b><i aria-hidden>{ICON[v.kind]}</i> {s.title}</b><small>{f({ weekday: 'short', day: 'numeric' }, v.day)}, {hour(v.day)}</small><span>{s.text}</span></button><Save e={e} v={v} lang={lang} title={s.title} text={s.text} /></div> })}</>}</dialog>
 }

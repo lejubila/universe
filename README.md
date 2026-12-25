@@ -83,6 +83,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/almanac.mjs <url> <cartella> [phone]`: calendario del cielo ed eclissi, in una data finta.
+- `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella>`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.
 - `scripts/offline.mjs <cartella della build> <cartella> [phone]`: uso senza rete; avvia da sé un server, lo spegne, pubblica una versione finta e interrompe uno scaricamento.
 - `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.
 - `scripts/cities.py`: rigenera l'elenco delle città (`public/names/cities.bin`) dai file GeoNames in `raw/geonames`.

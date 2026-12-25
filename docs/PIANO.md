@@ -72,7 +72,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble; le altre missioni Apollo con lo stesso metodo di Apollo 11 (`scripts/apollo.mjs`).
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
-   - Prossimo passo proposto: pulsante "Aggiungi al calendario" per gli eventi del cielo (file .ics).
+   - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.
    - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; passaggi della Stazione Spaziale; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.
 
@@ -80,9 +80,10 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 - **Continenti del passato**, solo se si trovano ricostruzioni con una licenza adatta.
 - **Visori VR (WebXR):** per ultimo. Richiede molta più potenza grafica di quella dei dispositivi su cui si prova oggi.
+- **Tastiera su iPadOS 15**, con l'app aggiunta alla schermata Home: a volte non compare nelle caselle. È un difetto noto di Apple (WebKit 235243). Rimandato: la soluzione più semplice è far aprire l'icona dentro Safari su quei dispositivi.
 
 ## Vincoli da ricordare
 
-- **Dispositivi di prova:** un telefono e un PC con grafica integrata Intel HD 5500 a 1080p. Ogni novità deve restare fluida su entrambi, anche durante trascinamenti lunghi.
+- **Dispositivi di prova:** un telefono, un PC con grafica integrata Intel HD 5500 a 1080p e un iPad Air 2 fermo a iPadOS 15. Ogni novità deve restare fluida su entrambi, anche durante trascinamenti lunghi.
 - **Prestazioni:** qui si misura solo con il rendering software, quindi la fluidità reale la conferma il proprietario.
 - **Peso:** il sito è fatto di soli file statici. Le mappe nuove pesano sul repository e sul traffico della VPS.

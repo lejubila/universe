@@ -296,7 +296,13 @@ export class Engine {
     this.composer.render(); c.width = s.width; c.height = s.height; g.drawImage(s, 0, 0); c.className = 'melt'; s.parentElement!.querySelector('.melt')?.remove(); s.after(c); c.addEventListener('animationend', () => c.remove()); setTimeout(() => c.remove(), 4000)
   }
   endFilm() { this.sky.leave(); if (!this.guiding) { this.tour = null; this.ahead = this.primed = '' } const f = this.film; if (!f) return; this.film = null; if (this.scale < f.scale) { this.scale = f.scale; this.times = []; this.resize() } if (f.t > 5) this.recover() }
-  stopFilm() { this.endFilm(); this.emit() }
+  /** When a film or a tour was last closed on purpose, not left for another place. */
+  closedAt = -1e9
+  /** The way back to the film or tour on screen, at the very moment it is now. */
+  bookmark(): (() => void) | null {
+    const t = this.tour, f = this.film; if (t) { const { id } = t.d, i = t.i; return () => { this.playTour(id); if (i > 0) this.tourGo(i) } }
+    if (!f) return null; const { s, back, pace, paused } = { ...f, pace: this.pace }, at = f.done ? 0 : f.t; return () => { this.play(s, back); if (!this.film) return; let i = 0, x = at; while (i < s.steps.length - 1 && x >= s.steps[i].sec) x -= s.steps[i++].sec; if (i) this.chapter(i); this.film.t = at; this.film.paused = paused; this.pace = pace; this.emit() } }
+  stopFilm() { this.closedAt = performance.now(); this.endFilm(); this.emit() }
   pauseFilm() { const f = this.film; if (!f) return; if (f.done) { this.play(f.s, f.back); return } f.paused = !f.paused; this.emit() }
   /** Jumps to a chapter. */
   chapter(i: number) { const f = this.film; if (!f) return; f.done = false; f.t = f.s.steps.slice(0, clamp(i, 0, f.s.steps.length - 1)).reduce((a, x) => a + x.sec, 0) + 1e-3; this.emit() }
@@ -323,7 +329,7 @@ export class Engine {
   private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics && navigator.onLine !== false ? t : withoutPics(t) /* without network there are no photographs */ }
   tourChapters(id: string) { return chapters(this.tourOf(id), this.filmOf) }
   playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
-  stopTour() { if (this.sky.on) this.closeSky(); else this.endFilm(); this.emit() }
+  stopTour() { this.closedAt = performance.now(); if (this.sky.on) this.closeSky(); else this.endFilm(); this.emit() }
   pauseTour() { const t = this.tour; if (!t) return; if (t.done) { this.playTour(t.d.id); return } t.paused = !t.paused; if (this.film) this.film.paused = t.paused; this.emit() }
   /** Goes to a chapter: inside the film on screen, or to another stop. */
   tourGo(i: number) {
@@ -468,8 +474,10 @@ export class Engine {
     if (far) { const t = this.tween?.day ?? this.day, v = sub(this.posAt(id, t + .5), this.posAt(id, t - .5)), n = norm(cross(s, v)), up = n[1] < 0 ? mul(n, -1) : n, e = cross(s, up); return mul(norm(add(add(mul(up, .8), e, .6), s, .12)), dist) } // the dust spreads in the plane of the orbit: look down on it
     return this.offset(y + .75, .2, dist || d.R * (this.w < this.h ? 3.7 : 2.9) * d.reach!) }
   private begin(dur: number) { this.shotWait = ''; const from = this.onShip ? 'ship' : this.away ? this.focus === 'sun' ? 'earth' : 'sun' : this.focus, p = from === 'ship' ? this.shipPos : this.bodies.get(from)!.pos; this.trans = { k: 0, dur, from, off: sub(this.camPos, p), abs: this.camPos, q: this.cam.quaternion.clone() }; this.away = false }
+  /** Where the person last asked to go, and how to go there again. */
+  step = { key: 'earth 0', redo: () => this.flyTo('earth') }
   flyTo(id: string, dist = 0, film = false) {
-    if (!this.bodies.has(id) || this.voy && !this.voy.done) return; if (!film) this.endFilm()
+    if (!this.bodies.has(id) || this.voy && !this.voy.done) return; if (!film) { this.endFilm(); this.step = { key: `${id} ${dist}`, redo: () => this.flyTo(id, dist) } }
     const D = len(sub(this.bodies.get(id)!.pos, this.camPos)); this.begin(D > .1 * LY || dist > LY ? 7 : D > 1e6 ? 4.5 : 2.5); this.voy = null; this.endPilot(); this.rescale(id); if (id !== this.focus && !film && !this.bodies.get(id)!.def.deep) this.recover(); this.focus = id; this.onShip = false; const o = this.arrive(id); if (id === 'milkyway' && dist > 1e6 * LY && dist < 1e7 * LY) { const u = norm(this.posAt('andromeda', 0)), p = norm(cross(u, [0, 1, 0])); this.setOrbit(mul(norm(add(add(mul(u, -.8), p, -.5), [0, 1, 0], .3)), dist)) } // both large galaxies of the Local Group in view
     else if (this.bodies.get(id)!.def.reach) { const p = this.sunny(id, dist); this.setOrbit(p); if (this.w < this.h && dist > 1e5) { const t = v3(norm(this.posAt(id, this.tween?.day ?? this.day))).applyQuaternion(this.lookQ(mul(p, -1)).invert()); this.head = Math.atan2(-t.x, t.y) } } /* on a tall screen the tails point up */ else this.setOrbit( dist ? mul(norm(dist > LY || id === 'sun' ? [.62, .55, .56] : o), dist) : o); this.emit()
   }
@@ -768,6 +776,7 @@ export class Engine {
     const b = this.bodies.get(id); if (!b || this.voy && !this.voy.done || b.gone) return
     if (id !== this.focus || this.onShip) this.flyTo(id); else { this.endFilm(); this.endPilot(); this.begin(2.5) }
     const R = b.def.R, alt = clamp(p[4] * 1.5, R * .025, R * 1.6); this.setOrbit(mul(this.surfaceDir(b, p[2], p[3]), R + alt)); if (this.trans) this.trans.low = true; this.emit()
+    this.step = { key: `${id} ${p[0]} ${p[2]}`, redo: () => this.visitPlace(p, id) }
   }
   /** Goes above the place where a photograph was taken; once there, the interface opens it. */
   visitShot(s: Shot) { if (this.voy && !this.voy.done) return; this.visitPlace([s.name.it, 'ST', s.lat, s.lon, 20, ''], s.body); if (this.trans) this.shotWait = s.id }
@@ -781,6 +790,7 @@ export class Engine {
     const D = Q.clone().sub(P).normalize(), Cw = C.clone().applyQuaternion(q), Dw = D.clone().applyQuaternion(q); this.setOrbit(mul(v3a(Cw), surf(C) + f.alt))
     const Fb = Dw.clone().addScaledVector(Cw, -Dw.dot(Cw)).normalize().applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), Cw.clone().negate(), new THREE.Vector3(0, 1, 0))).invert()) // in the frame of lookQ before its turns
     this.head = Math.atan2(-Fb.x, Fb.y); this.gaze = Math.acos(clamp(-D.dot(C), -1, 1)); this.emit()
+    this.step = { key: `${id} low ${f.name.en}`, redo: () => this.flyLow(id, f) }
   }
   /** The nearest moment, within one solar day, when the Sun stands low over a sight and not in front of the view; else when it is highest, from behind if it can. */
   private lowSun(b: Body, f: Flight) {

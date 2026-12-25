@@ -2,11 +2,12 @@
 <html lang="it">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#05060a"><title>Universe</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23ffb45a'/><ellipse cx='16' cy='16' rx='15' ry='4.5' fill='none' stroke='%23eee' stroke-width='1.6' transform='rotate(-20 16 16)'/></svg>">
+<meta name="theme-color" content="#05060a"><!--head-->
+<link rel="icon" sizes="192x192" href="./icons/192.png"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23ffb45a'/><ellipse cx='16' cy='16' rx='15' ry='4.5' fill='none' stroke='%23eee' stroke-width='1.6' transform='rotate(-20 16 16)'/></svg>">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple.png">
 </head>
-<body><div id="root"><p id="boot" style="position:absolute;top:45%;left:0;right:0;padding:0 24px;text-align:center;color:#a7a59f;font-family:system-ui,sans-serif"></p></div>
+<body><div id="root"><p id="boot" style="position:absolute;top:45%;left:0;right:0;padding:0 24px;text-align:center;color:#a7a59f;font-family:system-ui,sans-serif"></p></div><!--read-->
+<style>.read{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style>
 <script>
 // Runs even where the app cannot: a browser too old for it must say so, not stay black. The app replaces this text as it starts.
 (function () { var it = /^it/.test(navigator.language || ''), say = function (t) { var p = document.getElementById('boot'); if (p) p.textContent = t }

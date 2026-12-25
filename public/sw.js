@@ -26,7 +26,7 @@ async function copyOf(c, path) {
 }
 async function serve(req, path) {
   const s = await load(); if (!s) return fetch(req); const c = await caches.open(s.cache)
-  if (req.mode === 'navigate') { if (path && path !== 'index.html') return fetch(req)
+  if (req.mode === 'navigate') { if (/^(it|en)\/(index\.html)?$/.test(path)) return fetch(req).catch(() => Response.redirect(ROOT)); if (path && path !== 'index.html') return fetch(req)
     if (self.navigator.onLine !== false) try { const r = await within(fetch(req), 6000); if (r.ok) { await setLocal(s, false); return r } } catch (e) { /* no network, or too slow: the copy */ }
     const r = await c.match(ROOT + 'index.html', { ignoreVary: true }); if (!r) return fetch(req); await setLocal(s, true); return r }
   if (path.startsWith('assets/') || s.local) return await copyOf(c, path) || fetch(req) // the names of the program's files change with their content

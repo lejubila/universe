@@ -2,6 +2,14 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.29.0] - 2026-12-25
+
+### Added
+- Add to calendar, for every event of the sky: it goes into the calendar of your device with place, direction to look and a reminder, an hour before, and also a day before for eclipses.
+- Going back one step at a time, with the back button of the browser or the back gesture of Android: from a photograph to the story, from a list to the planet, from the view from the side to that from Earth, from one world to the one before. Leave a mission, a film or a tour by picking another world, and going back takes you to it again, where you were. The app installed on the Home Screen has an arrow at the top left as well.
+- Pages to read about every world and mission, in English and Italian, each opening in 3D. Addresses can now open the app on a world, a mission, a constellation or tonight's sky, and links to the site show a picture and a description.
+- The credits name the developer and link to the project on GitHub.
+
 ## [0.28.0] - 2026-12-25
 
 ### Added

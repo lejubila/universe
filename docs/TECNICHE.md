@@ -234,3 +234,15 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 - **Scaricamento** (`src/offline.ts`): in una cache nuova, che sostituisce la vecchia solo quando è completa. Con una versione nuova si riscaricano solo i file con impronta diversa.
 - **Risposte** (`public/sw.js?offline`): la pagina arriva sempre dal sito se la rete risponde entro 6 secondi, altrimenti dalla copia; in quel caso anche gli altri file vengono dalla copia, per non mescolare due versioni. Una mappa che manca nella misura chiesta è sostituita dalla più grande presente.
 - Il browser può cancellare la copia se lo spazio manca o, su Safari, se il sito non è installato e non si apre da giorni: l'app se ne accorge e la riscarica.
+
+## 12. Tasto indietro
+
+- `src/ui/nav.ts` tiene una pila di passi, ognuno con il modo di annullarlo, in parallelo alla cronologia del browser (`history.pushState`, senza cambiare indirizzo). Il gesto di Android usa la stessa cronologia, quindi non c'è un gesto nostro.
+- Un pannello diventa un passo con `useStep(aperto, chiudi)`. I cambi di scena (corpo, cielo, tour, filmato, missione, viaggio) li riconosce `src/ui/scene.ts`: tour, filmati e missioni si riaprono dal punto in cui erano (`bookmark` in `engine.ts`) solo se si lasciano andando altrove, non se si chiudono; i viaggi non si riaprono. Un pannello nuovo a tutto schermo va collegato con `useStep`.
+- "Avanti" del browser non ripete i passi. La freccia compare solo nell'app installata (`?alone` nell'indirizzo la simula).
+
+## 13. Pagine per i motori di ricerca
+
+- `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano.
+- L'indirizzo del sito è `SITE` in quel file. `index.html` contiene i segnaposto `<!--head-->` e `<!--read-->`.
+- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`.
