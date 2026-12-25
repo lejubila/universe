@@ -45,6 +45,7 @@ function wrl(f) { const V = [], T = []; for (const l of readFileSync(RAW + f, 'l
 if (want('eros')) mesh('eros', ...glue(...stl('Asteroid_433_Eros.stl')), true)
 if (want('arrokoth')) mesh('arrokoth', ...text('arrokoth.obj'), true)
 if (want('67p')) mesh('67p', ...wrl('67p.wrl'), false)
+if (want('ryugu') && existsSync(RAW + 'ryugu.obj')) mesh('ryugu', ...text('ryugu.obj'), false)
 if (want('halley')) { // no file we may use: the measured size, 15.3 by 7.2 by 7.2 km, with an invented surface
   const w = 256, h = 128, r = new Float64Array(w * (h + 1)), H = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s) }, N = (x, y, z) => { const i = [x, y, z].map(Math.floor), f = [x - i[0], y - i[1], z - i[2]].map(t => t * t * (3 - 2 * t)); let s = 0; for (let k = 0; k < 8; k++) s += H(i[0] + (k & 1), i[1] + (k >> 1 & 1), i[2] + (k >> 2)) * (k & 1 ? f[0] : 1 - f[0]) * (k >> 1 & 1 ? f[1] : 1 - f[1]) * (k >> 2 ? f[2] : 1 - f[2]); return s - .5 }
   for (let y = 0; y <= h; y++) for (let x = 0; x < w; x++) { const lo = (x / w - .5) * 2 * Math.PI, la = (.5 - y / h) * Math.PI, d = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], e = 1 / Math.hypot(d[0] / 7.65, d[1] / 3.6, d[2] / 3.6); let n = 0; for (let k = 0, a = .34, f = 1.7; k < 5; k++, a *= .52, f *= 2.05) n += a * N(d[0] * f + 7, d[1] * f + 3, d[2] * f + 5); r[y * w + x] = e * (1 + n * .8 - .13 * Math.exp(-(((d[0] - .25) / .3) ** 2))) } grid('halley', w, h, r) }

@@ -9,7 +9,7 @@ interface Model { /** True while something translucent passes in front of the hu
 export interface Ship extends Model { eye: [number, number, number]; crew: boolean; /** Distance of the farthest hull point from the centre, metres. */ reach: number; inside(on: boolean): void }
 
 /** Hull plating: large plates, smaller ones on top, seams with a lit edge, rivets, stains. */
-function panels(seed: number, base: string, n = 260) {
+export function panels(seed: number, base: string, n = 260) {
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!; g.fillStyle = base; g.fillRect(0, 0, N, N); let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647
   const plate = (x: number, y: number, w: number, h: number, k: number) => { const v = r(); g.fillStyle = v > .5 ? `rgba(255,255,255,${(v - .5) * .16 * k})` : `rgba(20,22,28,${(.5 - v) * .34 * k})`; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(x, y, w, 2); g.fillRect(x, y, 2, h); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x + 2, y + 2, w - 2, 1); g.fillRect(x + 2, y + 2, 1, h - 2) }
   for (let y = 0; y < N; y += 128) for (let x = (y / 128 % 2) * 64 - 64; x < N; x += 192) plate(x, y, 192, 128, 1)
@@ -24,9 +24,9 @@ function pipes(fade: boolean) {
   for (let y = 0; y < 512; y += 16) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, y, 1024, 4); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, y + 4, 1024, 3) } g.fillStyle = 'rgba(0,0,0,.55)'; for (let x = 0; x < 1024; x += 128) g.fillRect(x, 0, 6, 512)
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
-const mat = (color: string, rough = .55, metal = .4, map?: THREE.Texture, extra: object = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(map && { map, bumpMap: map, bumpScale: .8 }), ...extra })
-const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: number[] = [0, 0, 0], r: number[] = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(p[0], p[1], p[2]); o.rotation.set(r[0], r[1], r[2]); return o }
-const bar = (a: number[], b: number[], r: number, m: THREE.Material) => { const A = new THREE.Vector3(...a as [number, number, number]), B = new THREE.Vector3(...b as [number, number, number]), d = B.clone().sub(A)
+export const mat = (color: string, rough = .55, metal = .4, map?: THREE.Texture, extra: object = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(map && { map, bumpMap: map, bumpScale: .8 }), ...extra })
+export const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: number[] = [0, 0, 0], r: number[] = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(p[0], p[1], p[2]); o.rotation.set(r[0], r[1], r[2]); return o }
+export const bar = (a: number[], b: number[], r: number, m: THREE.Material) => { const A = new THREE.Vector3(...a as [number, number, number]), B = new THREE.Vector3(...b as [number, number, number]), d = B.clone().sub(A)
   const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10), m); o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o }
 const H = Math.PI / 2
 /** Additive, but leaves alpha alone: see ShipOutput. */
@@ -139,12 +139,12 @@ function cabin(id: ShipId) {
 }
 const CAB: Record<ShipId, { eye: [number, number, number]; crew: boolean; make: () => Model }> = { probe: { eye: [0, 1.95, 1.2], crew: false, make: probe }, sail: { eye: [0, .14, .95], crew: false, make: sail }, fusion: { eye: [0, 0, 122], crew: true, make: fusion }, torch: { eye: [0, 0, 160], crew: true, make: torch }, warp: { eye: [0, 4, 76], crew: true, make: warpShip }, worm: { eye: [0, 2, 32], crew: true, make: wormShip } }
 /** Joins the still parts that share a material: hundreds of draw calls become a few dozen. */
-function join(g: THREE.Object3D) {
+export function join(g: THREE.Object3D) {
   const by = new Map<THREE.Material, THREE.Mesh[]>(); for (const o of [...g.children]) { const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) { join(o); continue } if (o.children.length || (m.material as THREE.ShaderMaterial).isShaderMaterial) continue; const l = by.get(m.material as THREE.Material); if (l) l.push(m); else by.set(m.material as THREE.Material, [m]) }
   for (const [m, l] of by) { if (l.length < 2) continue; const flat = l.some(o => !o.geometry.index), one = mergeGeometries(l.map(o => { o.updateMatrix(); const c = flat && o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return c.applyMatrix4(o.matrix) })); for (const o of l) { g.remove(o); o.geometry.dispose() } g.add(new THREE.Mesh(one, m)) }
 }
 /** Everything but the wormhole, which is not additive, also goes on the sharp layer. */
-const layer = (g: THREE.Object3D) => g.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || !m.transparent || m.blending === THREE.CustomBlending) o.layers.enable(SHIP) })
+export const layer = (g: THREE.Object3D) => g.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || !m.transparent || m.blending === THREE.CustomBlending) o.layers.enable(SHIP) })
 export function makeShip(id: ShipId): Ship {
   const c = CAB[id], m = c.make(), hull = new THREE.Group(); hull.add(...m.group.children.filter(o => !o.userData.fx)); m.group.add(hull); join(hull); layer(m.group); let reach = 0; m.group.updateWorldMatrix(true, true); const inv = m.group.matrixWorld.clone().invert(), v = new THREE.Vector3(); hull.traverse(o => { const x = o as THREE.Mesh, p = x.isMesh && !(x.material as THREE.ShaderMaterial).isShaderMaterial && x.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) reach = Math.max(reach, v.fromBufferAttribute(p, i).applyMatrix4(x.matrixWorld).applyMatrix4(inv).length()) }); let cab: THREE.Group | null = null
   return { ...m, eye: c.eye, crew: c.crew, reach, inside(on) { hull.visible = !on; if (on && c.crew && !cab) { cab = cabin(id); join(cab); layer(cab); cab.position.set(...c.eye); m.group.add(cab) } if (cab) cab.visible = on } }

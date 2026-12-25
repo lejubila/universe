@@ -81,6 +81,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
 - `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
+- `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.

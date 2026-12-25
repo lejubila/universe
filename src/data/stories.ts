@@ -1,12 +1,13 @@
 import type { BodyDef, L } from './bodies'
+import type { Scene } from './journeys'
 import { BIRTHS, Birth, CYGX1, FERMI, IMPACT, MOON, RINGS, SGRA_SEED, STAR_LIFE, StarLife, TRITON_END, holeKm } from '../sim/life'
 import { AGE, ENGULF, SUN_LIFE } from '../sim/cosmos'
 import { AU, LY } from '../sim/units'
 const l = (it: string, en: string): L => ({ it, en }), MYR = 1e-3, YR = 1e-9, DY = 1 / 365.25e9, RS = 695700, RE = 6371
 /** One chapter of a film: starts at time g (Gyr from now) with the camera at cam km, and lasts sec seconds. */
-export interface Step { g: number; cam: number; sec: number; name: L; text: L }
+export interface Step { g: number; cam: number; sec: number; name: L; text: L; /** missions only: each chapter has its own time span and viewpoint */ scene?: Scene }
 /** body: whom it is about; focus: what the camera follows. end: time and camera distance at the close. */
-export interface Story { id: string; body: string; focus: string; kind: 'birth' | 'end' | 'pass'; at: number; name: L; title: L; steps: Step[]; end: { g: number; cam: number }; est?: boolean; view?: 'behind' | 'above' | /** orbits run with the date */ 'orbit' }
+export interface Story { id: string; body: string; focus: string; kind: 'birth' | 'end' | 'pass' | 'mission'; at: number; name: L; title: L; steps: Step[]; end: { g: number; cam: number }; est?: boolean; view?: 'behind' | 'above' | /** orbits run with the date */ 'orbit' }
 const step = (g: number, cam: number, sec: number, name: L, text: L): Step => ({ g, cam, sec, name, text })
 const BORN = l('Nascita', 'Birth'), END = l('Fine', 'End'), CHANGE = l('Trasformazione', 'Transformation')
 

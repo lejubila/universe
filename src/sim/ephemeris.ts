@@ -1,4 +1,4 @@
-import { Body, HelioVector, GeoMoon, JupiterMoons, RotationAxis, MakeTime } from 'astronomy-engine'
+import { Body, HelioVector, GeoMoon, JupiterMoons, RotateVector, RotationAxis, Rotation_EQD_EQJ, SiderealTime, Vector, MakeTime } from 'astronomy-engine'
 import { AU, PC, V3, add, cross, eqToWorld, norm, dot } from './units'
 
 const RAD = Math.PI / 180, SPAN = 365250 // the analytic theories are trusted for +-1000 years around J2000
@@ -13,7 +13,7 @@ const MOONS: Record<string, [string, number, number, number, number]> = {
 const KEP: Record<string, number[]> = { ceres: [2.766, .0775, 10.588, 80.268, 73.738, 291.38, 8055.5], eris: [67.86, .43607, 44.04, 35.95, 151.64, 205.99, 7455.5],
   haumea: [43.18, .195, 28.21, 122.17, 239.04, 218.2, 7655.5], makemake: [45.43, .1613, 28.98, 79.62, 294.83, 165.5, 7655.5],
   vesta: [2.361366, .0902037, 7.143926, 103.701293, 151.468648, 81.190156, 9655.5], eros: [1.4582437, .222878, 10.828544, 304.267971, 178.918132, 62.511455, 9655.5], bennu: [1.126391, .2037451, 6.034944, 2.060866, 66.223061, 101.703952, 4017.5],
-  '67p': [3.4622495, .6409081, 7.0402949, 50.1355738, 12.7982497, 8.8599274, 5760.5], arrokoth: [44.0525784, .0355572, 2.4506139, 159.0377268, 188.8507463, 310.9839309, 9655.5], halley: [17.928635, .967936, 162.19053, 59.098947, 112.241431, 0, -5075.03] }
+  '67p': [3.4622495, .6409081, 7.0402949, 50.1355738, 12.7982497, 8.8599274, 5760.5], arrokoth: [44.0525784, .0355572, 2.4506139, 159.0377268, 188.8507463, 310.9839309, 9655.5], ryugu: [1.1895856, .1903153, 5.8842188, 251.5880150, 211.4537247, 161.6887853, 6939.5], halley: [17.928635, .967936, 162.19053, 59.098947, 112.241431, 0, -5075.03] }
 /** Closest approaches of Halley to the Sun (days from J2000), from 1066 to 2134: the planets shift each return by months, so a fixed period would miss them. */
 const HALLEY = [[1066, 3, 20], [1145, 4, 18], [1222, 9, 28], [1301, 10, 25], [1378, 11, 10], [1456, 6, 9], [1531, 8, 26], [1607, 10, 27], [1682, 9, 15], [1759, 3, 13], [1835, 11, 16], [1910, 4, 20], [1986, 2, 9], [2061, 7, 28], [2134, 3, 27]].map(([y, m, d]) => Date.UTC(y, m - 1, d, 12) / 864e5 - 10957.5)
 /** Mean anomaly of a body on a Kepler orbit, in radians between -pi and pi. */
@@ -35,11 +35,12 @@ const EXO: Record<string, [number, number, number]> = { proximab: [.04856 * AU, 
 export const period = (id: string): number => P[id]?.[1] ?? GAL[id] ?? (id === 'moon' ? 27.321661 : MOONS[id]?.[2] ?? EXO[id]?.[1] ?? (KEP[id] ? 365.256 * KEP[id][0] ** 1.5 : 0))
 const wrap = (t: number, p: number) => Math.abs(t) <= SPAN ? t : t - Math.round(t / p) * p
 
-/** IAU (WGCCRE 2015) pole and prime meridian for bodies astronomy-engine does not orient: [ra, dec, W0, degrees per day]. Ceres: Kait crater on longitude 0, as in the Dawn maps. */
-const IAU: Record<string, number[]> = { ceres: [291.418, 66.764, 170.65, 952.1532714], vesta: [309.031, 42.235, 285.39, 1617.3329428], eros: [11.35, 17.22, 326.07, 1639.38864745], bennu: [85.4522, -60.3678, 140.688, 2011.145], '67p': [69.54, 64.11, 114.69, 716.715], arrokoth: [317.5, -24.9, 0, 542.714] }
+/** IAU (WGCCRE 2015) pole and prime meridian for bodies astronomy-engine does not orient: [ra, dec, W0, degrees per day, change of pace: sunlight makes Bennu turn faster and faster]. 67P: its pace changed near the Sun, so longitude 0 is set to put Rosetta's landing on the small lobe, where it happened. Ceres: Kait crater on longitude 0, as in the Dawn maps. */
+const IAU: Record<string, number[]> = { ceres: [291.418, 66.764, 170.65, 952.1532714], vesta: [309.031, 42.235, 285.39, 1617.3329428], eros: [11.35, 17.22, 326.07, 1639.38864745], bennu: [85.4522, -60.3678, 140.688, 2011.14645095, 1.815e-6], ryugu: [96.43112, -66.38741, 274.16225, 1131.98280286], '67p': [69.54, 64.11, 170.4, 716.715], arrokoth: [317.5, -24.9, 0, 542.714] }
 export function eqRotation(id: string, t: number) {
   const I = IAU[id], b = id === 'sun' ? Body.Sun : id === 'moon' ? Body.Moon : P[id]?.[0]; if (!b && !I) return null
-  const d = Math.abs(t) > SPAN ? t % SPAN : t, ax = I ? null : RotationAxis(b!, MakeTime(d)), a = (I ? I[0] : ax!.ra * 15) * RAD, dc = I ? I[1] * RAD : 0, w = (I ? (I[2] + I[3] * d) % 360 : ax!.spin) * RAD
+  const d = Math.abs(t) > SPAN ? t % SPAN : t; if (id === 'earth') { const T = MakeTime(d), M = Rotation_EQD_EQJ(T), g = SiderealTime(T) * 15 * RAD, f = (x: number, y: number, z: number) => { const v = RotateVector(M, new Vector(x, y, z, T)); return eqToWorld(v.x, v.y, v.z) }; return { north: f(0, 0, 1), prime: f(Math.cos(g), Math.sin(g), 0) } } // the library's own axis for Earth has a pole angle that flips around 2000
+  const ax = I ? null : RotationAxis(b!, MakeTime(d)), a = (I ? I[0] : ax!.ra * 15) * RAD, dc = I ? I[1] * RAD : 0, w = (I ? (I[2] + I[3] * d + (I[4] && Math.abs(d) < 36525 ? I[4] * d * d : 0)) % 360 : ax!.spin) * RAD
   const n: V3 = I ? [Math.cos(dc) * Math.cos(a), Math.cos(dc) * Math.sin(a), Math.sin(dc)] : [ax!.north.x, ax!.north.y, ax!.north.z], q: V3 = [-Math.sin(a), Math.cos(a), 0], e = cross(n, q), c = Math.cos(w), s = Math.sin(w)
   return { north: eqToWorld(...n), prime: eqToWorld(q[0] * c + e[0] * s, q[1] * c + e[1] * s, q[2] * c + e[2] * s) }
 }

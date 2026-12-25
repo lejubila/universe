@@ -38,10 +38,13 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Posizioni:** [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT) calcola pianeti, Luna e lune galileiane (`src/sim/ephemeris.ts`). Le altre lune seguono orbite circolari medie. Le teorie analitiche valgono per circa ±1000 anni da J2000; oltre si usano orbite medie.
 - **Mappe di base:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) per Sole, pianeti, Luna, Eris, Haumea, Makemake, anelli e Via Lattea; le mappe di questi tre pianeti nani sono inventate, perché nessuna sonda li ha visitati. Mappe NASA/JPL/USGS (pubblico dominio) per Io, Europa, Encelado, Rea, Giapeto, Tritone, Plutone e Caronte; le zone mai fotografate sono riempite. Ganimede è di Björn Jónsson e Callisto di Askaniy (CC BY-SA 3.0). `scripts/textures.mjs` le converte in WebP a 2k, 4k e 8k.
 - **Cerere:** mosaico globale della sonda Dawn, camera FC, elaborato dal DLR (febbraio 2016, 140 m per pixel, pubblico dominio, distribuito dall'USGS). È in bianco e nero, come Cerere appare quasi grigia. Le ombre vicino ai poli sono quelle delle foto, scattate con il Sole basso. L'orientamento segue l'IAU (rapporto WGCCRE 2015): il meridiano zero passa per il cratere Kait, come nella mappa e nel catalogo dei nomi.
-- **Asteroidi e comete** (Vesta, Eros, Bennu, Halley, 67P, Arrokoth), preparati da `scripts/small.mjs`:
+- **Asteroidi e comete** (Vesta, Eros, Bennu, Ryugu, Halley, 67P, Arrokoth), preparati da `scripts/small.mjs`:
   - **Orbite:** elementi del JPL (`KEP` in `src/sim/ephemeris.ts`), valide bene per qualche decennio. Non seguono le deviazioni dovute ai pianeti: per Bennu, prima del 1999, l'errore è di circa un decimo di unità astronomica. Halley usa le date vere dei passaggi vicino al Sole, dal 1066 al 2134. La posizione è controllata con gli incontri reali (`ephemeris.test.ts`).
   - **Forme misurate** (`public/shapes`, `src/engine/shapes.ts`): Vesta dal modello di altezze Dawn/DLR (USGS), Eros da NASA 3D Resources (due metà per la stampa 3D, ricongiunte dallo script), Bennu dal laser OLA di OSIRIS-REx (NASA SVS), 67P dal modello SHAP5 a 97.000 facce (Gaskell, Jorda e altri, NASA PDS), Arrokoth da Porter e altri 2024 (NASA PDS). I lobi non si fanno ombra a vicenda.
   - **Halley:** ellissoide di 15,3 × 7,2 × 7,2 km con superficie inventata. Il suo asse di rotazione non è reale.
+  - **Ryugu:** forma misurata dalle foto di Hayabusa2 (Watanabe et al. 2019, JAXA), un solo colore medio, schiarito.
+  - **Rotazione di 67P:** il periodo è quello del 2016 e la longitudine è regolata perché l'atterraggio finale di Rosetta avvenga sul lobo piccolo, come fu davvero; nel 2014 la faccia rivolta alla sonda non è garantita.
+  - **Rotazione di Bennu:** la luce del Sole la accelera; il termine quadratico (`IAU` in `src/sim/ephemeris.ts`) in vent'anni vale oltre 100 gradi.
   - **Mappe:** Vesta mosaico Dawn, Bennu mosaico OSIRIS-REx dell'albedo (entrambi 8k). Il mosaico di Bennu è vuoto oltre circa 45-60° di latitudine: `fillPoles` in `small.mjs` riempie i poli con terreno vero preso vicino all'equatore, quindi lì l'aspetto è inventato. Il polo nord di Vesta è scuro nelle foto, perché era inverno. Gli altri hanno un colore uniforme medio, più chiaro del vero. L'allineamento fra mappa e forma di Bennu non è stato verificato punto per punto.
   - **Poli delle forme a griglia** (Vesta, Bennu, Halley): `even` in `small.mjs` media ogni riga sulla larghezza che un punto ha all'equatore, altrimenti il rumore diventa una raggiera.
   - **Mappe rifatte:** il browser le conserva fino a 7 giorni. Se una mappa cambia, va aggiunta a `REDONE` in `engine.ts`, che ne cambia l'indirizzo.
@@ -93,6 +96,8 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Rilievo e crateri molto da vicino:** sono procedurali, cioè inventati con funzioni di rumore, e si attenuano dove arrivano i riquadri reali. Sulla Luna, che ha il rilievo vero, i crateri inventati sono più radi, deboli e consumati, con il bordo irregolare, e compaiono solo dove finiscono le foto reali (circa 166 m per pixel), cioè sotto i 15 km di quota; la scheda lo dice.
 - **Nuvole terrestri:** mappa reale, con bordi resi più frastagliati dal rumore.
 - **Dati delle schede:** valori fisici pubblicati (masse, raggi, periodi, temperature) in `src/data/bodies.ts` e `src/data/details.ts`.
+
+- **Rotazione della Terra:** dal tempo siderale (`eqRotation`), non da `RotationAxis` di astronomy-engine: per la Terra quella funzione dà un angolo del polo che salta attorno al 2000 e girava il pianeta di mezzo giro nelle date precedenti.
 
 ## 4. Stelle, galassie e universo
 
@@ -161,6 +166,18 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 - **Interni:** cabine, tunnel del wormhole e bocca del wormhole sono inventati.
 - **Suono:** sintetizzato nel browser (`src/engine/sound.ts`), senza file audio.
 
+### Missioni reali
+
+- **Traiettorie:** da [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/), scaricate da `scripts/missions.mjs` e ridotte ai soli punti necessari (circa 450 KB in tutto). Posizione e velocità di ogni punto; in mezzo una curva di Hermite. Errore ammesso: un decimillesimo della distanza dal Sole, un millesimo di quella dal pianeta. Le date dopo quelle misurate, e tutto Pioneer 10 dopo il 2003, sono calcolate.
+- **Hayabusa2 attorno a Ryugu:** Horizons lì segue solo l'asteroide. Si usano i file di navigazione della JAXA (kernel SPICE, CC BY 4.0), letti da `scripts/hayabusa2.py`. Si interrompono per uno o due giorni a ogni discesa: i due contatti sono aggiunti nel luogo e all'ora pubblicati.
+- **Apollo 11** (`scripts/apollo.mjs`): nessun archivio ne conserva la traiettoria (Horizons ha solo il terzo stadio del razzo). È **ricostruita** dalle tabelle 7-II e 7-VII del Mission Report del 1969 e da Apollo by the Numbers. Tra un dato e il successivo la navicella cade liberamente sotto la gravità di Terra, Luna e Sole; la velocità di partenza è cercata in modo che arrivi dove dice il rapporto. Verifica: la velocità trovata coincide con quella scritta entro lo 0,3% e la direzione entro 0,2 gradi. Attorno alla Luna l'orbita è adattata ai dati; discesa e salita di Eagle sono curve regolari tra dati veri. Il percorso segue gli astronauti: Columbia, poi Eagle, poi di nuovo Columbia.
+- **Vicino a un corpo** la traiettoria è misurata dal suo centro e sommata alla posizione che quel corpo ha nell'app, sfumando dentro e fuori (`src/sim/probes.ts`): così le distanze dei sorvoli sono giuste anche se il pianeta dell'app è qualche migliaio di chilometri fuori posto. Le lune con orbite medie (Titano, Encelado, Tritone) non sono dove la sonda le incontrò davvero. Vicino al suolo lunare la quota di Eagle segue il rilievo disegnato (`grounded` nel motore).
+- **Modelli** (`public/craft`, 4,5 MB, preparati da `scripts/craft.mjs`): quelli pubblicati dalla NASA (NASA 3D Resources e science.nasa.gov, senza copyright), girati, alleggeriti e compressi; abbiamo cambiato qualche colore (Galileo, pannelli di Dawn e OSIRIS-REx) e reso lucide le parti metalliche. Columbia viene dal modello Apollo-Soyuz. Hayabusa2 e Orion sono costruiti da noi (`src/engine/probes.ts`), con dimensioni vere e dettagli semplificati, perché non esiste un modello libero. L'orientamento è semplificato: antenna verso la Terra, pannelli o scudo verso il Sole, Apollo nel verso del moto.
+- **Inquadratura:** la vista si allontana da sola quando la sonda uscirebbe dalla parte di finestra lasciata libera dal pannello (`room`). Attorno ai pianeti il tempo rallenta dove la sonda è vicina e veloce (`beat`). Per il telescopio Webb la vista ruota con la Terra, altrimenti l'orbita attorno a L2 non si vedrebbe.
+- **Foto:** elenco per missione e tappa in `pics` (`src/data/journeys.ts`). Le due di Ryugu sono ricavate da noi dai file FITS della camera ONC (JAXA, CC BY 4.0): solo contrasto. Le foto sul sito della JAXA non si possono usare: ne vieta la modifica e l'uso commerciale.
+- **Schede tecniche:** `src/data/craft.ts`, valori arrotondati dalle pagine e dai press kit delle agenzie.
+- **Tappe e testi:** `src/data/journeys.ts`. Accanto alla sonda il tempo rallenta attorno al punto più vicino. Controlli in `src/sim/probes.test.ts` e `scripts/journeys.mjs`.
+
 ## 7. Come sono state prodotte le immagini
 
 Nessuna immagine è stata generata con intelligenza artificiale.
@@ -176,5 +193,7 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 
 - **`raw/small/`** (circa 1,6 GB, cancellabile): originali di asteroidi e comete. Indirizzi: `planetarymaps.usgs.gov/mosaic/` (`Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif` come `vesta.tif`, `Vesta_Dawn_HAMO_DTM_DLR_Global_48ppd.tif` come `vesta_dtm.tif`), `svs.gsfc.nasa.gov/5069` (`bennu_OLA_v21_PTM_very-high.glb` come `bennu.glb`, mosaico dell'albedo come `bennu.tif`), `github.com/nasa/NASA-3D-Resources` (Eros), `pdssbn.astro.umd.edu/holdings` (67P `cg_spc_shap5_097k_cart.wrl` come `67p.wrl`, Arrokoth `arrokoth_porter_2024_v01.obj` come `arrokoth.obj`).
 
+- **`raw/missions/`** (cancellabile): risposte di JPL Horizons; lo script le riscarica.
+- **`raw/hyb2/`** (cancellabile): file della JAXA, indirizzi in testa a `scripts/hayabusa2.py`. **`raw/craft/`** (cancellabile): modelli originali della NASA, nomi in `scripts/craft.mjs`. `raw/small/ryugu.obj`: `SHAPE_SFM_49k_v20180804.obj` da `data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/`.
 - **`raw/`:** è escluso da git. Contiene i file originali scaricati: mappe, cataloghi e riquadri NASA (`raw/hd`, circa 2,7 GB). Gli indirizzi per riscaricarli sono in testa agli script che li usano.
 - **`public/`:** contiene i file già pronti che l'app carica (`textures/`, `tiles/`, cataloghi `.bin`). Questi sono in git.

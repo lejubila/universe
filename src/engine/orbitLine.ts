@@ -19,6 +19,8 @@ export class OrbitLine extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3])
     super(g, new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { uCol: { value: color }, uA: { value: 0 }, uRes: res, uW: width }, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.frustumCulled = false
   }
+  /** Last point of a path that is still being drawn. */
+  tip(p: number[]) { const a = this.geometry.getAttribute('A') as THREE.InterleavedBufferAttribute; a.data.array.set(p, 3); a.data.needsUpdate = true }
   /** Closed or open path: xyz triplets. */
   path(v: Float32Array) { const b = new THREE.InstancedInterleavedBuffer(v, 3), g = this.geometry; g.dispose(); g.setAttribute('A', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('B', new THREE.InterleavedBufferAttribute(b, 3, 3)); g.instanceCount = v.length / 3 - 1 }
 }

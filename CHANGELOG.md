@@ -2,6 +2,23 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.25.0] - 2026-12-25
+
+### Added
+- Real missions: relive fifteen journeys, chapter by chapter, along the path actually measured: Voyager 1 and 2, Pioneer 10, Galileo, Cassini-Huygens, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker Solar Probe, the James Webb telescope, Apollo 11 and Artemis II. Open them from Real missions, next to Guided tours.
+- See each path traced round the Sun or round a planet, then ride beside the probe as it flies past. The panel shows its distance from the Sun and Earth, its speed and how long its signal takes. The view backs off by itself to keep the probe in sight, and a chapter can run at half or a quarter of its pace.
+- Apollo 11 from orbit to splashdown, with the landing of Eagle on the Moon's real relief. No archive holds its path: it is rebuilt from the positions and speeds printed in NASA's 1969 mission report.
+- The probes are drawn from the 3D models published by NASA; only Hayabusa2 and Orion are our own.
+- Photographs taken by the probes, 23 of them new, open from the chapter they belong to. Among them are Aldrin on the Moon, the last picture from Cassini and the shadow of Hayabusa2 on Ryugu.
+- A full card for every probe: what it found, curious facts, technical data, photographs and chapters to jump to.
+- Ryugu, the asteroid visited by Hayabusa2, with its measured shape.
+- Stay with the probe: leave the story at any moment and keep following it, with time running at the speed you choose.
+- The search box can be narrowed to one type: planets, moons, dwarf planets, asteroids and comets, stars, other planetary systems, nebulae, galaxies, black holes, missions or places. With a type chosen the list is longer, and you can browse it without typing.
+
+### Fixed
+- Earth now shows the right side to the Sun at every date: before 2000 it was turned by about half a turn, afterwards by up to four degrees.
+- Bennu is turned the right way too: its spin is slowly speeding up, and this was not taken into account. Comet 67P is turned so that Rosetta comes down on the right lobe.
+
 ## [0.24.0] - 2026-12-25
 
 ### Added

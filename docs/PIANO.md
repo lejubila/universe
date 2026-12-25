@@ -52,21 +52,24 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Possibili aggiunte: voce narrante, un indirizzo web per aprire un tour direttamente.
 3. **Foto dal suolo.**
    - Fatte nella 0.21.0: 18 panorami di Luna e Marte (8 MB) da `src/data/ground.ts`. Se ne aggiungono altri in `scripts/ground.mjs`.
-   - Possibili aggiunte: asteroide Ryugu, missioni cinesi e Venere (Venera, scartata nella 0.23.0 perché la licenza è incerta), solo se si trovano immagini con una licenza chiara.
+   - Possibili aggiunte: missioni cinesi e Venere (Venera, scartata nella 0.23.0 perché la licenza è incerta), solo se si trovano immagini con una licenza chiara.
 4. **Foto delle missioni.**
    - Fatte nella 0.22.0: 33 foto di sonde e telescopi per 26 corpi (9 MB), con quattro tappe nei tour.
    - Aggiunte nella 0.23.0: 23 immagini (8 MB) per 21 corpi, cioè galassie e nebulose da ESA/Hubble, ESA/Webb ed ESO, i due buchi neri dell'Event Horizon Telescope, il suolo di Titano, Rea e Maat Mons su Venere.
    - Mancano Eris, Haumea, Makemake e Proxima, mai visti da vicino, e pochi oggetti lontani come IC 1101.
-   - Possibili aggiunte: uomini e macchine nello spazio (Aldrin, il sorgere della Terra, i selfie dei rover, la Stazione Spaziale).
+   - Possibili aggiunte: uomini e macchine nello spazio (i selfie dei rover, la Stazione Spaziale).
 5. **Comete e asteroidi.**
    - Fatti nella 0.24.0: Vesta, Eros, Bennu, Halley, 67P e Arrokoth, con orbita, scheda, otto foto, forme misurate, code delle comete, due epoche (1986 e 2061), un tour e il filmato del passaggio di Halley.
    - Halley: il modello del nucleo (Stooke, pubblico dominio) sta su un archivio che blocca gli accessi automatici. Se il proprietario lo scarica a mano, può sostituire la superficie inventata.
-   - Possibili aggiunte: fascia degli asteroidi e fascia di Kuiper come nubi di punti dalle orbite vere del catalogo JPL; altri corpi (Itokawa, Ryugu, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
+   - Possibili aggiunte: fascia degli asteroidi e fascia di Kuiper come nubi di punti dalle orbite vere del catalogo JPL; Ryugu aggiunto nella 0.25.0; altri corpi (Itokawa, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
 6. **Installazione come app.**
    - Fatta nella 0.24.0 (manifest e icone). Possibile aggiunta: uso senza rete, con un service worker che conservi almeno le mappe più leggere.
 7. **Viaggi più ricchi.**
    - Diario di viaggio: tappe, tempo a bordo e sulla Terra, distanze.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
+8. **Missioni reali.**
+   - Fatte nella 0.25.0: quindici missioni (Voyager 1 e 2, Pioneer 10, Galileo, Cassini, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker, Webb, Apollo 11 ricostruita, Artemis II), con modelli 3D della NASA, foto, schede tecniche. Se ne aggiungono altre in `scripts/missions.mjs`, `src/data/journeys.ts`, `src/data/craft.ts` e, per il modello, `scripts/craft.mjs`.
+   - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble; le altre missioni Apollo con lo stesso metodo di Apollo 11 (`scripts/apollo.mjs`).
 
 ## Da valutare
 

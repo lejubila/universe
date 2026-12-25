@@ -67,7 +67,7 @@ export type Look = ReturnType<typeof look>
 export function shotDate(s: Photo, lang: Lang) { if (typeof s.date !== 'string') return s.date[lang]; const [y, m, d] = s.date.split('-').map(Number); return new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { year: 'numeric', month: m ? 'long' : undefined, day: d ? 'numeric' : undefined, timeZone: 'UTC' }).format(Date.UTC(y, (m || 1) - 1, d || 1)) }
 
 /** A photograph filling the screen: a panorama to look around in, or a flat picture. In a tour the comment and the controls are those of the tour. */
-export function Pano({ id, lang, tour, bye, close, show }: { id: string; lang: Lang; tour?: boolean; bye?: boolean; close: () => void; show: (id: string) => void }) {
+export function Pano({ id, lang, tour, bye, close, show, list }: { /** Photographs to leaf through, instead of all those of the same body. */ list?: string[]; id: string; lang: Lang; tour?: boolean; bye?: boolean; close: () => void; show: (id: string) => void }) {
   const s = PICS.find(x => x.id === id)!, pan = isShot(s), box = useRef<HTMLDivElement>(null), view = useRef<Look | null>(null), [state, setState] = useState<'wait' | 'ok' | 'bad'>('wait'), [brief, setBrief] = useState(false)
   useEffect(() => { let off = false; setState('wait'); const cv = document.createElement('canvas'), g = !pan ? null : cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' }); box.current!.append(cv) // a new canvas each time: a lost context cannot be used again
     if (pan && !g) { setState('bad'); return () => cv.remove() }
@@ -79,7 +79,7 @@ export function Pano({ id, lang, tour, bye, close, show }: { id: string; lang: L
   useEffect(() => { if (tour) return; const was = document.activeElement as HTMLElement | null; box.current?.parentElement?.querySelector<HTMLElement>('.shut')?.focus({ preventScroll: true }); return () => was?.focus?.({ preventScroll: true }) }, [tour])
   useEffect(() => { const k = (e: KeyboardEvent) => { const v = view.current, a: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
     if (e.key === 'Escape' && !tour) { e.stopImmediatePropagation(); close() } else if (a[e.key]) { e.preventDefault(); e.stopImmediatePropagation(); v?.turn(...a[e.key]) } else if (e.key === '+' || e.key === '-') { e.stopImmediatePropagation(); v?.zoom(e.key === '+' ? .85 : 1.18) } else if (e.key === ' ' && !tour) e.stopImmediatePropagation() }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true) }, [tour, close])
-  const same = PICS.filter(x => x.body === s.body && isShot(x) === pan), i = same.indexOf(s), go = (d: number) => show(same[(i + d + same.length) % same.length].id)
+  const same = list?.includes(id) ? list.map(k => PICS.find(x => x.id === k)!) : PICS.filter(x => x.body === s.body && isShot(x) === pan), i = same.indexOf(s), go = (d: number) => show(same[(i + d + same.length) % same.length].id)
   return <section className={'pano' + (tour ? ' guided' : '') + (pan ? '' : ' flat') + (bye ? ' bye' : '')} role={tour ? undefined : 'dialog'} aria-modal={tour ? undefined : true} aria-label={`${s.mission[lang]}: ${s.name[lang]}`}>
     <div className="view" ref={box} />
     {state !== 'ok' && <p className="boot" role="status">{t(lang, state === 'wait' ? 'shotWait' : 'shotBad')}</p>}
