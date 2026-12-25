@@ -2,6 +2,13 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.27.0] - 2026-12-25
+
+### Added
+- Sky calendar, in Tonight's sky: what can be seen from the chosen place over the next year. Eclipses, the Moon and the planets close together, shooting stars, planets at their best, solstices and equinoxes, and the next phases of the Moon. Eclipses go three years ahead.
+- Tap an event and the sky opens at that moment, turned the right way. Move the hour to follow an eclipse: the Moon bites into the Sun, and the shadow of the Earth reddens the Moon. For shooting stars the point they seem to start from is marked.
+- Every event is worked out for your place and says when to look, where and how high; what cannot be seen from there is left out.
+
 ## [0.26.2] - 2026-12-25
 
 ### Added

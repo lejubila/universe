@@ -71,8 +71,9 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Fatte nella 0.25.0: quindici missioni (Voyager 1 e 2, Pioneer 10, Galileo, Cassini, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker, Webb, Apollo 11 ricostruita, Artemis II), con modelli 3D della NASA, foto, schede tecniche. Se ne aggiungono altre in `scripts/missions.mjs`, `src/data/journeys.ts`, `src/data/craft.ts` e, per il modello, `scripts/craft.mjs`.
    - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble; le altre missioni Apollo con lo stesso metodo di Apollo 11 (`scripts/apollo.mjs`).
 9. **Costellazioni.**
-   - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, schede, ricerca, linee sempre accese a scelta.
-   - Possibili aggiunte: immagine della fotocamera dietro le linee mentre si punta; passaggi della Stazione Spaziale; la Luna nello zodiaco.
+   - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
+   - Prossimo passo proposto: uso senza rete con l'app installata (cielo di stasera e pianeti in montagna, senza segnale).
+   - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; passaggi della Stazione Spaziale; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.
 
 ## Da valutare

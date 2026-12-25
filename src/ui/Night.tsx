@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Engine, View } from '../engine/engine'
 import { canPoint } from '../engine/sensors'
 import { CONS } from '../data/constellations'
+import { tell } from '../data/events'
+import { Almanac, hourOf } from './Almanac'
 import { City, findCities, loadCities } from '../data/cities'
 import { Place, loadPlaces, placeName } from '../data/places'
 import { Lang, num, t } from '../i18n'
@@ -27,15 +29,15 @@ function Where({ e, lang, close }: { e: Engine; lang: Lang; close: () => void })
 }
 /** The part of the panel about tonight: where to look, place, hour, and the device as a window on the sky. */
 export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
-  const n = v.sky!.night!, [where, setWhere] = useState(false), N = e.sky.night, dir = t(lang, 'dirs').split('|')[Math.round(n.az / 45) % 8], c = CONS.find(x => x.id === (n.target ?? v.sky!.id))!, d = new Date(T0 + v.day * 864e5), local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), noon = new Date(d); noon.setHours(12, 0, 0, 0); if (d.getHours() < 12) noon.setDate(noon.getDate() - 1)
+  const n = v.sky!.night!, [where, setWhere] = useState(false), [year, setYear] = useState(false), N = e.sky.night, dir = t(lang, 'dirs').split('|')[Math.round(n.az / 45) % 8], c = CONS.find(x => x.id === (n.target ?? v.sky!.id))!, d = new Date(T0 + v.day * 864e5), local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), noon = new Date(d); const sunny = n.event?.kind === 'solar' || n.event?.kind === 'season'; /* the bar runs from noon to noon, or over the day for what happens to the Sun */ noon.setHours(sunny ? 0 : 12, 0, 0, 0); if (!sunny && d.getHours() < 12) noon.setDate(noon.getDate() - 1)
   const min = Math.round((d.getTime() - noon.getTime()) / 60000), rs = n.rise === undefined && n.set === undefined ? t(lang, n.alt > 0 ? 'always' : 'never') : n.alt > 0 ? [n.set !== undefined && t(lang, 'setsAt', clock(lang, n.set)), n.rise !== undefined && t(lang, 'thenRise', clock(lang, n.rise))].filter(Boolean).join(', ') + '.' : [n.rise !== undefined && t(lang, 'riseAt', clock(lang, n.rise)), n.set !== undefined && t(lang, 'setAt', clock(lang, n.set))].filter(Boolean).join(', ') + '.'
-  const start = () => { N.sensors.onChange = () => e.emit(); void N.sensors.start(); void locate(e, lang).then(() => { N.time(); e.emit() }); N.time(); e.emit() }, off = n.feel
-  return <><p className="tale" aria-live="polite"><b>{c.name[lang]}</b>. {n.alt <= 0 ? t(lang, 'nightDown') : n.alt > 75 ? t(lang, 'nightTop') : t(lang, 'nightUp', dir).replace('{y}', String(Math.round(n.alt)))} {rs}{n.sun > -4 && <small> {t(lang, 'stillDay')}</small>}</p>
+  const start = () => { N.sensors.onChange = () => e.emit(); void N.sensors.start(); void locate(e, lang).then(() => { N.time(); e.emit() }); N.time(); e.emit() }, off = n.feel, ev = n.event && tell(n.event, lang, id => e.bodies.get(id)?.def.name[lang], hourOf(lang))
+  return <>{year && <Almanac e={e} lang={lang} close={() => setYear(false)} />}{ev ? <p className="tale event" aria-live="polite"><button className="btn" aria-label={t(lang, 'eventOff')} title={t(lang, 'eventOff')} onClick={() => { N.event = null; e.emit() }}>✕</button><b>{ev.title}</b>. {ev.text}</p> : <p className="tale" aria-live="polite"><b>{c.name[lang]}</b>. {n.alt <= 0 ? t(lang, 'nightDown') : n.alt > 75 ? t(lang, 'nightTop') : t(lang, 'nightUp', dir).replace('{y}', String(Math.round(n.alt)))} {rs}{n.sun > -4 && <small> {t(lang, 'stillDay')}</small>}</p>}
     {(off === 'none' || off === 'denied' || off === 'insecure') && <p className="note warn">{t(lang, off === 'none' ? 'pointNone' : off === 'denied' ? 'pointDenied' : 'insecure')}</p>}
     <div className="acts spot"><button className="btn" aria-expanded={where} title={t(lang, 'whereChange')} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')} <span aria-hidden>{where ? '▴' : '▾'}</span></button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
     {where && <Where e={e} lang={lang} close={() => setWhere(false)} />}
     <div className="ages hour"><input type="range" min={0} max={1439} step={5} value={min} aria-label={t(lang, 'hourBar')} aria-valuetext={clock(lang, v.day)} onChange={x => { N.time((noon.getTime() + +x.target.value * 60000 - T0) / 864e5); e.emit() }} /><b>{clock(lang, v.day)}</b></div>{Math.abs(-d.getTimezoneOffset() / 60 - n.lon / 15) > 3.5 && <p className="note">{t(lang, 'hereTime')}</p>}
-    {canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}</>
+    <div className="pair">{canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}<button className="btn" onClick={() => setYear(true)}>{t(lang, 'almanac')}</button></div></>
 }
 /** While the device is held up to the sky only this stays: what is at the centre, and the way to the one looked for. */
 export function Pointing({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
