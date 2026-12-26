@@ -61,5 +61,18 @@ Gli script Playwright si eseguono così:
 ## Convenzioni
 
 - **Testi per l'utente:** sempre in italiano e in inglese (`src/i18n.ts`, oppure `{ it, en }` nei dati). Distingui sempre ciò che è misurato da ciò che è stimato o illustrativo, come fanno le schede e i filmati.
+- **Pagine per i motori di ricerca:** ogni novità o modifica dell'app deve avere la sua controparte nelle pagine web, in italiano e in inglese, nello stesso commit (`src/seo/pages.ts`, vedi `docs/TECNICHE.md`, sezione 13).
+  - Corpi celesti e missioni nuovi hanno la pagina da soli, dai testi delle schede: controlla che compaia e che la descrizione si legga bene.
+  - Una funzione nuova va scritta a mano: una pagina sua se qualcuno potrebbe cercarla, altrimenti un paragrafo in quella più vicina. Aggiungi anche l'indirizzo diretto che la apre (`?…`).
+  - Se una funzione cambia o sparisce, correggi le pagine che ne parlano.
+  - **Tutto va ottimizzato per i motori di ricerca**, pagine nuove e modifiche a quelle esistenti:
+    - titolo unico, che cominci con le parole che la gente cerca davvero (circa 60 caratteri), e descrizione unica (fino a 158);
+    - un solo `h1`, titoli `h2` chiari, testo utile e originale: niente pagine quasi vuote, doppioni o parole ripetute per i motori;
+    - indirizzo breve e leggibile, che poi non cambia: se deve cambiare, il vecchio rimanda al nuovo;
+    - versione italiana e inglese collegate tra loro, indirizzo canonico, dati strutturati dove hanno senso;
+    - **mappa del sito** sempre completa: `sitemap.xml` nasce a ogni build da `siteFiles` in `src/seo/pages.ts`, con le due lingue e le foto. Una pagina fatta in un altro modo va aggiunta lì; una tolta deve sparire anche da lì. Un test controlla che elenco e pagine coincidano;
+    - collegamenti da e verso le pagine vicine; immagini leggere, con testo alternativo;
+    - pagine veloci, leggibili sul telefono e senza bisogno di JavaScript.
+  - Esegui `scripts/seo.mjs`. Fanno eccezione le correzioni che chi usa l'app non vede.
 - **Stile del codice:** il codice è compatto, con commenti brevi in inglese sopra le funzioni. Segui lo stile dei file esistenti.
 - **Corpi celesti:** nascita, crescita e fine stanno in `src/sim/life.ts` come funzioni pure del tempo. I test in `src/sim/cosmos.test.ts` controllano che oggi ogni corpo sia esattamente come a catalogo.

@@ -40,7 +40,7 @@ export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
     <div className="acts spot"><button className="btn" aria-expanded={where} title={t(lang, 'whereChange')} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')} <span aria-hidden>{where ? '▴' : '▾'}</span></button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
     {where && <Where e={e} lang={lang} close={() => setWhere(false)} />}
     <div className="ages hour"><input type="range" min={0} max={1439} step={5} value={min} aria-label={t(lang, 'hourBar')} aria-valuetext={clock(lang, v.day)} onChange={x => { N.time((noon.getTime() + +x.target.value * 60000 - T0) / 864e5); e.emit() }} /><b>{clock(lang, v.day)}</b></div>{Math.abs(-d.getTimezoneOffset() / 60 - n.lon / 15) > 3.5 && <p className="note">{t(lang, 'hereTime')}</p>}
-    <div className="pair">{canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}<button className="btn" onClick={() => setYear(true)}>{t(lang, 'almanac')}</button></div></>
+    <div className="pair">{canPoint() && <button className="go" onClick={start}>{t(lang, 'point')}</button>}<button className="btn almanacbtn" onClick={() => setYear(true)}>{t(lang, 'almanac')}</button></div></>
 }
 /** While the device is held up to the sky only this stays: what is at the centre, and the way to the one looked for. */
 export function Pointing({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {

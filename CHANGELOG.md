@@ -2,6 +2,13 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.30.0] - 2026-12-26
+
+### Added
+- Pages to read about what the app can do: the solar eclipse of 2 August 2027 with times for each city, the next eclipses and events, shooting stars, the real zodiac, how long it takes to reach Mars or another star, guided tours, low flight, and how the Sun, Earth and the Moon were born and will end. Dates are worked out afresh with every version.
+- The pages of nebulae, galaxies and black holes say where to look for them in the sky and in which month.
+- Addresses that open the app right there: an eclipse, the sky calendar, the zodiac, a tour, a journey, a low flight or a film.
+
 ## [0.29.1] - 2026-12-26
 
 ### Changed

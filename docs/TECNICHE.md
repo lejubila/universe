@@ -243,7 +243,7 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 
 ## 13. Pagine per i motori di ricerca
 
-- `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano.
+- `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano. Le pagine sulle funzioni (eclissi, stelle cadenti, zodiaco, astronavi, tour, volo radente, nascite) sono scritte in `src/seo/topics.ts`, con date e tempi calcolati a ogni build per Roma e Londra: invecchiano se non si pubblica per molti mesi.
 - L'indirizzo del sito è `SITE` in quel file. `index.html` contiene i segnaposto `<!--head-->` e `<!--read-->`.
-- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`.
+- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`, `?calendar`, `?eclipse=<aaaa-mm-gg>`, `?zodiac`, `?tours`, `?tour=<id>`, `?trip=<corpo>`, `?fly=<corpo>&n=<numero>`, `?story=<corpo>&film=<id>`.
 - `public/google….html` è la verifica di Google Search Console: va lasciato, altrimenti il proprietario perde l'accesso ai dati.
