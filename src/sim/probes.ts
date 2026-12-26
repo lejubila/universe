@@ -1,5 +1,6 @@
 import { gunzip } from '../gunzip'
 import { bodyPos } from './ephemeris'
+import { stationPos } from './station'
 import { V3, add, lerp, smooth } from './units'
 /** Real paths of space probes (public/missions, from scripts/missions.mjs): times in days from J2000, places in km and speeds in km/s from a centre, already in the app's axes. */
 export interface Leg { c: string; t: Float64Array; p: Float32Array }
@@ -22,6 +23,7 @@ export function along(L: Leg, t: number): V3 {
 function weight(T: Track, L: Leg, t: number) { const a = L.t[0], b = L.t[L.t.length - 1]; if (t < a || t > b) return 0; const m = Math.min(10, (b - a) * .25); return (a < T.t0 + .01 ? 1 : smooth(a, a + m, t)) * (b > T.t1 - .01 ? 1 : 1 - smooth(b - m, b, t)) }
 /** Place of a probe (km from the Sun), or null when it was not flying or its path is unknown. */
 export function probePos(id: string, t: number): V3 | null {
+  if (id === 'iss') { const p = stationPos(t); return p && add(bodyPos('earth', t), p) }
   const T = TRACKS.get(id); if (!T || t < T.t0 || t > T.t1) return null; let p: V3 | null = null; const w = T.near.map(L => weight(T, L, t))
   if (!w.some(x => x >= 1)) p = along(T.sun, t)
   T.near.forEach((L, i) => { if (!w[i]) return; const q = add(bodyPos(L.c, t), along(L, t)); p = p && w[i] < 1 ? lerp(p, q, w[i]) : q }); return p

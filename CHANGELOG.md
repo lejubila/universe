@@ -5,10 +5,13 @@ All notable changes to Universe. Versions follow [semantic versioning](https://s
 ## [0.32.0] - 2026-12-26
 
 ### Added
+- The International Space Station in 3D, above the point of the Earth where it is right now, with its solar wings turned to the Sun. Find it in the list under Earth: a card tells how people live on board, and you can visit fourteen of its parts one by one, in order of arrival: the Station is shown as it was at that point, with the new part in orange.
+- Two stories about the Station among the real missions: how it was built, piece by piece from 1998 to 2021, and round the world in 93 minutes, a real lap from sunrise over Turkey to sunrise over Italy.
+- Change the date and the Station is as it was then, piece by piece, from the first module of 1998 on.
 - The International Space Station in tonight's sky: when it passes over your town in the next ten days, where it appears and where it vanishes, how high and how bright. Open it from Tonight's sky, or look for "ISS" in the search box.
 - Tap a pass to see its way among the stars, play it, or add it to your calendar with a reminder ten minutes before.
 - Point your phone at the sky before a pass: an arrow leads you to where the Station is about to appear, and then follows it.
-- A page to read on how to see the Space Station.
+- Two pages to read on the Space Station: what it is made of, and how to see it.
 
 ### Changed
 - The asteroid belt and the Kuiper belt are in the list of the Solar System, in their place among the planets: no need to search for them.

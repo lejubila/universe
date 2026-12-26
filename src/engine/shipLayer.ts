@@ -8,11 +8,13 @@ const MAX = { pc: 2.1e6, phone: 1.3e6 }
  *  The layer's alpha is the ship's coverage, so glows outside the hull come only from the background. */
 export class ShipOutput extends OutputPass {
   private rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); private old = new THREE.Color(); on = false; /** Given up: this device cannot afford the layer. */ off = false; k = 1; samples = 4; private W = 4; private Hh = 4; private ball = new THREE.Sphere(); private sub: THREE.PerspectiveCamera = new THREE.PerspectiveCamera()
+  /** The hull is on this layer only, not in the main picture: the glow there belongs to what lies behind it. */
+  alone = false
   /** Hull to frame (null = whole screen, as from the cabin). */
   hull: { o: THREE.Object3D; r: number } | null = null
   constructor(private scene: THREE.Scene, private cam: THREE.PerspectiveCamera, private bloom: () => THREE.Texture) {
-    super(); const m = this.material as THREE.RawShaderMaterial, u = this.uniforms as Record<string, THREE.IUniform>; u.tShip = { value: null }; u.tBloom = { value: null }; u.uOn = { value: 0 }; u.uBox = { value: new THREE.Vector4(0, 0, 1, 1) }; const a = 'gl_FragColor = texture2D( tDiffuse, vUv );', f = m.fragmentShader
-    if (!f.includes(a)) throw new Error('OutputPass changed'); m.fragmentShader = f.replace(a, a + '\n vec2 q=(vUv-uBox.xy)/uBox.zw; if(uOn>.5&&q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.){ vec4 s=texture2D(tShip,q); if(s.a>.004){ float k=min(s.a,1.); gl_FragColor.rgb=gl_FragColor.rgb*(1.-k)+s.rgb+texture2D(tBloom,vUv).rgb*k; } }').replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse,tShip,tBloom; uniform float uOn; uniform vec4 uBox;')
+    super(); const m = this.material as THREE.RawShaderMaterial, u = this.uniforms as Record<string, THREE.IUniform>; u.tShip = { value: null }; u.tBloom = { value: null }; u.uOn = { value: 0 }; u.uGlow = { value: 1 }; u.uBox = { value: new THREE.Vector4(0, 0, 1, 1) }; const a = 'gl_FragColor = texture2D( tDiffuse, vUv );', f = m.fragmentShader
+    if (!f.includes(a)) throw new Error('OutputPass changed'); m.fragmentShader = f.replace(a, a + '\n vec2 q=(vUv-uBox.xy)/uBox.zw; if(uOn>.5&&q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.){ vec4 s=texture2D(tShip,q); if(s.a>.004){ float k=min(s.a,1.); gl_FragColor.rgb=gl_FragColor.rgb*(1.-k)+s.rgb+texture2D(tBloom,vUv).rgb*k*uGlow; } }').replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse,tShip,tBloom; uniform float uOn,uGlow; uniform vec4 uBox;')
   }
   /** Resolution of the layer for a window of w x h points. */
   ratio(w: number, h: number, phone: boolean) { return Math.min(devicePixelRatio, Math.sqrt((phone ? MAX.phone : MAX.pc) / (w * h))) * this.k }
@@ -27,7 +29,7 @@ export class ShipOutput extends OutputPass {
   /** One step cheaper; false when there is nothing left to give. */
   ease() { if (this.samples > 2) this.samples = 2; else if (this.k > .72) this.k = Math.max(.7, this.k * .85); else if (!this.off) this.off = true; else return false; return true }
   render(r: THREE.WebGLRenderer, w: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget, dt: number, mask: boolean) {
-    const u = this.uniforms as Record<string, THREE.IUniform>; u.uOn.value = +this.on
+    const u = this.uniforms as Record<string, THREE.IUniform>; u.uOn.value = +this.on; u.uGlow.value = this.alone ? 0 : 1
     if (this.on) {
       const [x, y, bw, bh] = this.box(), n = this.hull ? this.samples : Math.min(2, this.samples), t = this.rt; if (t.samples !== n) { t.samples = n; t.dispose() } if (bw > t.width || bh > t.height || bw * bh < t.width * t.height * .6 || !this.hull) t.setSize(bw, bh)
       // the buffer may be larger than needed: widen the box to fill it

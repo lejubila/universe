@@ -1,0 +1,79 @@
+import * as THREE from 'three'
+import { MOVES, PIECES, PMA3, PMA3_END } from '../data/station'
+import { V3, smooth } from '../sim/units'
+import { loadModel, wing } from './probes'
+import { bar, layer, mat, mesh } from './ships'
+/** The Space Station, in metres and then scaled to km: NASA's model piece by piece (scripts/stationmodel.mjs), with what arrived after it was made added by us. +X left, +Y up, +Z ahead. */
+export interface StationModel { group: THREE.Group; reach: number; /** Shows the pieces of a day; those that have just come slide into place, taking span days, or less if the story stops before (end). */ set(day: number, span?: number, end?: number): void; /** Lights up some pieces in amber, so that they can be told from the rest; none: all as they are. */ hot(ids: string[]): void; /** Turns the wings; sun: its direction in the axes of the model. */ sun(d: V3): void; /** Middle of a piece as it is now, in metres. */ at(id: string): V3; /** Whether it is drawn in the main picture too, or on the sharp layer only. */ main(on: boolean): void }
+const H = Math.PI / 2, WING = Math.atan2(.85, .52), HUB = { p: [0, 6, 5], s: [0, 5, 5] } as const
+const cyl = (a: number, b: number, h: number, n = 36) => new THREE.CylinderGeometry(a, b, h, n)
+/** Pieces of which NASA's model has no trace: true main sizes, simplified details. */
+function ours(): Record<string, THREE.Group> {
+  const G = () => new THREE.Group(), white = mat('#dcdad3', .7, .05), grey = mat('#8f9297', .5, .5), blanket = mat('#c9c7bf', .85, 0), green = mat('#8f9384', .8, .05), dark = mat('#2b2d33', .6, .3), o: Record<string, THREE.Group> = {}
+  const nauka = G(); nauka.add(mesh(cyl(1.45, 1.45, 4.6), blanket, [0, -4.6, 0]), mesh(cyl(2.12, 1.45, 1.1), blanket, [0, -7.4, 0], [Math.PI, 0, 0]), mesh(cyl(2.12, 2.12, 5.2), blanket, [0, -10.5, 0]), mesh(cyl(2.12, 1.1, 1.3), green, [0, -13.7, 0]), mesh(cyl(1, 1.3, .7), grey, [0, -2.05, 0])); for (const y of [-3.4, -5.6, -8.2, -10.4, -12.6]) nauka.add(mesh(new THREE.TorusGeometry(y > -7 ? 1.47 : 2.14, .05, 8, 40), grey, [0, y, 0], [H, 0, 0]))
+  for (const s of [-1, 1]) { const w = wing(s * 2.6, s * 9.2, 2.7, 6); w.position.set(0, -5.2, 0); w.rotation.x = -H * .6; nauka.add(w, bar([s * 1.4, -5.2, 0], [s * 2.6, -5.2, 0], .09, grey)); for (const z of [-1, 1]) nauka.add(mesh(cyl(.3, .3, 3.4, 20), white, [s * 1.75, -9.8, z * 1.45])) } nauka.add(bar([-1.2, -8, 2], [-1.4, -14, 2.5], .13, white), bar([-1.4, -14, 2.5], [-.4, -9.4, 2.9], .11, white)); nauka.position.z = -20; o['*nauka'] = nauka
+  const prichal = G(); prichal.add(mesh(new THREE.SphereGeometry(1.65, 40, 28), blanket, [0, -16.2, 0])); for (const [x, y, z, rx, rz] of [[1.75, -16.2, 0, 0, H], [-1.75, -16.2, 0, 0, H], [0, -16.2, 1.75, H, 0], [0, -16.2, -1.75, H, 0], [0, -17.95, 0, 0, 0]]) prichal.add(mesh(cyl(.72, .72, .5, 28), grey, [x, y, z], [rx, 0, rz]), mesh(cyl(.55, .55, .56, 28), dark, [x, y, z], [rx, 0, rz])); prichal.position.z = -20; o['*prichal'] = prichal
+  const beam = G(); beam.add(mesh(new THREE.CapsuleGeometry(1.5, 1.1, 10, 36), white, [6.7, 0, -4.4], [H, 0, 0]), mesh(cyl(.9, .9, .7), grey, [6.7, 0, -2.4], [H, 0, 0])); for (const z of [-3.6, -4.4, -5.2]) beam.add(mesh(new THREE.TorusGeometry(1.53, .05, 8, 40), grey, [6.7, 0, z])); o['*beam'] = beam
+  const bishop = G(); bishop.add(mesh(cyl(1.02, 1.02, 1.5), white, [10.9, 0, 0], [0, 0, H]), mesh(new THREE.SphereGeometry(1.02, 32, 12, 0, 2 * Math.PI, 0, H), white, [11.6, 0, 0], [0, 0, -H]), mesh(cyl(1.1, 1.1, .3), grey, [10.2, 0, 0], [0, 0, H])); o['*bishop'] = bishop
+  return o
+}
+/** A roll-out panel in front of an old wing: 18 m by 6, leaning out by ten degrees. side: the group it turns with; x: its place along the truss; up: over it or below. */
+function rollout(side: 'p' | 's', x: number, up: 1 | -1) { const g = new THREE.Group(), w = wing(0, 18.3, 5.9, 10), dim = (o: THREE.Object3D) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.map) { m.color.set('#4d5266'); m.roughness = .5 } }, [, hy, hz] = HUB[side], n = new THREE.Vector3(0, .52, .85), u = new THREE.Vector3(0, .85, -.52).multiplyScalar(up); w.traverse(dim); const lean = u.clone().multiplyScalar(Math.cos(.17)).addScaledVector(n, Math.sin(.17)), f = n.clone().addScaledVector(lean, -n.dot(lean)).normalize(); g.add(w); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lean, new THREE.Vector3().crossVectors(f, lean), f)); g.position.set(x, hy, hz).addScaledVector(u, 5.2).addScaledVector(n, 1); return g }
+/** Joins the pieces that turn together into one mesh for each material: a few dozen draws instead of hundreds. Each point knows its piece, whose place (xyz) and presence (w) are in P, so that pieces still come and slide one by one. */
+function fuse(root: THREE.Object3D, own: [number, THREE.Object3D][], P: { value: THREE.Vector4[] }) { /* presence 2: lit up */
+  type Std = THREE.MeshStandardMaterial; const inv = root.matrixWorld.clone().invert(), by = new Map<string, { m: Std; l: [number, THREE.Mesh, THREE.Texture | null][] }>(), M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3()
+  for (const [i, g] of own) { g.traverse(o => { const s = o as THREE.Mesh; if (!s.isMesh) return; const m = s.material as Std, t = m.map, k = [m.color.getHexString(), m.roughness, m.metalness, m.side, t?.source.uuid, t?.wrapS, !!m.bumpMap].join(); if (!by.has(k)) by.set(k, { m, l: [] }); by.get(k)!.l.push([i, s, t]) }) }
+  for (const { m, l } of by.values()) {
+    let n = 0, c = 0; for (const [, s] of l) { const g = s.geometry; n += g.attributes.position.count; c += g.index?.count ?? g.attributes.position.count }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), pc = new Float32Array(n), idx = new Uint32Array(c); let a = 0, b = 0
+    for (const [i, s, t] of l) { const g = s.geometry, p = g.attributes.position, q = g.attributes.normal, w = g.attributes.uv, I = g.index, z = I?.count ?? p.count; M.multiplyMatrices(inv, s.matrixWorld); N.getNormalMatrix(M); const flip = M.determinant() < 0
+      for (let j = 0; j < p.count; j++) { v.fromBufferAttribute(p, j).applyMatrix4(M).toArray(pos, (a + j) * 3); v.fromBufferAttribute(q, j).applyMatrix3(N).normalize().toArray(nor, (a + j) * 3); if (w) { uv[(a + j) * 2] = w.getX(j) * (t?.repeat.x ?? 1); uv[(a + j) * 2 + 1] = w.getY(j) * (t?.repeat.y ?? 1) } pc[a + j] = i }
+      for (let j = 0; j < z; j++) { const e = flip && j % 3 ? j + (j % 3 === 1 ? 1 : -1) : j; idx[b + j] = a + (I ? I.getX(e) : e) } a += p.count; b += z }
+    const G = new THREE.BufferGeometry(), F = m.clone(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('piece', new THREE.BufferAttribute(pc, 1)); G.setIndex(new THREE.BufferAttribute(idx, 1))
+    if (F.map && (F.map.repeat.x !== 1 || F.map.repeat.y !== 1)) { const t = F.map.clone(); t.repeat.set(1, 1); t.needsUpdate = true; if (F.bumpMap) F.bumpMap = t; F.map = t }
+    F.onBeforeCompile = s => { s.uniforms.uP = P; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float piece; varying float vHot; uniform vec4 uP[${P.value.length}];`).replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 q=uP[int(piece+.5)]; vHot=step(1.5,q.w); transformed=q.w>.5?transformed+q.xyz:vec3(0.); }'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHot;').replace('#include <opaque_fragment>', 'if(vHot>.5){ float e=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),2.); outgoingLight=outgoingLight*vec3(1.,.62,.28)+vec3(1.,.42,.06)*(.16+.5*e); }\n#include <opaque_fragment>') }; F.customProgramCacheKey = () => 'station'
+    const o = new THREE.Mesh(G, F); o.frustumCulled = false; o.userData.P = P.value; root.add(o)
+  }
+  for (const [, g] of own) g.clear()
+}
+/** Pieces that waited elsewhere until the one they now stand on arrived: until when, and how far from today's place (left, up, ahead). Kibo's store room was on top of Harmony, the arm on Destiny. */
+const FIRST: Record<string, [number, number, number, number]> = { kibolog: [MOVES.kibolog, -10.3, .2, 0], arm: [MOVES.arm, 2.2, -3.2, -1] }
+/** Pieces that were moved to another place: they stay on their own. */
+const MOVERS = new Set(['leonardo', 'pma3', 'pma2'])
+type Pose = [THREE.Quaternion, THREE.Vector3]
+const pose = (z: number, x: number, y: number, w: number): Pose => [new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, z)), new THREE.Vector3(x, y, w)]
+/** Where the first wings stood until 2007, and the third adapter below Unity or on its side. */
+const OLD = pose(H, 5, -26, -4.5), LOW = pose(-H, 0, 7.2, 0), SIDE = pose(0, -7.2, 0, 0)
+/** Moves a piece with middle c from a place to another, u from 0 to 1, turning on itself and swinging out by arc halfway. */
+function glide(o: THREE.Object3D, c: THREE.Vector3, a: Pose, b: Pose, u: number, arc: V3) { const at = (p: Pose) => c.clone().applyQuaternion(p[0]).add(p[1]); o.quaternion.slerpQuaternions(a[0], b[0], u); o.position.copy(at(a)).lerp(at(b), u).addScaledVector(new THREE.Vector3(...arc), Math.sin(Math.PI * u)).sub(c.clone().applyQuaternion(o.quaternion)) }
+export async function makeStation(): Promise<StationModel> {
+  const nasa = await loadModel('iss'), all = new THREE.Group(), part = new Map<string, THREE.Object3D[]>(), hub = { p: new THREE.Group(), s: new THREE.Group() }, mid = new Map<string, THREE.Vector3>(), put = (id: string, o: THREE.Object3D) => { const s = new THREE.Group(); /* moves by itself when the piece arrives */ s.add(o); part.set(id, [...(part.get(id) ?? []), s]); return s }
+  for (const k of ['p', 's'] as const) { hub[k].position.set(...(HUB[k] as unknown as [number, number, number])); all.add(hub[k]) }
+  const turning = (k: 'p' | 's', o: THREE.Object3D) => { const g = new THREE.Group(); g.position.set(-HUB[k][0], -HUB[k][1], -HUB[k][2]); g.add(o); hub[k].add(g) }
+  const old = new THREE.Group(); /* the first pair of wings stood on top of the Station until 2007 */ all.add(old)
+  for (const o of [...nasa.children]) { const id = o.name, s = put(id, o); if (/^p[456]$/.test(id)) turning('p', s); else if (/^s[456]$/.test(id)) turning('s', s); else { const g = new THREE.Group(); g.add(s); g.name = id; all.add(g) } }
+  { const c = part.get('p6')![0].clone(); old.add(c) }
+  for (const [id, g] of Object.entries(ours())) { const s = put(id, g), w = new THREE.Group(); w.add(s); all.add(w) } for (const [id, k, x, u] of [['*irosa1', 'p', 50, 1], ['*irosa1', 'p', 50, -1], ['*irosa2', 's', -35, 1], ['*irosa2', 'p', 35, -1], ['*irosa3', 's', -35, -1], ['*irosa3', 's', -50, 1]] as const) { const g = rollout(k, x, u); turning(k, put(id, g)) }
+  all.updateWorldMatrix(true, true); for (const [id, l] of part) { const b = new THREE.Box3(); for (const o of l) b.expandByObject(o); mid.set(id, b.getCenter(new THREE.Vector3())) }
+  const ids = [...part.keys()], P = { value: ids.map(() => new THREE.Vector4(0, 0, 0, 1)) }, own = { p: [], s: [], all: [] } as Record<'p' | 's' | 'all', [number, THREE.Object3D][]>; ids.forEach((id, i) => { if (MOVERS.has(id)) return; for (const g of part.get(id)!) { let r: THREE.Object3D | null = g; while (r && r !== hub.p && r !== hub.s && r !== all) r = r.parent; own[r === hub.p ? 'p' : r === hub.s ? 's' : 'all'].push([i, g]) } })
+  fuse(all, own.all, P); fuse(hub.p, own.p, P); fuse(hub.s, own.s, P); for (const id of MOVERS) for (const g of part.get(id)!) fuse(g.parent!, [[ids.indexOf(id), g]], P); layer(all); const skin: THREE.Object3D[] = []; all.traverse(o => { if ((o as THREE.Mesh).isMesh) skin.push(o) }); let main = true
+  all.scale.setScalar(.001); let last = NaN, sliding = false, lit = new Set<string>()
+  /** Which way a piece comes from: away from the middle, wings from the ends. */
+  const from = new Map([...mid].map(([id, c]) => { const v = c.clone().sub(new THREE.Vector3(0, 0, -2)); if (/^[ps][3-6]$/.test(id)) v.set(Math.sign(c.x), 0, 0); if (v.length() < 3) v.set(0, 0, 1); return [id, v.normalize()] }))
+  return { group: all, reach: 60,
+    set(day, span = 0, end = Infinity) { if (!span && !sliding && Math.abs(day - last) < .02) return; last = day; sliding = span > 0
+      const own = (d: number) => Math.min(span, (end - d) * .95), k = (d: number) => span && own(d) > 0 ? Math.max(0, 1 - (day - d) / own(d)) ** 2.4 * 26 : 0, turn = (d: number) => span && own(d) > 0 ? smooth(0, 1, (day - d) / own(d)) : day >= d ? 1 : 0
+      for (const [id, l] of part) { const w = PIECES[id]; if (!w) { console.warn('station: piece without a date', id); continue } for (const o of l) { o.visible = day >= w[0] && !(w[1] && day > w[1]); o.position.copy(from.get(id)!).multiplyScalar(k(w[0])); const t = FIRST[id], m = t && smooth(0, 1, span ? (day - t[0] - span * .5) / (span * .45) : day >= t[0] ? 1 : 0); if (t) { o.position.x += t[1] * (1 - m!); o.position.y += t[2] * (1 - m!); o.position.z += t[3] * (1 - m!) } } }
+      { /* the first pair of wings: comes from above, then flies from the top to the end of the truss */ const u = turn(MOVES.p6), early = day >= PIECES.p6[0] && u < 1; old.visible = early; if (early) { for (const o of part.get('p6')!) o.visible = false; old.children[0].visible = true; old.children[0].position.set(k(PIECES.p6[0]), 0, 0); const q = new THREE.Quaternion().setFromEuler(hub.p.rotation), h = hub.p.position; glide(old, mid.get('p6')!, OLD, [q, h.clone().sub(h.clone().applyQuaternion(q))], u, [0, 22, 0]) } }
+      ids.forEach((id, i) => { const g = part.get(id)![0]; P.value[i].set(g.position.x, g.position.y, g.position.z, g.visible ? lit.has(id) ? 2 : 1 : 0) })
+      /** A docking adapter where another module is about to come: it makes room, then comes back on the end of it. */
+      const ride = (id: string, by: string, a: V3, b: V3) => { const d = PIECES[by][0], n = from.get(by)!, o = part.get(id)![0].parent!; o.rotation.set(0, 0, 0); o.position.set(...b); if (day >= d) o.position.addScaledVector(n, k(d)); else o.position.addScaledVector(n, 26).lerp(new THREE.Vector3(...a), 1 - (span ? smooth(0, 1, 1 + (day - d) / (span * .5)) : 0)) }
+      const still = (id: string, on: boolean, r: V3, p: V3) => { const g = part.get(id)![0].parent!; g.rotation.set(...(on ? r : [0, 0, 0] as V3)); g.position.set(...(on ? p : [0, 0, 0] as V3)) }
+      still('leonardo', day > MOVES.leonardo, [-H, 0, 0], [6.7, 0, 0])
+      if (span ? day < PIECES.harmony[0] - span * .5 : day < MOVES.pma2) ride('pma2', 'destiny', [0, 0, -16.4], [0, 0, -7.2]); else if (span) ride('pma2', 'harmony', [0, 0, -7.2], [0, 0, 0]); else still('pma2', false, [0, 0, 0], [0, 0, 0])
+      if (day >= PMA3_END || span && day >= PIECES.tranquility[0] - span * .5) { if (span && day < MOVES.pma3) ride('pma3', 'tranquility', [-7.2, 0, 0], [0, 0, 0]); else still('pma3', day > MOVES.pma3, [0, 0, H], [0, -7.2, 16.3]) } else { const n = Math.max(0, PMA3.findLastIndex(x => day >= x[0])), at = (low: boolean) => low ? LOW : SIDE; glide(part.get('pma3')![0].parent!, mid.get('pma3')!, at(PMA3[Math.max(0, n - 1)][1]), at(PMA3[n][1]), n ? turn(PMA3[n][0]) : 1, [6, -6, 0]) } },
+    main(on) { if (on === main) return; main = on; for (const o of skin) if (on) o.layers.enable(0); else o.layers.disable(0) },
+    hot(l) { if (l.length !== lit.size || l.some(x => !lit.has(x))) { lit = new Set(l); last = NaN } },
+    sun(d) { const a = Math.hypot(d[1], d[2]) > .05 ? Math.atan2(d[2], d[1]) - WING : 0; hub.p.rotation.x = hub.s.rotation.x = a },
+    at(id) { const g = part.get(id)?.[0].parent, c = mid.get(id)?.clone(); if (!g || !c) return [0, 0, 0]; if (!sliding) c.add(part.get(id)![0].position); if (g.parent === all) c.applyEuler(g.rotation).add(g.position); return [c.x, c.y, c.z] } }
+}

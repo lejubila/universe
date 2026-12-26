@@ -1,7 +1,8 @@
 import { seen } from './borders'
 import { altAz, standing, toSky } from './horizon'
 import type { SkyEvent } from './events'
-import { V3, clamp, dot, len } from './units'
+import { rotation } from './ephemeris'
+import { V3, add, clamp, cross, dot, len, mul, norm, sub } from './units'
 /** The International Space Station from a point of the ground. Its orbit comes from fresh tracking data (src/station.ts); here it is carried forward in time. */
 const D = Math.PI / 180, T0 = 946728000000, TAU = 2 * Math.PI
 /** Mean elements as CelesTrak gives them (OMM). */
@@ -9,6 +10,12 @@ export interface Elements { EPOCH: string; MEAN_MOTION: number; ECCENTRICITY: nu
 export const epochOf = (e: Elements) => (Date.parse(e.EPOCH.replace(/(\.\d{3})\d*/, '$1') + 'Z') - T0) / 864e5
 /** Only what looks like the orbit of the station is taken: anything else would give false passes. */
 export const valid = (e: Partial<Elements> | null | undefined): e is Elements => !!e && typeof e.EPOCH === 'string' && isFinite(epochOf(e as Elements)) && [e.MEAN_MOTION, e.ECCENTRICITY, e.INCLINATION, e.RA_OF_ASC_NODE, e.ARG_OF_PERICENTER, e.MEAN_ANOMALY, e.BSTAR].every(x => typeof x === 'number' && isFinite(x)) && e.MEAN_MOTION! > 15 && e.MEAN_MOTION! < 16.3 && e.ECCENTRICITY! >= 0 && e.ECCENTRICITY! < .02 && Math.abs(e.INCLINATION! - 51.6) < 1
+/** From the older form of the same elements, two lines of 69 characters each with its check digit. */
+export function fromTle(s: string): Elements | null {
+  const L = s.split(/\r?\n/).map(x => x.trimEnd()), a = L.find(x => /^1 25544/.test(x)), b = L.find(x => /^2 25544/.test(x)), sum = (x: string) => [...x.slice(0, 68)].reduce((n, c) => n + (c === '-' ? 1 : c >= '0' && c <= '9' ? +c : 0), 0) % 10; if (!a || !b || a.length !== 69 || b.length !== 69 || sum(a) !== +a[68] || sum(b) !== +b[68]) return null
+  const y = +a.slice(18, 20), t = Date.UTC(y < 57 ? 2000 + y : 1900 + y, 0, 1) + (+a.slice(20, 32) - 1) * 864e5, n = (i: number, j: number) => +b.slice(i, j)
+  return { EPOCH: new Date(t).toISOString().slice(0, -1), MEAN_MOTION: n(52, 63), ECCENTRICITY: +('.' + b.slice(26, 33).trim()), INCLINATION: n(8, 16), RA_OF_ASC_NODE: n(17, 25), ARG_OF_PERICENTER: n(34, 42), MEAN_ANOMALY: n(43, 51), BSTAR: +`${a[53] === '-' ? '-' : ''}.${a.slice(54, 59).trim()}e${a.slice(59, 61).trim()}` }
+}
 /** SGP4, the standard model these elements are made for, in its form for low orbits (Vallado et al. 2006, constants WGS 72). Gives kilometres from Earth's centre, true equator and mean equinox of date. */
 export function orbit(el: Elements): (day: number) => V3 {
   const re = 6378.135, ke = 60 / Math.sqrt(re ** 3 / 398600.8), j2 = .001082616, j4 = -.00000165597, j3 = -.00000253881 / j2, T = epochOf(el), e = el.ECCENTRICITY, i = el.INCLINATION * D, w0 = el.ARG_OF_PERICENTER * D, m0 = el.MEAN_ANOMALY * D, o0 = el.RA_OF_ASC_NODE * D, B = el.BSTAR
@@ -60,3 +67,24 @@ export function passes(lat: number, lon: number, el: Elements, from: number, day
     a = b; b = c }
   return out
 }
+// ---- the station as a body of the app
+/** An orbit measured on 25 December 2026, without the brake of the air: it stands in for the real one when that is unknown. The shape of the path is right, the place along it is not. */
+const TYPICAL: Elements = { EPOCH: '2026-12-25T16:51:43.133184', MEAN_MOTION: 15.4999616, ECCENTRICITY: .00066468, INCLINATION: 51.6324, RA_OF_ASC_NODE: 72.1812, ARG_OF_PERICENTER: 167.1757, MEAN_ANOMALY: 192.9402, BSTAR: 0 }
+let usual: ((day: number) => V3) | null = null, fresh: { day: number; at: (day: number) => V3 } | null = null
+export const useOrbit = (o: { day: number; at: (day: number) => V3 }) => { fresh = o }
+/** From the first launch to when it is due to come down. */
+export const BORN = (Date.parse('1998-11-20T06:50Z') - T0) / 864e5, GONE = (Date.parse('2031-01-01T00:00Z') - T0) / 864e5
+/** Is its place known that day? */
+export const known = (day: number) => !!fresh && Math.abs(day - fresh.day) < 14 || Math.abs(day - epochOf(TYPICAL)) < 3.5
+/** Kilometres from Earth's centre in the app's axes, carried by the same turning Earth the app draws; null when it is not there. */
+export function stationPos(day: number): V3 | null {
+  if (day < BORN || day > GONE) return null; const r = (fresh && Math.abs(day - fresh.day) < 14 ? fresh.at : usual ??= orbit(TYPICAL))(day), h = (280.46061837 + 360.98564736629 * day) * D, c = Math.cos(h), s = Math.sin(h), P = rotation('earth', day), E = cross(P.north, P.prime)
+  return add(add(mul(P.prime, r[0] * c + r[1] * s), E, r[1] * c - r[0] * s), P.north, r[2])
+}
+/** The first minute after a moment from which the station flies for a while over a well-lit side of the Earth. sun: direction of the Sun. */
+export function sunlit(from: number, sun: (day: number) => V3, span = 10 / 1440) { const up = (t: number) => { const p = stationPos(t); return p ? dot(norm(p), sun(t)) : -1 }; for (let i = 0; i < 200; i++) { const t = from + i / 1440; if (up(t) > .45 && up(t + span) > .45) return t } return from }
+/** How it is turned: up is away from Earth, ahead is the way it flies, left completes them. */
+export function stance(day: number): { left: V3; up: V3; ahead: V3 } | null { const h = 2 / 86400, p = stationPos(day), a = stationPos(day - h), b = stationPos(day + h); if (!p || !a || !b) return null; const up = norm(p), v = sub(b, a), ahead = norm(sub(v, mul(up, dot(v, up)))); return { up, ahead, left: cross(up, ahead) } }
+/** Height, speed round the Earth, the point below, and the share of sunlight on it. sun: direction of the Sun. */
+export function stationNow(day: number, sun: V3) { const p = stationPos(day), a = stationPos(day - 1 / 86400), b = stationPos(day + 1 / 86400); if (!p || !a || !b) return null; const { north, prime } = rotation('earth', day), u = norm(p), lat = Math.asin(dot(u, north)), along = -dot(p, sun), off = Math.sqrt(Math.max(0, dot(p, p) - along * along)), w = along * RSUN / AU
+  return { km: len(p) - (6378.137 - 21.385 * Math.sin(lat) ** 2), v: len(sub(b, a)) / 2, lat: lat / D, lon: Math.atan2(dot(u, cross(north, prime)), dot(u, prime)) / D, lit: along <= 0 ? 1 : clamp((off - RE + w) / (2 * w), 0, 1), known: known(day) } }

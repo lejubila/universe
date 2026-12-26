@@ -186,7 +186,7 @@ void main(){
  col*=1.-.6*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
  float day=smoothstep(-.1,.35,g0); vec3 cc=mix(vec3(1.,.62,.4),vec3(1.),smoothstep(0.,.3,g0))*max(0.,g0*.9+.06*day);
  col=mix(col,cc*sunC*1.35,cl*.94);
- vec3 nt2=texture2D(uNight,uv).rgb; { float fw=length(fwidth(o)),w=smoothstep(2e-4,4e-5,fw); if(w>0.&&g0<.08){ float n=vn(o*2e4)*.5+vn(o*7e4)*.5*smoothstep(4e-5,1e-5,fw); nt2*=mix(1.,.3*(.3+1.4*n),w); } } // close up a city is a dimmer, uneven carpet of lights (illustrative)
+ vec3 nt2=texture2D(uNight,uv).rgb; { float fw=length(fwidth(o)),w=smoothstep(2e-4,4e-5,fw),m=smoothstep(8e-4,1.5e-4,fw); if(m>0.&&g0<.08){ float c=vn(o*1.7e3)*.55+vn(o*5.3e3)*.45; nt2*=mix(1.,.5*smoothstep(.02,.35,nt2.r)*(.12+2.2*c*c),m); } /* from a few hundred kilometres the map is too coarse: towns and dark gaps between them (illustrative) */ if(w>0.&&g0<.08){ float n=vn(o*2e4)*.5+vn(o*7e4)*.5*smoothstep(4e-5,1e-5,fw); nt2*=mix(1.,.3*(.3+1.4*n),w); } } // close up a city is a dimmer, uneven carpet of lights (illustrative)
  col+=max(vec3(0.),nt2-vec3(.012,.013,.03))*vec3(1.5,1.1,.65)*2.4*smoothstep(.08,-.12,g0)*(1.-cl*.8)*uEra.w;
  #elif defined(PROC_ICE)
  float cl=smoothstep(.5,.78,fbm(os*4.+vec3(uTime*6.)+fbm(os*11.)*.9)+.12*dot(o,uSunO)); col+=sunC*glint*nl*(1.-cl);

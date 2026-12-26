@@ -83,6 +83,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/almanac.mjs <url> <cartella> [phone]`: calendario del cielo ed eclissi, in una data finta.
+- `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D.
 - `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale, con un'orbita e una data finte.
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella>`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.

@@ -74,6 +74,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
    - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.
+   - Stazione Spaziale in 3D, con scheda e visita dei moduli: fatta nella 0.32.0. Con due racconti: la costruzione (1998-2021) e un giro del mondo in 93 minuti.
    - Passaggi della Stazione Spaziale: fatti nella 0.32.0. Possibile aggiunta: la stazione cinese Tiangong, con lo stesso calcolo.
    - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.

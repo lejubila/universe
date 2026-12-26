@@ -4,7 +4,7 @@ import { AU } from '../sim/units'
 const l = (it: string, en: string): L => ({ it, en }), day = (d: string) => (Date.parse(d.length > 10 ? d + 'Z' : d + 'T00:00Z') - 946728000000) / 864e5, YG = 365.25e9
 /** at: what the camera keeps in the middle; 'probe' stays beside the probe, with look behind it. to: when the chapter ends, in days from J2000. cam1: distance at the end. The view backs off by itself when the probe would leave the picture.
  *  ease: above 1 time starts slowly, below -1 it ends slowly. since: when the drawn path starts, if before the chapter. turn: the view turns with the line from the Sun to Earth. tip: how far beside a landed craft the view leans from the vertical, in radians. */
-export interface Scene { at: string; look?: string; to: number; cam1: number; ease?: number; since?: number; turn?: boolean; tip?: number }
+export interface Scene { at: string; look?: string; to: number; cam1: number; ease?: number; since?: number; turn?: boolean; tip?: number; /** 'station' only, see sagas.ts */ view?: [number, number, number]; view1?: [number, number, number]; part?: string; built?: [number, number] }
 export interface Journey { id: string; model: string; face: 'earth' | 'sun' | 'way'; years: string; name: L; about: L; steps: Step[]; est?: boolean; /** Photographs taken by the probe, with the chapter they belong to. */ pics: [string, number][] }
 type T = [L, L]; type More = Partial<Scene>
 const s = (at: string, from: string, to: string, cam: [number, number], sec: number, [name, text]: T, more?: More): Step => ({ g: day(from) / YG, cam: cam[0], sec, name, text, scene: { at, to: day(to), cam1: cam[1], ...more } })
