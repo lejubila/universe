@@ -99,6 +99,16 @@ Le licenze e i nomi delle fonti sono anche nella finestra **Crediti** dell'app (
 
 - **Rotazione della Terra:** dal tempo siderale (`eqRotation`), non da `RotationAxis` di astronomy-engine: per la Terra quella funzione dà un angolo del polo che salta attorno al 2000 e girava il pianeta di mezzo giro nelle date precedenti.
 
+### Fasce di asteroidi e di Kuiper
+
+- **Dati:** `scripts/belts.py` interroga il catalogo NASA/JPL (Small-Body Database, dominio pubblico) e scrive `public/belts.bin` (330 KB) e `public/belts.txt` (nomi, 190 KB). Dentro l'orbita di Giove e tra i Troiani: tutti gli oggetti con magnitudine assoluta H sotto 13,5, cioè da circa 8 km in su. Oltre: tutti quelli osservati per più di un anno. In tutto 18.352. I corpi che l'app disegna già (Cerere, Vesta, Plutone…) sono esclusi.
+- **Reale:** orbite e posizioni. I test le confrontano con JPL Horizons (Pallas e Sedna, 2026 e 2032). Le orbite sono ellissi fisse: precise per decenni, indicative dopo qualche secolo.
+- **Inventato:** grandezza e luminosità dei punti, enormemente maggiori del vero, e i colori, che distinguono i gruppi. La scheda e le pagine lo dicono.
+- **Gruppi:** Troiani, centauri e transnettuniani vengono dal JPL; plutini, classici e dispersi sono divisi qui solo per distanza media ed eccentricità, quindi in modo approssimato.
+- **Diametri:** misurati se il JPL li ha; per sette oggetti grandi dagli articoli citati in `scripts/belts.py`. Per gli altri un intervallo dalla luminosità, tra superficie chiara e scura: un valore solo sarebbe ingannevole (Sedna risulterebbe grande il doppio).
+- **Disegno:** `src/engine/belts.ts`. Un solo gruppo di punti; l'equazione di Keplero è risolta nella scheda grafica, il processore ricalcola solo l'anomalia media ogni 2.000 giorni simulati. Compaiono allontanandosi e spariscono vicino ai corpi, nel cielo delle costellazioni, a bordo e nei filmati (non nelle missioni). Il file si scarica solo la prima volta che servono.
+- **Calcolo:** `src/sim/belts.ts`, funzioni pure, anche per il grafico delle lacune di Kirkwood e per le pagine web.
+
 ## 4. Stelle, galassie e universo
 
 - **Stelle:** [HYG Database 4.1](https://github.com/astronexus/HYG-Database) (CC BY-SA 4.0), 119.626 stelle con posizione, luminosità, colore e moto proprio (`scripts/stars.py`, `scripts/deepsky.py`). Il colore viene dall'indice B-V convertito in temperatura. Le stelle visitabili, Sole compreso, hanno il colore del corpo nero alla loro temperatura (`kToRgb` in `src/engine/engine.ts`): per questo il Sole appare bianco, com'è visto dallo spazio, e non giallo come lo fa sembrare l'atmosfera terrestre. La scheda del Sole lo spiega.
@@ -243,7 +253,7 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 
 ## 13. Pagine per i motori di ricerca
 
-- `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano. Le pagine sulle funzioni (eclissi, stelle cadenti, zodiaco, astronavi, tour, volo radente, nascite) sono scritte in `src/seo/topics.ts`, con date e tempi calcolati a ogni build per Roma e Londra: invecchiano se non si pubblica per molti mesi.
+- `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano. Le pagine sulle funzioni (fasce di asteroidi, eclissi, stelle cadenti, zodiaco, astronavi, tour, volo radente, nascite) sono scritte in `src/seo/topics.ts`, con date e tempi calcolati a ogni build per Roma e Londra: invecchiano se non si pubblica per molti mesi.
 - L'indirizzo del sito è `SITE` in quel file. `index.html` contiene i segnaposto `<!--head-->` e `<!--read-->`.
-- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`, `?calendar`, `?eclipse=<aaaa-mm-gg>`, `?zodiac`, `?tours`, `?tour=<id>`, `?trip=<corpo>`, `?fly=<corpo>&n=<numero>`, `?story=<corpo>&film=<id>`.
+- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>`, `?con=<sigla>`, `?sky`, `?night`, `?calendar`, `?eclipse=<aaaa-mm-gg>`, `?zodiac`, `?tours`, `?tour=<id>`, `?trip=<corpo>`, `?fly=<corpo>&n=<numero>`, `?story=<corpo>&film=<id>`, `?belt=<main|kuiper>` (con `&rock=<numero>` per un oggetto).
 - `public/google….html` è la verifica di Google Search Console: va lasciato, altrimenti il proprietario perde l'accesso ai dati.

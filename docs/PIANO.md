@@ -2,7 +2,7 @@
 
 Stato del progetto e passi previsti. Aggiornalo quando un passo è fatto, cambia priorità o viene scartato. Le tecniche e le fonti di quanto già fatto sono in [TECNICHE.md](TECNICHE.md).
 
-Ultimo aggiornamento: 23 dicembre 2026.
+Ultimo aggiornamento: 26 dicembre 2026.
 
 ## Fatto
 
@@ -60,8 +60,9 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Possibili aggiunte: uomini e macchine nello spazio (i selfie dei rover, la Stazione Spaziale).
 5. **Comete e asteroidi.**
    - Fatti nella 0.24.0: Vesta, Eros, Bennu, Halley, 67P e Arrokoth, con orbita, scheda, otto foto, forme misurate, code delle comete, due epoche (1986 e 2061), un tour e il filmato del passaggio di Halley.
+   - Fascia degli asteroidi e fascia di Kuiper: fatte nella 0.31.0, 18.352 oggetti veri con scheda, ricerca, grafico delle lacune e pagine web. Possibile aggiunta: gli asteroidi che passano vicino alla Terra.
    - Halley: il modello del nucleo (Stooke, pubblico dominio) sta su un archivio che blocca gli accessi automatici. Se il proprietario lo scarica a mano, può sostituire la superficie inventata.
-   - Possibili aggiunte: fascia degli asteroidi e fascia di Kuiper come nubi di punti dalle orbite vere del catalogo JPL; Ryugu aggiunto nella 0.25.0; altri corpi (Itokawa, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
+   - Possibili aggiunte: Ryugu aggiunto nella 0.25.0; altri corpi (Itokawa, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
 6. **Installazione come app.**
    - Fatta nella 0.24.0 (manifest e icone). Uso senza rete aggiunto nella 0.28.0 (Impostazioni, a richiesta, 34 MB).
 7. **Viaggi più ricchi.**

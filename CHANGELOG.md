@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.31.0] - 2026-12-26
+
+### Added
+- The asteroid belt and the Kuiper belt: more than 18,000 real objects on their real orbits, from the NASA/JPL catalogue. Zoom out from the Sun to see them, or look for "belt" in the search box.
+- Each belt has a card, with a chart of the gaps opened by Jupiter and the crowds held by Neptune, and a button that makes it turn.
+- Tap a dot, or search for a name such as Pallas or Sedna, to see its orbit, size and distance.
+- A switch in Settings hides the belts.
+- Two pages to read, on the asteroid belt and on the Kuiper belt.
+
 ## [0.30.0] - 2026-12-26
 
 ### Added
