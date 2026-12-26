@@ -9,6 +9,7 @@ import { fmtDate, rough, t as tr } from '../i18n'
 import { Segments } from './orbitLine'
 import { NightView, Tonight } from './tonight'
 import type { SkyEvent } from '../sim/events'
+import { fromAltAz } from '../sim/horizon'
 
 export type SkyMode = 'earth' | 'side' | 'time' | 'sun' | 'night'
 /** The planets the ancients knew. */
@@ -38,7 +39,7 @@ export class Sky {
   /** 0 seen from Earth, 1 from the side. */
   side = 0
   build() { return this.figs ??= buildFigures(i => this.at(i, 0)) }
-  get view(): SkyView | null { const N = this.night, t = N.target ? this.figs!.get(N.target)! : null, dt = this.e.clockT - this.seenAt; this.seenAt = this.e.clockT; return this.on ? { id: this.id, mode: this.mode, year: this.year, playing: this.playing, off: this.off, borders: this.borders, night: this.mode === 'night' ? N.view(this.figs!.get(this.id)!, t, this.e.cam.quaternion, this.id, dt) : null } : null }
+  get view(): SkyView | null { const N = this.night, a = N.target === 'ISS' ? N.stationAim() : null, t = a ? { id: 'ISS', dir: a } : N.target && N.target !== 'ISS' ? this.figs!.get(N.target)! : null, dt = this.e.clockT - this.seenAt; this.seenAt = this.e.clockT; return this.on ? { id: this.id, mode: this.mode, year: this.year, playing: this.playing, off: this.off, borders: this.borders, night: this.mode === 'night' ? N.view(this.figs!.get(this.id)!, t, this.e.cam.quaternion, this.id, dt) : null } : null }
   /** Planets, moons and the Sun would only cover the stars. */
   hides(kind: string, id: string) { return this.on && !(this.blend?.enter && this.blend.k < .75) && (kind !== 'star' || id === 'sun' || id === 'proxima' && this.side < .01) }
   private get base() { return this.e.cam.aspect < 1 ? 58 : 45 }
@@ -56,14 +57,14 @@ export class Sky {
   select(id: string) { if (!this.build().has(id) || !this.on) return; if (this.mode === 'night') { if (this.night.pointing) { this.night.target = id; this.e.emit(); return } } const from = this.pose(), far = this.side > 0; if (this.mode === 'side' || this.mode === 'sun') { this.mode = 'earth'; this.playing = false; this.setDay(0) } this.swing = null; this.side = 0; this.aim(id); this.blend = { k: 0, dur: far ? 3.4 : 1.8, from, enter: false }; this.e.emit() }
   /** The sky at the moment of an event of the calendar, turned towards it. */
   show(v: SkyEvent) {
-    if (!this.on) return; if (this.mode !== 'night') this.setMode('night'); const N = this.night, from = this.pose(); N.sensors.stop(); N.target = null; N.time(v.day); N.event = v; N.look(v.dir); this.e.day = v.day; this.fov = this.gfov = v.fov * (this.e.cam.aspect < 1 ? 1.25 : 1); let best = this.id, g = 9; for (const f of this.build().values()) { const x = gapTo(f, v.dir, i => this.at(i)); if (x < g) { g = x; best = f.id } } this.id = best; this.free = false; this.blend = { k: 0, dur: 2.2, from, enter: false }; this.e.emit()
+    if (!this.on) return; if (this.mode !== 'night') this.setMode('night'); const N = this.night, from = this.pose(); N.sensors.stop(); N.target = null; N.run = null; N.time(v.day); N.event = v; N.look(v.dir); this.e.day = v.day; this.fov = this.gfov = v.fov * (this.e.cam.aspect < 1 ? 1.25 : 1); let best = this.id, g = 9; for (const f of this.build().values()) { const x = gapTo(f, v.dir, i => this.at(i)); if (x < g) { g = x; best = f.id } } this.id = best; this.free = false; this.blend = { k: 0, dur: 2.2, from, enter: false }; this.e.emit()
   }
   /** The one before or after, going round the sky eastwards. */
   step(n: number) { const l = [...this.build().values()].filter(f => this.mode !== 'night' || f.id === this.id || this.night.pointing || dot(f.dir, this.night.at.Z) > .1).sort((a, b) => (a.ra + 7) % (2 * Math.PI) - (b.ra + 7) % (2 * Math.PI)), i = l.findIndex(f => f.id === this.id); this.select(l[(i + n + l.length) % l.length].id) }
   setMode(m: SkyMode) {
     if (!this.on || m === this.mode) return; if (m === 'side' && this.mode === 'night') this.setMode('earth'); const f = this.build().get(this.id)!, was = this.mode; this.playing = false
-    if (was === 'time') this.setYear(0); if (was === 'sun') this.setDay(0); if (was === 'night') { this.night.sensors.stop(); this.night.target = this.night.event = null; this.setDay(0) }
-    if (m === 'night') { this.night.time(); this.e.day = this.night.day; const up = (id: string) => dot(this.build().get(id)!.dir, this.night.at.Z); if (up(this.id) < .2) this.id = ['Ori', 'Tau', 'Gem', 'Leo', 'UMa', 'Vir', 'Boo', 'Sco', 'Lyr', 'Cyg', 'Sgr', 'Peg', 'Cas', 'Per', 'Cen', 'Cru', 'Car'].sort((a, b) => Math.abs(up(a) - .7) - Math.abs(up(b) - .7))[0] }
+    if (was === 'time') this.setYear(0); if (was === 'sun') this.setDay(0); if (was === 'night') { this.night.sensors.stop(); this.night.run = null; this.night.target = this.night.event = null; this.setDay(0) }
+    if (m === 'night') { void this.night.loadOrbit().then(o => { if (o) { this.night.tick(); this.e.wake() } }); this.night.time(); this.e.day = this.night.day; const up = (id: string) => dot(this.build().get(id)!.dir, this.night.at.Z); if (up(this.id) < .2) this.id = ['Ori', 'Tau', 'Gem', 'Leo', 'UMa', 'Vir', 'Boo', 'Sco', 'Lyr', 'Cyg', 'Sgr', 'Peg', 'Cas', 'Per', 'Cen', 'Cru', 'Car'].sort((a, b) => Math.abs(up(a) - .7) - Math.abs(up(b) - .7))[0] }
     if (m === 'side') { const tall = this.e.cam.aspect < 1, [x, y] = this.room(), T = Math.tan(this.base / 2 * D); this.blend = { k: 0, dur: 1.4, from: this.pose(), enter: false }; this.p = f.far / 2; const r = clamp(sideRange(f, i => this.at(i), T * (tall ? y : x), T * (tall ? x : y)), this.p * 1.2, 12000); this.o = { th: 0, ph: 0, r: this.p }; this.swing = { k: 0, a: this.o, b: tall ? { th: .22, ph: 1.32, r } : { th: 1.3, ph: .2, r }, fa: this.cur(), fb: this.base, back: false }; this.ra = f.ra; this.de = f.de; this.free = false }
     this.mode = m
     if (was === 'side' && m === 'night') { this.swing = null; this.side = 0 }
@@ -79,7 +80,7 @@ export class Sky {
   setDay(d: number, playing = false) { this.off = clamp(d, 0, 365); this.playing = playing; this.e.day = this.now + this.off; this.sunAt = seen('sun', this.e.day); if (this.mode === 'sun') this.id = conAt(this.sunAt); this.free = false; this.e.wake() }
   play() { if (this.mode === 'sun') { if (!this.playing && this.off >= 365) this.off = 0; this.playing = !this.playing; this.free = false; this.e.emit(); return } if (this.mode !== 'time') return; if (!this.playing && this.year >= SPAN) this.year = -SPAN; this.playing = !this.playing; this.e.emit() }
   /** Back to the date the world had. The camera is then free to go anywhere. */
-  leave() { if (!this.on) return; this.on = false; this.playing = false; const w = this.was!; this.was = null; this.night.sensors.stop(); this.night.target = this.night.event = null; this.e.starU.uLim.value = 7; this.side = 0; this.blend = this.swing = null; this.e.exitSky(w.day, w.rate) }
+  leave() { if (!this.on) return; this.on = false; this.playing = false; const w = this.was!; this.was = null; this.night.sensors.stop(); this.night.run = null; this.night.target = this.night.event = null; this.e.starU.uLim.value = 7; this.side = 0; this.blend = this.swing = null; this.e.exitSky(w.day, w.rate) }
   drag(dx: number, dy: number) {
     if (this.swing || this.blend?.enter) return; if (this.mode === 'side') { this.go.th -= dx * .005; this.go.ph = clamp(this.go.ph + dy * .005, -1.5, 1.5); return }
     const k = this.cur() * D / this.e.canvas.clientHeight; if (this.mode === 'night') { if (this.blend && !this.night.pointing) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.e.cam.quaternion); this.night.look([f.x, f.y, f.z]) } this.blend = null; this.night.drag(dx, dy, k); this.free = true; return } if (this.blend) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.e.cam.quaternion); [this.ra, this.de] = toRaDec([f.x, f.y, f.z]); this.blend = null } this.ra += dx * k / Math.max(.2, Math.cos(this.de)); this.de = clamp(this.de + dy * k, -1.55, 1.55); this.free = true
@@ -89,7 +90,7 @@ export class Sky {
   zoom(k: number) { if (this.swing) return; if (this.mode === 'side') this.go.r = clamp(this.go.r * Math.exp(k), this.p * .15, 12000); else this.gfov = clamp(this.gfov * Math.exp(k * .7), this.mode === 'night' ? 3 : 8, 110) }
   pick(d: V3) { if (this.mode === 'side' || this.e.view.tour) return; let best = '', g = .3; for (const f of this.build().values()) { if (dot(f.dir, d) < Math.cos(f.rad + .35)) continue; const x = gapTo(f, d, i => this.at(i)); if (x < g) { g = x; best = f.id } } if (best && best !== this.id) this.select(best) }
   /** Moves the clock while the figures change shape. */
-  clock(dt: number) { const T = this.e.view.tour; if (T?.paused && this.mode !== 'earth') return this.mode !== 'side'; if (this.mode === 'night') { this.night.tick(); this.e.day = this.night.day; return true } if (this.mode === 'sun') { if (this.playing && !this.blend) { const f = this.free; this.setDay(this.off + dt * (T ? 18 : 9), true); this.free = f; if (this.off >= 365) { this.playing = false; this.e.emit() } } return true } if (this.mode !== 'time') return false; if (this.playing) { this.setYear(this.year + dt * SPAN / 14, true); if (this.year >= SPAN) { this.playing = false; this.e.emit() } } return true }
+  clock(dt: number) { const T = this.e.view.tour; if (T?.paused && this.mode !== 'earth') return this.mode !== 'side'; if (this.mode === 'night') { const N = this.night; if (N.run ? N.step(dt) : false) this.e.emit(); N.tick(); if (N.run || N.live && N.station && N.station.alt > 0) this.e.wake(); this.e.day = N.day; return true } if (this.mode === 'sun') { if (this.playing && !this.blend) { const f = this.free; this.setDay(this.off + dt * (T ? 18 : 9), true); this.free = f; if (this.off >= 365) { this.playing = false; this.e.emit() } } return true } if (this.mode !== 'time') return false; if (this.playing) { this.setYear(this.year + dt * SPAN / 14, true); if (this.year >= SPAN) { this.playing = false; this.e.emit() } } return true }
   camera(dt: number, anchor: V3): Pose {
     const f = this.build().get(this.id)!, e = 1 - Math.exp(-dt * 9); this.fov += (this.gfov - this.fov) * e; let pos = add(anchor, this.home), q: THREE.Quaternion, fov = this.fov; const s = this.swing
     if (s || this.mode === 'side') {
@@ -135,6 +136,8 @@ export class Sky {
     const sky = this.night.draw(e.scene, dt, this.on && this.mode === 'night' && !this.blend?.enter), M = g.attributes.lit as THREE.BufferAttribute; (M.array as Float32Array).fill(0); const X = g.attributes.cut as THREE.BufferAttribute; (X.array as Float32Array).fill(0); X.needsUpdate = true; if (sky) {
       const N = this.night, d = N.discs(e.focal(), e.cam.quaternion); P.setXYZ(n, ...(N.veil?.sun ?? seen('sun', N.day))); X.setXYZW(n, ...d.sun.cut as [number, number, number, number]); K.setXY(n++, d.sun.size, sky);
       if (N.event?.kind === 'shower') { const r = N.event.dir, a = new THREE.Vector3(...r), u = new THREE.Vector3(0, 1, 0).cross(a).normalize(), v = a.clone().cross(u), at = (t: number, w: number) => { const q = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(u, Math.sin(t) * Math.cos(w)).addScaledVector(v, Math.sin(t) * Math.sin(w)); return [q.x, q.y, q.z] }; for (let i = 0; i < 12; i++) { const t = .13 + (i * 5 % 7) * .035; S.put(at(t, i * .524), at(t + .1 + t * .5, i * .524), [.75, .9, 1], .55 * sky) } } // meteors seem to stream out of one point
+      if (N.pass) { const l = N.pass.path.map(([, az, alt, ok]) => ({ d: fromAltAz(az, alt, N.at).f, ok })); for (let i = 1; i < l.length; i++) { const on = l[i - 1].ok && l[i].ok; S.put(l[i - 1].d, l[i].d, on ? [1, .8, .42] : [.5, .56, .66], (on ? .85 : .3) * sky) } } // its way across the sky: bright where it can be seen
+      if (N.station && N.station.alt > 0) { P.setXYZ(n, ...N.station.dir); K.setXY(n++, N.station.lit > .5 ? 20 : 8, (N.station.lit > .5 ? 1 : .35) * sky) }
       for (const id of WANDER) { P.setXYZ(n, ...seen(id, N.day)); K.setXY(n++, 12, sky) }
       const q = e.cam.quaternion.clone().invert(), l = new THREE.Vector3(...N.moon.sun).applyQuaternion(q); P.setXYZ(n, ...N.moon.dir); M.setXYZ(n, l.x, l.y, l.z); X.setXYZW(n, ...d.moon.cut as [number, number, number, number]); K.setXY(n++, d.moon.size, N.veil ? 0 : sky) } M.needsUpdate = true
     S.end(); this.marks!.visible = n > 0; g.setDrawRange(0, n); P.needsUpdate = K.needsUpdate = true

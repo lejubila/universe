@@ -5,7 +5,7 @@ import type { Kind, SkyEvent } from '../sim/events'
 import { Lang, t } from '../i18n'
 import { Save } from './Save'
 type Year = { events: SkyEvent[]; moon: { q: number; day: number }[] }
-const T0 = 946728000000, loc = (l: Lang) => l === 'it' ? 'it-IT' : 'en-GB', MOONS = ['🌑', '🌓', '🌕', '🌗'], ICON: Record<Kind, string> = { solar: '◐', lunar: '◑', meet: '⚬', shower: '☄', opposition: '●', elongation: '●', season: '☀' }
+const T0 = 946728000000, loc = (l: Lang) => l === 'it' ? 'it-IT' : 'en-GB', MOONS = ['🌑', '🌓', '🌕', '🌗'], ICON: Record<Kind, string> = { solar: '◐', lunar: '◑', meet: '⚬', shower: '☄', opposition: '●', elongation: '●', season: '☀', pass: '✦' }
 export const hourOf = (lang: Lang) => (d: number) => new Intl.DateTimeFormat(loc(lang), { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + d * 864e5))
 let kept: { key: string; y: Promise<Year> } | null = null
 /** The year ahead from a place, worked out once a day in the background. */

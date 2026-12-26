@@ -60,7 +60,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Possibili aggiunte: uomini e macchine nello spazio (i selfie dei rover, la Stazione Spaziale).
 5. **Comete e asteroidi.**
    - Fatti nella 0.24.0: Vesta, Eros, Bennu, Halley, 67P e Arrokoth, con orbita, scheda, otto foto, forme misurate, code delle comete, due epoche (1986 e 2061), un tour e il filmato del passaggio di Halley.
-   - Fascia degli asteroidi e fascia di Kuiper: fatte nella 0.31.0, 18.352 oggetti veri con scheda, ricerca, grafico delle lacune e pagine web. Possibile aggiunta: gli asteroidi che passano vicino alla Terra.
+   - Fascia degli asteroidi e fascia di Kuiper: fatte nella 0.31.0, 18.352 oggetti veri con scheda, ricerca, grafico delle lacune e pagine web. Dalla 0.32.0 anche nell'elenco del sistema solare. Possibile aggiunta: gli asteroidi che passano vicino alla Terra.
    - Halley: il modello del nucleo (Stooke, pubblico dominio) sta su un archivio che blocca gli accessi automatici. Se il proprietario lo scarica a mano, può sostituire la superficie inventata.
    - Possibili aggiunte: Ryugu aggiunto nella 0.25.0; altri corpi (Itokawa, Ida con la luna Dattilo, Didimo e Dimorfo); ombre proiettate dai lobi; getti vicino al nucleo.
 6. **Installazione come app.**
@@ -74,7 +74,8 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
    - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.
-   - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; passaggi della Stazione Spaziale; la Luna nello zodiaco.
+   - Passaggi della Stazione Spaziale: fatti nella 0.32.0. Possibile aggiunta: la stazione cinese Tiangong, con lo stesso calcolo.
+   - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.
 
 ## Da valutare

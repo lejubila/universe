@@ -5,7 +5,7 @@ import { altAz, moonFrom, standing } from './horizon'
 import { raDec } from './sky'
 import { V3, clamp, dot, len, mul, norm, sub } from './units'
 /** What the sky has in store for one place. Moments in days since 2000, angles in degrees. */
-export type Kind = 'solar' | 'lunar' | 'meet' | 'shower' | 'opposition' | 'elongation' | 'season'
+export type Kind = 'solar' | 'lunar' | 'meet' | 'shower' | 'opposition' | 'elongation' | 'season' | 'pass'
 export interface SkyEvent {
   id: string; kind: Kind; /** when to look: the best moment from this place, not always that of the event itself */ day: number; dir: V3; az: number; alt: number; /** width of the view that suits it */ fov: number
   a?: string; b?: string; /** distance between two bodies */ sep?: number; type?: 'partial' | 'annular' | 'total'; /** share of the disc covered at that moment */ cover?: number; from?: number; to?: number; /** meteors an hour, under a perfect sky with the radiant overhead */ rate?: number; moonlit?: boolean; evening?: boolean; n?: number }

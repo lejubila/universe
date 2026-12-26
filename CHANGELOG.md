@@ -2,6 +2,17 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.32.0] - 2026-12-26
+
+### Added
+- The International Space Station in tonight's sky: when it passes over your town in the next ten days, where it appears and where it vanishes, how high and how bright. Open it from Tonight's sky, or look for "ISS" in the search box.
+- Tap a pass to see its way among the stars, play it, or add it to your calendar with a reminder ten minutes before.
+- Point your phone at the sky before a pass: an arrow leads you to where the Station is about to appear, and then follows it.
+- A page to read on how to see the Space Station.
+
+### Changed
+- The asteroid belt and the Kuiper belt are in the list of the Solar System, in their place among the planets: no need to search for them.
+
 ## [0.31.0] - 2026-12-26
 
 ### Added
