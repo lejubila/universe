@@ -1,4 +1,19 @@
 # Universe
+
+Explore the universe in 3D in your browser: planets, stars, galaxies, real space missions, guided tours and tonight's sky. In Italian and English, free, without ads or accounts.
+
+**Open it: https://universe.4allis.it**
+
+- Fly from the Earth to the edge of the observable universe, and move time by billions of years.
+- Ride beside real probes on their true paths, and go inside the International Space Station.
+- See the constellations, the planets and the Station's passes above your own town.
+
+Built with TypeScript, Three.js and React. What is measured and what is imagined is always said, in the app and in [docs/TECNICHE.md](docs/TECNICHE.md). The code is under the [AGPL-3.0](LICENSE), the texts under CC BY-SA 4.0, material by others under its own terms: see [LICENSES.md](LICENSES.md). To take part, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The rest of this page is in Italian.
+
+---
+
 Esploratore 3D dell'universo nel browser (italiano/inglese). App statica: TypeScript, Three.js (WebGL2), React.
 
 ## Avvio
@@ -104,6 +119,6 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `src/engine/shipLayer.ts`: disegna la nave a risoluzione piena sopra lo sfondo; sui dispositivi lenti si alleggerisce da solo.
 - `scripts/shots.mjs`: scatti di controllo con Playwright. Parametri URL: `?lang=it|en&q=low|med|high`.
 
-Tecniche, fonti dei dati e delle immagini, cosa è reale e cosa è inventato: [docs/TECNICHE.md](docs/TECNICHE.md). Licenze: vedi anche Crediti nell'app.
+Tecniche, fonti dei dati e delle immagini, cosa è reale e cosa è inventato: [docs/TECNICHE.md](docs/TECNICHE.md). Licenze: [LICENSES.md](LICENSES.md) e Crediti nell'app.
 
 Piano di sviluppo, con cosa è fatto e cosa viene dopo: [docs/PIANO.md](docs/PIANO.md).

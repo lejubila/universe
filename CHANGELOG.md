@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.32.2] - 2026-12-27
+
+### Added
+- Universe now has a licence: the code is free software (AGPL-3.0) and its texts can be shared with credit (CC BY-SA 4.0). Material by others keeps its own terms, listed one by one. See Credits.
+
+### Fixed
+- The lists of Station passes and of sky events have their title and close button in place again, and the bar stays at the top while you scroll. On phones the panel behind no longer shows through.
+- The credits for the maps of Ganymede and Callisto are complete.
+
 ## [0.32.1] - 2026-12-27
 
 ### Added

@@ -33,6 +33,7 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - volo radente sulla Luna con il rilievo vero LRO LOLA a 1,9 km, vista che si alza verso l'orizzonte, sguardo attorno con due dita, riquadri LRO WAC a 64k (166 m per pixel) e crateri inventati più discreti (0.16.0);
    - volo radente su Marte con il rilievo MOLA, cielo e foschia visti dal suolo (0.17.0).
 - **0.32.1:** statistiche anonime con pannello `/admin/`, pagina Privacy, registri senza indirizzi IP; astronavi ferme disegnate a ogni fotogramma.
+- **0.32.2:** licenze: AGPL-3.0 per il codice, CC BY-SA 4.0 per i testi, elenco del materiale di terzi in `LICENSES.md`, regola per i contributi in `CONTRIBUTING.md`.
 
 ## Prossimi passi
 

@@ -2,7 +2,7 @@
 
 Esploratore 3D dell'universo nel browser, in italiano e inglese. Il proprietario scrive in italiano: rispondi in italiano.
 
-**Leggi `docs/TECNICHE.md`** prima di toccare rendering, dati, immagini, filmati o astronavi. Tienilo aggiornato in ogni modifica che cambia una tecnica, una fonte di dati, il modo in cui un'immagine è prodotta o il confine tra reale e inventato. Le fonti nuove vanno anche nei Crediti dell'app (`Credits` in `src/ui/App.tsx`).
+**Leggi `docs/TECNICHE.md`** prima di toccare rendering, dati, immagini, filmati o astronavi. Tienilo aggiornato in ogni modifica che cambia una tecnica, una fonte di dati, il modo in cui un'immagine è prodotta o il confine tra reale e inventato. Le fonti nuove vanno anche nei Crediti dell'app (`Credits` in `src/ui/App.tsx`) e in `LICENSES.md`, con la licenza. Non usare materiale "non commerciale" o dalla licenza incerta: il proprietario vuole poter fare un'app per gli store o mettere pubblicità.
 
 **Leggi `docs/PIANO.md`** per sapere cosa è fatto e cosa viene dopo. Aggiornalo quando un passo è fatto, cambia priorità o viene scartato.
 
