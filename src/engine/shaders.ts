@@ -32,7 +32,14 @@ void main(){ float a=position.x*uRho,f=position.y; vec3 d=normalize(cos(a)*uPc+s
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
+/** What hides the outside from a window of the Station: the sharp layer, drawn first. Where it covers everything the Earth is not worked out at all. uMask: from pixels to that picture (xy), on (z), pixels more to keep at the edges (w). */
+export const MASK = { tMask: { value: null as unknown }, uMask: { value: [0, 0, 0, 0] } }
+const HIDDEN = `if(uMask.z>.5){ vec2 q=gl_FragCoord.xy,e=vec2(1.,-1.)*(1.5+uMask.w); if(min(min(texture2D(tMask,(q+e.xx)*uMask.xy).a,texture2D(tMask,(q+e.yy)*uMask.xy).a),min(texture2D(tMask,(q+e.xy)*uMask.xy).a,texture2D(tMask,(q+e.yx)*uMask.xy).a))>.99)discard; }`
 export const planetFrag = LF + NOISE + `
+#ifdef EARTH
+uniform sampler2D tMask; uniform vec4 uMask;
+#endif
+
 #ifdef NTEX
 // The same noise, read from a table of random numbers (64 cells a side, repeating) instead of computed: far cheaper per pixel
 uniform highp sampler3D uNz;
@@ -77,6 +84,9 @@ vec3 craters(vec3 p){ vec3 b=floor(p-.5),s=vec3(0.); for(int i=0;i<8;i++){ vec3 
 void main(){
  #include <logdepthbuf_fragment>
  vec2 tdx=dFdx(vUv),tdy=dFdy(vUv);
+ #ifdef EARTH
+ ${HIDDEN}
+ #endif
  vec3 N=normalize(vN),V=-normalize(vP),L=uSun; vec2 uv=vUv+vec2(uOff,0.);
  vec3 E=normalize(cross(uNorth,N)+1e-6),B=cross(N,E); float coast=max(.02,length(N-uNorth*dot(N,uNorth)));
  #ifdef DEM
@@ -207,12 +217,15 @@ uniform float uTop; varying vec3 vO; void main(){ vO=position*uTop*1.003; gl_Pos
 export const atmoFrag = LF + `
 uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade,uDust,uIn,uFloor; uniform vec3 uAmb; varying vec3 vO;
 #ifdef CLOUDS
-uniform sampler2D uClouds; uniform float uTime,uOff,uCloudR;
+uniform sampler2D tMask; uniform vec4 uMask; uniform sampler2D uClouds; uniform float uTime,uOff,uCloudR;
 #endif
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 q=o-d*b;float h=r*r-dot(q,q);if(h<0.)return vec2(1.,-1.);h=sqrt(h);return vec2(-b-h,-b+h);}
 float opt(vec3 p,vec3 l){ float e=hit(p,l,uTop).y,s=0.,dt=e/5.; for(int j=0;j<5;j++){ s+=exp(-max(0.,length(p+l*dt*(float(j)+.5))-1.)/uH); } return s*dt; }
 void main(){
  #include <logdepthbuf_fragment>
+ #ifdef CLOUDS
+ ${HIDDEN}
+ #endif
  vec3 d=normalize(vO-uCam); vec2 a=hit(vO,d,uTop); if(a.y<a.x)discard; a.x=max(a.x,-length(vO-uCam)); // inside the air the ray starts at the camera
  vec2 s=hit(vO,d,min(1.,length(uCam)*.99999)); bool gr=s.y>s.x&&s.x>a.x; if(gr)a.y=min(a.y,s.x); if(a.y<=a.x)discard;
  if(length(uCam)<uTop){ vec2 f=hit(vO,d,uFloor); if(f.y>f.x&&f.x>a.x)discard; } // from inside, a ray that reaches below the lowest ground ends on the terrain, which hides the shell: skip the march // a camera in a valley below the reference sphere still sees the horizon

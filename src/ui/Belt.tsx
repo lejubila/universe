@@ -3,6 +3,7 @@ import type { Engine, View } from '../engine/engine'
 import { HUES } from '../engine/belts'
 import { BELTS, GROUP_NAMES, HONEST, ONE } from '../data/belts'
 import { GROUPS, histogram, resonance } from '../sim/belts'
+import { Sheet, Sizes } from './sheet'
 import { Lang, fmtDist, fmtDur, num, t } from '../i18n'
 const AU = 149597870.7
 /** How many objects at each mean distance: the gaps and crowds made by the nearest giant planet. */
@@ -22,12 +23,12 @@ export function BeltCard({ e, v, lang, open, setOpen, eras }: { e: Engine; v: Vi
   const count = useMemo(() => { const c = new Array(7).fill(0); if (r) for (const g of r.g) c[g]++; return c as number[] }, [r]), kids = b.bodies.map(id => e.bodies.get(id)!.def), run = <button className="btn" aria-pressed={turning} onClick={() => e.set({ rate: turning ? 1 : b.pace * 86400 })}>{t(lang, turning ? 'beltStop' : 'beltTurn')}</button>, whole = <button className="btn" onClick={() => e.showBelt(b.id)}>{t(lang, 'beltWhole')}</button>
   if (!open) return <div className={'panel mini' + (eras ? ' under' : '')}><b>{title}</b>{k && <small className="era">{sub}</small>}<button className="btn" aria-expanded={false} onClick={() => setOpen(true)}>{t(lang, 'showInfo')}</button>{k ? whole : run}</div>
   const no = k && !loose && /^(\d+) \D/.exec(k.name)?.[1], rows: [string, string][] = k ? [[t(lang, 'diameter'), `${k.known ? num(lang, k.km) : `${num(lang, k.km, 2)}–${num(lang, k.to, 2)}`} km (${t(lang, k.known ? 'beltSeen' : 'beltGuess')})`], [t(lang, 'orbit'), fmtDist(lang, k.a * AU)], [t(lang, 'beltNow'), fmtDist(lang, k.r * AU)], [t(lang, 'fromEarth'), fmtDist(lang, k.earth * AU)], [t(lang, 'year'), fmtDur(lang, k.days * 86400)], [t(lang, 'beltSpan'), `${num(lang, k.a * (1 - k.e))}–${num(lang, k.a * (1 + k.e))} ${lang === 'it' ? 'UA' : 'AU'}`], [t(lang, 'beltTilt'), `${num(lang, k.i)}°`], ...(no ? [[t(lang, 'beltNo'), no] as [string, string]] : [])] : b.facts.map(([a, c]) => [a[lang], c[lang]])
-  return <article className={'panel card' + (eras ? ' under' : '')}><header><button className="btn hide" aria-expanded onClick={() => setOpen(false)}>{t(lang, 'hideInfo')}</button><h1 className={title.length > 18 ? 'long' : ''}>{title}</h1><p>{sub}</p></header>
+  return <Sheet cls={eras ? ' under' : ''}><header><Sizes k="card" lang={lang} hide={() => setOpen(false)} /><h1 className={title.length > 18 ? 'long' : ''}>{title}</h1><p>{sub}</p></header>
     <div className="scroll" key={b.id + (k?.k ?? '')} tabIndex={0}>{!k && <p className="lead">{b.lead[lang]}</p>}{bad && <p role="alert">{t(lang, 'beltBad')}</p>}
       <section><dl>{rows.map(([a, c]) => <div key={a}><dt>{a}</dt><dd>{c}</dd></div>)}</dl></section>
       {k ? <p className="note">{t(lang, 'beltDot')}</p> : <>{r && <section><h2>{t(lang, 'beltHere')}</h2><ul className="legend">{GROUPS[b.id].map(g => <li key={g}><i style={{ background: HUES[g] }} />{GROUP_NAMES[g][lang]}<b>{num(lang, count[g], 5)}</b></li>)}</ul><p className="note">{t(lang, 'beltTap')}</p></section>}
         {b.texts.map(([h, s]) => <section key={h.en}><h2>{h[lang]}</h2><p>{s[lang]}</p></section>)}{r && <Gaps e={e} id={b.id} lang={lang} />}
         <section><h2>{t(lang, 'goTo')}</h2><div className="kids">{kids.map(d => <button key={d.id} className="btn" onClick={() => e.flyTo(d.id)}>{d.name[lang]}</button>)}<button className="btn" onClick={() => e.showBelt(b.id === 'main' ? 'kuiper' : 'main')}>{BELTS.find(x => x.id !== b.id)!.name[lang]}</button></div></section></>}
       <p className="note">{HONEST[lang]}</p></div>
-    <div className="acts">{k && whole}{run}</div></article>
+    <div className="acts">{k && whole}{run}</div></Sheet>
 }
