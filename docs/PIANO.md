@@ -32,6 +32,7 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - lune nitide: mappe a 8k e riquadri da vicino per le lune principali, Plutone e Caronte (0.15.0);
    - volo radente sulla Luna con il rilievo vero LRO LOLA a 1,9 km, vista che si alza verso l'orizzonte, sguardo attorno con due dita, riquadri LRO WAC a 64k (166 m per pixel) e crateri inventati più discreti (0.16.0);
    - volo radente su Marte con il rilievo MOLA, cielo e foschia visti dal suolo (0.17.0).
+- **0.32.1:** statistiche anonime con pannello `/admin/`, pagina Privacy, registri senza indirizzi IP; astronavi ferme disegnate a ogni fotogramma.
 
 ## Prossimi passi
 
@@ -90,4 +91,4 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 
 - **Dispositivi di prova:** un telefono, un PC con grafica integrata Intel HD 5500 a 1080p e un iPad Air 2 fermo a iPadOS 15. Ogni novità deve restare fluida su entrambi, anche durante trascinamenti lunghi.
 - **Prestazioni:** qui si misura solo con il rendering software, quindi la fluidità reale la conferma il proprietario.
-- **Peso:** il sito è fatto di soli file statici. Le mappe nuove pesano sul repository e sul traffico della VPS.
+- **Peso:** il sito è fatto di file statici, più il piccolo servizio delle statistiche. Le mappe nuove pesano sul repository e sul traffico della VPS.

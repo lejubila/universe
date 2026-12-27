@@ -2,6 +2,18 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.32.1] - 2026-12-27
+
+### Added
+- Anonymous statistics, to learn what people enjoy: which worlds, tours and missions are opened, and whether visitors come back. No cookies, no IP addresses, no way to recognise anyone. You can switch them off in Settings, and browsers that ask not to be tracked are never counted.
+- A privacy page, in Italian and English, that says what is counted, what stays on your device and how to say no. Find it in Settings and in Credits.
+
+### Changed
+- The site's own web server no longer writes visitors' IP addresses in its logs.
+
+### Fixed
+- Starships move smoothly before departure and after arrival: their turning rings and glowing drives were drawn only twice a second while the view stood still.
+
 ## [0.32.0] - 2026-12-27
 
 ### Added

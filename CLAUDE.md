@@ -74,5 +74,6 @@ Gli script Playwright si eseguono così:
     - collegamenti da e verso le pagine vicine; immagini leggere, con testo alternativo;
     - pagine veloci, leggibili sul telefono e senza bisogno di JavaScript.
   - Esegui `scripts/seo.mjs`. Fanno eccezione le correzioni che chi usa l'app non vede.
+- **Privacy:** le statistiche sono anonime (`docs/TECNICHE.md`, sezione 14). Non raccogliere altro senza chiedere al proprietario; se cambia che cosa si conta, si conserva sul dispositivo o si scarica da altri siti, aggiorna la pagina Privacy in `src/seo/topics.ts`, in italiano e in inglese. Una funzione nuova che vale la pena contare si annota con `note` di `src/stats.ts` e il suo nome va in `server/admin.html`.
 - **Stile del codice:** il codice è compatto, con commenti brevi in inglese sopra le funzioni. Segui lo stile dei file esistenti.
 - **Corpi celesti:** nascita, crescita e fine stanno in `src/sim/life.ts` come funzioni pure del tempo. I test in `src/sim/cosmos.test.ts` controllano che oggi ogni corpo sia esattamente come a catalogo.

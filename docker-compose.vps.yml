@@ -3,8 +3,17 @@
 name: universe-vps
 services:
   web:
-    build: .
+    build: { context: ., target: web }
     image: universe-vps
     ports: ["127.0.0.1:${PORT:-8099}:80"]
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  stats:
+    build: { context: ., target: stats }
+    image: universe-stats
+    environment: { ADMIN_USER: "${ADMIN_USER:-admin}", ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}" } # nel file .env; password di almeno 10 caratteri: senza, il pannello /admin resta chiuso
+    volumes: ["stats:/data"]
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+volumes:
+  stats:

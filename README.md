@@ -5,7 +5,7 @@ Esploratore 3D dell'universo nel browser (italiano/inglese). App statica: TypeSc
 In casa: `docker compose up -d` serve `dist/` su http://<host>:8099 (`PORT=…` cambia porta, `BIND=127.0.0.1` limita a questa macchina). `dist/` va prima generata, vedi Sviluppo. Per un server pubblico vedi la sezione seguente.
 
 ## Pubblicazione su VPS (Docker + Apache, per esempio con aaPanel)
-Schema: Internet → Apache con HTTPS → `127.0.0.1:8099` → container nginx. Sono solo file statici: niente database, password o WebSocket. Servono Git, Docker con il plugin compose e circa 2 GB liberi su disco per la compilazione.
+Schema: Internet → Apache con HTTPS → `127.0.0.1:8099` → container nginx. Il sito è fatto di file statici; un secondo container, piccolo, tiene le statistiche anonime. Servono Git, Docker con il plugin compose e circa 2 GB liberi su disco per la compilazione.
 
 **1. DNS.** Crea un record `A` (e `AAAA` se la VPS ha IPv6) per un sottodominio, per esempio `universo.example.com`, verso l'IP della VPS.
 
@@ -18,6 +18,7 @@ Schema: Internet → Apache con HTTPS → `127.0.0.1:8099` → container nginx. 
 
 - Se il repository è privato, crea una chiave sulla VPS (`ssh-keygen -t ed25519`) e aggiungi la parte pubblica su GitHub in Settings → Deploy keys, in sola lettura.
 - Porta 8099 occupata: `echo PORT=8101 > .env`, poi ripeti `up` e usa la nuova porta anche nel proxy.
+- **Utente e password del pannello statistiche:** nel file `.env` della cartella del progetto scrivi due righe, `ADMIN_USER=il-tuo-utente` e `ADMIN_PASSWORD=una-frase-lunga-solo-tua` (almeno 10 caratteri), poi ripeti `up`. Senza la prima riga l'utente è `admin`; maiuscole e minuscole nell'utente non contano. Il pannello è all'indirizzo del sito più `/admin/`. Senza password resta chiuso, ma le visite si contano.
 - Il container ascolta solo su `127.0.0.1`. Non cambiarlo in `0.0.0.0`: le porte pubblicate da Docker di solito scavalcano il firewall.
 
 **3. Sito in aaPanel** (i nomi dei menu cambiano un po' tra le versioni).
@@ -46,6 +47,8 @@ Funziona anche in una sottocartella di un sito esistente, se l'indirizzo finisce
     ProxyPass        /universo/ http://127.0.0.1:8099/
     ProxyPassReverse /universo/ http://127.0.0.1:8099/
 
+**Indirizzi IP nei log di Apache.** Il container non li registra, ma Apache sì. Per non conservarli, nella configurazione del sito in aaPanel commenta la riga `CustomLog …` (oppure sostituisci il formato con uno senza `%h`) e riavvia Apache. Se preferisci tenerli per sicurezza, fai in modo che si cancellino dopo pochi giorni: la pagina Privacy dice "per un tempo limitato".
+
 **4. Aggiornare.**
 
     git pull && docker compose -f docker-compose.vps.yml up -d --build
@@ -54,11 +57,12 @@ Funziona anche in una sottocartella di un sito esistente, se l'indirizzo finisce
 Se la compilazione fallisce, resta online la versione precedente. Per tornare indietro: `git checkout <commit>`, poi lo stesso comando `up`; `git checkout main` per riprendere.
 
 **5. Controlli e problemi.**
-- Stato e log: `docker compose -f docker-compose.vps.yml ps` (deve dire `healthy`) e `… logs --tail 50`. Le visite si vedono nei log di Apache.
+- Stato e log: `docker compose -f docker-compose.vps.yml ps` (deve dire `healthy`) e `… logs --tail 50`. Le visite si vedono in `/admin/`.
+- Copia delle statistiche: `docker compose -f docker-compose.vps.yml cp stats:/data/stats.db .`. Non usare `down -v`: cancella il volume con i totali.
 - Errore 502/503 da Apache: il container è fermo o la porta del proxy è diversa.
 - Compilazione interrotta con `Killed`: memoria finita. In prova la compilazione riesce con 1 GB; su una VPS più piccola aggiungi swap.
 - Versione vecchia dopo un aggiornamento: spegni la cache del proxy in aaPanel e svuotala; `index.html` non va tenuto in cache.
-- Non c'è login: chi conosce l'indirizzo entra. Per limitarlo, metti una password al sito in aaPanel.
+- Il sito non ha login (solo il pannello `/admin/`): chi conosce l'indirizzo entra. Per limitarlo, metti una password al sito in aaPanel.
 - Le mappe più dettagliate pesano fino a 11 MB l'una, e da vicino si aggiungono riquadri da circa 50 KB: con molte visite controlla il traffico incluso nella VPS.
 
 ## Sviluppo (Node 22 in Docker)
@@ -94,6 +98,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/constellations.py`: rigenera `src/data/figures.ts` (linee delle costellazioni). `scripts/sky.mjs <url> <cartella> [phone]`: prova le costellazioni dalla Terra, di lato e nel tempo. `scripts/night.mjs <url> <cartella> [phone]`: cielo di stasera e puntamento con un telefono simulato.
 - `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
+- `scripts/stats.mjs <url> <cartella>`: statistiche anonime, dalla visita al pannello. Serve anche il servizio, sulla stessa rete Docker del server di prova e con nome `stats`: `docker run -d --rm --network <rete> --network-alias stats -e QUICK=1 -e DATA=/tmp/d -e "ADMIN_PASSWORD=prova prova prova" -v $PWD/server:/srv:ro node:22-alpine node /srv/stats.mjs`. Con `QUICK=1` le visite si chiudono dopo un minuto.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
 - `src/engine/ships.ts`: modelli delle navi e cabine. `src/engine/sound.ts`: suono sintetizzato nel browser, senza file audio.
 - `src/engine/shipLayer.ts`: disegna la nave a risoluzione piena sopra lo sfondo; sui dispositivi lenti si alleggerisce da solo.

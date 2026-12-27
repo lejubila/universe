@@ -5,3 +5,12 @@ services:
     ports: ["${BIND:-0.0.0.0}:${PORT:-8099}:80"]
     volumes: ["./dist:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     restart: unless-stopped
+  stats:
+    build: { context: ., target: stats }
+    image: universe-stats
+    environment: { ADMIN_USER: "${ADMIN_USER:-admin}", ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}" } # nel file .env; password di almeno 10 caratteri: senza, il pannello /admin resta chiuso
+    volumes: ["stats:/data"]
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+volumes:
+  stats:

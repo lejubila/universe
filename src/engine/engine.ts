@@ -63,6 +63,8 @@ export interface FilmView { /** the date to show, when it is not that of the clo
 export interface TourView { id: string; name: Tour['name']; i: number; ch: Chapter[]; f: number; paused: boolean; done: boolean; shot?: string }
 /** Rooms with a window over the rest of the Station, and the pieces left out there: those one is in or looks through. */
 const BALCONY: Record<string, string[]> = { cupola: ['cupola', 'tranquility'], kibo: ['kibo', 'harmony', 'columbus'], nauka: ['*nauka', 'zvezda'] }
+/** Ships with parts that move even with the engine off. */
+const LIVELY = new Set<ShipId>(['torch', 'warp', 'worm'])
 export interface View { /** inside the Space Station */ room: InsideView | null; film: FilmView | null; tour: TourView | null; /** the view of the constellations */ sky: SkyView | null; lines: boolean; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; /** the belt whose card is open */ belt: BeltView | null; belts: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
 export interface Body { shape?: THREE.BufferGeometry | null; comet?: Comet; dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
@@ -774,9 +776,11 @@ export class Engine {
     const o = this.camOff, L = len(o) || 1, q = this.cam.quaternion, F = this.bodies.get(this.focus)!, near = F.dem && !this.onShip ? clamp((L - F.def.R - this.ground(this.focus, 0)) / L, 1e-6, 1) : 1, /* in low flight a few metres already move the picture */ a = [o[0] / L, o[1] / L, o[2] / L, Math.log(L), q.x, q.y, q.z, q.w, this.sx, this.sy, this.tilt].map(x => x * 1e4), f = this.focus + (this.onShip ? '+' : '')
     const moved = f !== this.seenF || a.some((x, i) => !(Math.abs(x - this.seenV[i]) < (i < 4 ? near : 1))) || this.touching || !!this.trans || !!this.tween || fly || !!this.man || !!this.film && !this.film.paused || /* at the end of a film the world goes on turning */ Math.abs(this.rate) > 300 || this.focus === 'iss' && !!this.rate /* the ground runs below even in real time */ // about a tenth of a pixel; fast time moves the scene too
     this.seenV = a; this.seenF = f; this.still = moved ? 0 : this.still + dt
-    const want = this.adaptive && this.still > .5 && (this.scale < 1 || this.noMsaa) || this.still > .5 && this.eased; if (want === this.rest) return
+    const want = !this.alive && this.still > .5 && (this.adaptive && (this.scale < 1 || this.noMsaa) || this.eased); if (want === this.rest) return
     this.rest = want; this.times = []; this.samples(); this.resize()
   }
+  /** A ship with turning rings, a pulsing drive or an engine still dying down moves in a view that stands still: every frame is drawn, with the pixels of a moving view. */
+  private get alive() { return !!this.ship && (this.power > .01 || !this.cab && LIVELY.has(this.ship.id)) }
   /** Beside the Station a phone draws the running ground with the pixels of medium quality, the most it can do smoothly; the Station itself stays sharp, and a still view gets them all. */
   private get eased() { return this.phone && !!this.iss && !!this.craft && this.focus === 'iss' && this.prof.pr > PHONE.med.pr }
   /** Antialiasing of the main picture: dropped by the adapter, back while the view rests. */
@@ -798,7 +802,7 @@ export class Engine {
   /** Whether to draw this frame: a still view is drawn twice a second, enough for slow time and arriving pictures; moving or animated scenes every frame. */
   private melting = -9
   private draw(dt: number) {
-    const b = this.bodies.get(this.focus), live = this.still < .5 || this.dirty || this.genesis.live || !!this.deep.holeActive || this.deep.busy || this.hd?.fading || this.T - this.melting < .3 || !!b && (b.def.kind === 'star' && b.px > 60 || !!this.rate && !!b.patch?.visible) // star surfaces boil; in low flight the ground turns under the view
+    const b = this.bodies.get(this.focus), live = this.still < .5 || this.alive || this.dirty || this.genesis.live || !!this.deep.holeActive || this.deep.busy || this.hd?.fading || this.T - this.melting < .3 || !!b && (b.def.kind === 'star' && b.px > 60 || !!this.rate && !!b.patch?.visible) // star surfaces boil; in low flight the ground turns under the view
     this.since += dt; if (!live && this.since < .5) return false
     return true
   }

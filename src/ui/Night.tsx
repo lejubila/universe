@@ -4,6 +4,7 @@ import { canPoint } from '../engine/sensors'
 import { CONS } from '../data/constellations'
 import { tell } from '../data/events'
 import { Almanac, hourOf } from './Almanac'
+import { note } from '../stats'
 import { Station } from './Station'
 import { City, findCities, loadCities } from '../data/cities'
 import { Place, loadPlaces, placeName } from '../data/places'
@@ -35,6 +36,7 @@ function Where({ e, lang, close }: { e: Engine; lang: Lang; close: () => void })
 /** The part of the panel about tonight: where to look, place, hour, and the device as a window on the sky. */
 export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
   const n = v.sky!.night!, [where, setWhere] = useState(false), [year, setYear] = useState(false), [iss, setIss] = useState(false), N = e.sky.night, dir = t(lang, 'dirs').split('|')[Math.round(n.az / 45) % 8], c = CONS.find(x => x.id === n.target) ?? CONS.find(x => x.id === v.sky!.id)!, d = new Date(T0 + v.day * 864e5), local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), noon = new Date(d); const sunny = n.event?.kind === 'solar' || n.event?.kind === 'season'; /* the bar runs from noon to noon, or over the day for what happens to the Sun */ noon.setHours(sunny ? 0 : 12, 0, 0, 0); if (!sunny && d.getHours() < 12) noon.setDate(noon.getDate() - 1)
+  useEffect(() => { if (year) note('use', 'calendar') }, [year]); useEffect(() => { if (iss) note('use', 'passes') }, [iss])
   useStep(year, () => setYear(false)); useStep(iss, () => setIss(false)); useStep(where, () => setWhere(false))
   const min = Math.round((d.getTime() - noon.getTime()) / 60000), rs = n.rise === undefined && n.set === undefined ? t(lang, n.alt > 0 ? 'always' : 'never') : n.alt > 0 ? [n.set !== undefined && t(lang, 'setsAt', clock(lang, n.set)), n.rise !== undefined && t(lang, 'thenRise', clock(lang, n.rise))].filter(Boolean).join(', ') + '.' : [n.rise !== undefined && t(lang, 'riseAt', clock(lang, n.rise)), n.set !== undefined && t(lang, 'setAt', clock(lang, n.set))].filter(Boolean).join(', ') + '.'
   const start = () => { N.run = null; if (N.pass && N.pass.to > Date.now() / 864e5 - T0 / 864e5 && N.pass.from < Date.now() / 864e5 - T0 / 864e5 + .25) N.target = 'ISS'; N.sensors.onChange = () => e.emit(); void N.sensors.start(); void locate(e, lang).then(() => { N.time(); e.emit() }); N.time(); e.emit() }, off = n.feel, ev = n.event && tell(n.event, lang, id => e.bodies.get(id)?.def.name[lang], hourOf(lang))
