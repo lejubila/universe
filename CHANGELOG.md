@@ -2,6 +2,25 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.34.0] - 2026-12-29
+
+### Added
+- Four probes on their way right now join the real missions: Europa Clipper, bound for Jupiter's ocean moon; JUICE, which will orbit Ganymede; BepiColombo, just arrived at Mercury with two orbiters; and Lucy, heading for the Trojan asteroids. Their paths are the measured ones up to this month, then those planned by the space agencies, up to 2034: ride along as Clipper skims the ice of Europa.
+- "Where it is now": see where each travelling probe is today, with the path it has followed, its distance from Earth and its next stop. Twelve probes, from James Webb to Voyager 1.
+- Eight photographs taken by these probes, among them craters of Mercury that never see the Sun and two asteroids seen up close for the first time.
+- A page on where the space probes are now and what comes next.
+- Hayabusa2 has a new chapter: its pass by asteroid Torifune in July 2026.
+
+### Changed
+- The list of real missions starts with the probes still travelling, the next appointments first.
+- Chapters with a future date say that the path is a planned one.
+
+### Fixed
+- Juno, Parker, Webb, Hayabusa2 and OSIRIS-APEX can now be followed beyond the end of 2026.
+- Probes leave from the Earth: their path used to begin where the rocket let them go, thousands of kilometres up.
+- Flybys beside a probe run at an even pace, without sudden swings, and are lighter to draw on phones.
+- When two chapters beside a probe follow each other within a day, the view turns to the new world.
+
 ## [0.33.0] - 2026-12-29
 
 ### Added

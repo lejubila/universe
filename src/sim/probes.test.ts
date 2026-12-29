@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 // @ts-expect-error same
 import { gunzipSync } from 'zlib'
-import { JOURNEYS } from '../data/journeys'
+import { JOURNEYS, ahead, flying } from '../data/journeys'
 import { CRAFT } from '../data/craft'
 import { PICS } from '../data/missions'
 import { GROUND, TRACKS, decodeTrack, moments, nearLeg, probePos, probeSpeed } from './probes'
@@ -16,6 +16,10 @@ describe('real missions', () => {
   it('known encounters are met', () => {
     expect(gap('voyager1', 'jupiter', d('1979-03-05T12:05Z')) / 348900).toBeCloseTo(1, 2); expect(gap('voyager2', 'neptune', d('1989-08-25T03:56Z')) / 29240).toBeCloseTo(1, 1); expect(gap('newhorizons', 'pluto', d('2015-07-14T11:49Z'))).toBeLessThan(13900); expect(gap('newhorizons', 'arrokoth', d('2019-01-01T05:33Z'))).toBeLessThan(3700)
     expect(gap('artemis2', 'moon', d('2026-04-06T23:01Z'))).toBeLessThan(8400); expect(len(probePos('parker', d('2024-12-24T11:53Z'))!)).toBeLessThan(6.95e6); expect(len(probePos('voyager1', d('2026-12-25T00:00Z'))!) / AU).toBeGreaterThan(165) })
+  it('probes on their way: past encounters are met, planned ones are there, and today is covered', () => {
+    expect(gap('clipper', 'mars', d('2025-03-01T17:57Z')) - 3390).toBeLessThan(900); expect(gap('clipper', 'earth', d('2026-12-03T20:15Z')) - 6378).toBeLessThan(3400); expect(gap('clipper', 'europa', d('2031-12-05T12:58Z')) - 1561).toBeLessThan(100); expect(gap('clipper', 'europa', d('2031-12-05T12:58Z'))).toBeGreaterThan(1561)
+    expect(gap('juice', 'moon', d('2024-08-19T21:15Z')) - 1737).toBeLessThan(800); expect(gap('juice', 'earth', d('2026-09-28T11:45Z')) - 6378).toBeLessThan(8700); expect(gap('bepicolombo', 'mercury', d('2025-01-08T05:59Z')) - 2440).toBeLessThan(320); expect(Math.abs(gap('bepicolombo', 'mercury', d('2026-12-09T22:47Z')) - 2440 - 8650)).toBeLessThan(250); expect(gap('lucy', 'earth', d('2022-10-16T11:04:30Z')) - 6378).toBeLessThan(380)
+    for (const j of JOURNEYS.filter(flying)) { expect(TRACKS.get(j.id)!.t1, j.id).toBeGreaterThan(d('2027-03-01')); const t = (j.next ?? []).map(n => d(n[0])); expect(t, j.id).toEqual([...t].sort((a, b) => a - b)); if (t.length) expect(ahead(j, t[0] - 1)!.day).toBe(t[0]) } })
   it('Apollo 11, rebuilt, lands at Tranquility Base and passes where the report says', () => { const at = (iso: string) => { const t = d(iso), p = sub(probePos('apollo11', t)!, bodyPos('moon', t)), { north, prime } = rotation('moon', t), r = len(p), e = [north[1] * prime[2] - north[2] * prime[1], north[2] * prime[0] - north[0] * prime[2], north[0] * prime[1] - north[1] * prime[0]] as [number, number, number]; return [Math.asin(dot(p, north) / r) * 57.29578, Math.atan2(dot(p, e), dot(p, prime)) * 57.29578, r - 1735.47] }
     for (const iso of ['1969-07-20T20:18:00Z', '1969-07-21T10:00:00Z']) { const [la, lo, h] = at(iso); expect(la).toBeCloseTo(.674, 1); expect(lo).toBeCloseTo(23.473, 1); expect(Math.abs(h)).toBeLessThan(.5) } expect(at('1969-07-20T18:00:00Z')[2]).toBeGreaterThan(80); expect(at('1969-07-20T18:00:00Z')[2]).toBeLessThan(130); expect(gap('apollo11', 'earth', d('1969-07-16T16:22:13Z')) - 6378).toBeCloseTo(334, -1.5) })
   it('the other Apollo missions land where and when the reports say, and Apollo 13 goes round', () => {

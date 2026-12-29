@@ -260,6 +260,12 @@ export class Engine {
     const j = JOURNEYS.find(x => x.id === id)!; await loadTrack(id); if (this.voy && !this.voy.done) return
     await this.makeCraft(j); this.play(this.told.get(id)![0])
   }
+  /** Where a probe is today: its path so far round the Sun, or round the world it is visiting, seen from above. */
+  async where(id: string) {
+    const j = JOURNEYS.find(x => x.id === id)!, T = await loadTrack(id); await this.makeCraft(j); if (this.voy && !this.voy.done) return; const now = Math.min((Date.now() - 946728000000) / 864e5, T.t1 - .01)
+    this.dissolve(); if (this.sky.on) this.sky.leave(); this.endFilm(); this.endPilot(); this.tween = null; this.day = this.orb = now; this.rate = 1; this.updateBodies(); const h = this.hostOf(id), leg = h && nearLeg(id, h.id, now), p = leg ? sub(probePos(id, now)!, this.posAt(h!.id, now)) : probePos(id, now)!; this.lay(id, leg ? h!.id : 'sun', leg ? now - 4 : 0, leg ? now + .5 : 0)
+    this.flyTo(id); this.trans = null; this.setOrbit(mul(norm([.5, 1.1, .45]), len(p) * (leg ? 6 : 2.1) * this.tall)); this.yaw = this.gYaw; this.pitch = this.gPitch; this.dist = this.gDist; this.step = { key: 'where ' + id, redo: () => { void this.where(id) } }; this.dirty = true; this.emit()
+  }
   private async makeCraft(j: typeof JOURNEYS[0]) { const { id } = j; if (this.probes.has(id)) return; const c = await makeProbe(j.model, id); if (this.probes.has(id)) return; this.scene.add(c.group); if (c.base) this.scene.add(c.base.group); this.probes.set(id, c); const b = this.addBody(probeDef(j)); b.mesh.visible = false; this.told.set(id, [journeyStory(j)]) }
   // ---- the ships of the Moon missions, seen whole and in their parts, and from inside (data/cabins.ts)
   /** The mission whose ship is being visited; the moment at which it is shown. */
@@ -345,7 +351,7 @@ export class Engine {
   /** Enters a chapter of a mission: date, viewpoint and trail; joined to the one before when only time goes on. */
   private stage(f: Film, i: number) {
     if (f.s.steps[i].scene!.at === 'station') { this.stageIss(f, i, false); return }
-    const S = f.s.steps, s = S[i], c = s.scene!, p = f.scene !== undefined ? S[f.scene] : undefined, on = !!p && f.scene === i - 1 && p.scene!.at === c.at && Math.abs(p.scene!.to - s.g * YG) < 1; f.scene = i; f.aim = undefined; f.wide = 0; f.beat = c.flow ? this.glide(f.s.body, s.g * YG, c.to) : c.at === 'sun' || c.at === 'probe' || c.ease ? undefined : this.beat(f.s.body, c.at, s.g * YG, c.to); f.phi = c.turn ? this.phi(s.g * YG) : undefined
+    const S = f.s.steps, s = S[i], c = s.scene!, p = f.scene !== undefined ? S[f.scene] : undefined, on = !!p && f.scene === i - 1 && p.scene!.at === c.at && p.scene!.look === c.look && Math.abs(p.scene!.to - s.g * YG) < 1; f.scene = i; f.aim = undefined; f.wide = 0; f.beat = c.flow ? this.glide(f.s.body, s.g * YG, c.to) : c.at === 'probe' && c.look ? this.pass(f.s.body, c.look, s.g * YG, c.to) : c.at === 'sun' || c.at === 'probe' || c.ease ? undefined : this.beat(f.s.body, c.at, s.g * YG, c.to); f.phi = c.turn ? this.phi(s.g * YG) : undefined
     if (!on) { this.dissolve(); this.trans = this.tween = null; this.voy = null; this.endPilot(); this.onShip = false; this.focus = c.at === 'probe' ? f.s.body : c.at } if (GROUND[f.s.body]) { const m = rotation('moon', this.orb); this.bodies.get('moon')!.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(m.prime), v3(m.north), v3(cross(m.prime, m.north)))) } /* after a jump in time the ground is already where it must be */ this.updateBodies(); this.lay(f.s.body, c.at, c.since ?? s.g * YG, c.to, c.turn); if (on) return
     if (c.at === 'probe') { this.dist = this.gDist = s.cam; this.lookY = this.lookP = this.head = this.roll = 0; this.gaze = null; this.beside(f, c, true); return }
     const up: V3 = [0, 1, 0]; if (c.at === 'sun') { const m = probePos(f.s.body, c.to)!, a = Math.atan2(m[2], m[0]) + 1.9; this.setOrbit(mul(norm([Math.cos(a) * .75, .8, Math.sin(a) * .75]), s.cam * this.tall)); return }
@@ -355,6 +361,12 @@ export class Engine {
   }
   /** Round a body time slows down where the probe is close and fast, or it would flash past. */
   private beat(id: string, at: string, a: number, b: number) { const L = nearLeg(id, at, (a + b) / 2); if (!L) return; const t = moments(L, a, b, 2000), r = t.map(x => len(sub(probePos(id, x)!, this.posAt(at, x)))), w = [0]; for (let i = 1; i < t.length; i++) w.push(w[i - 1] + (t[i] - t[i - 1]) * 2 / (r[i] + r[i - 1])); const z = w[w.length - 1]; return { t, w: w.map(x => x / z) } }
+  /** Beside a probe that skims a world: the view turns with it, so time is spread to make it turn evenly, wherever the closest point falls. */
+  private pass(id: string, look: string, a: number, b: number) {
+    const k = this.bodies.get(look)?.def.kind; if (GROUND[id] || id === 'apollo13' || k !== 'planet' && k !== 'moon' && k !== 'dwarf' || b - a > 3 || !nearLeg(id, look, a + 1e-3) || !nearLeg(id, look, b - 1e-3)) return
+    const n = 400, t = [a], w = [0], at = (x: number) => sub(probePos(id, x)!, this.posAt(look, x)); let p = at(a), g: number[] = []; for (let i = 1; i <= n; i++) { const x = a + (b - a) * i / n, q = at(x); g.push(len(sub(norm(q), norm(p))) + Math.abs(Math.log(len(q) / len(p))) * .6); t.push(x); p = q } const m = g.reduce((s, x) => s + x, 0) / n
+    g = g.map(x => x + m * .15); for (let k = 0; k < 2; k++) g = g.map((_, i) => { let s = 0; for (let j = -8; j <= 8; j++) s += g[clamp(i + j, 0, n - 1)]; return s / 17 }); for (const x of g) w.push(w[w.length - 1] + x); return { t, w: w.map(x => x / w[n]) }
+  }
   /** Beside a ship that lands on the Moon or leaves it, time is spread by how fast the ground goes by, seen from that height: in an even run it would jump by several degrees at every picture. */
   private glide(id: string, a: number, b: number) {
     const n = Math.ceil((b - a) * 86400 * 3), t: number[] = [], w = [0], at = (x: number) => { const r = sub(probePos(id, x)!, this.posAt('moon', x)), m = rotation('moon', x), h = len(r); return { h, d: [dot(r, m.prime) / h, dot(r, m.north) / h, dot(r, cross(m.prime, m.north)) / h] as V3 } }; let p = at(a); t.push(a); let g: number[] = []
@@ -383,7 +395,7 @@ export class Engine {
   }
   /** Lays out the path to draw: the whole journey round the Sun, or a stretch round the body in view. */
   private lay(id: string, at: string, t0: number, t1: number, turn = false) {
-    const K = TRACKS.get(id)!, leg = at === 'sun' || at === 'probe' ? undefined : nearLeg(id, at, (t0 + t1) / 2), c = leg ? at : 'sun', T = leg ? moments(leg, Math.max(t0, leg.t[0]), Math.min(t1, leg.t[leg.t.length - 1]), 1500) : moments(K.sun, K.t0, Math.min(K.t1, Math.max((Date.now() - 946728000000) / 864e5, K.t0 + 1)), 1500)
+    const K = TRACKS.get(id)!, leg = at === 'sun' || at === 'probe' ? undefined : nearLeg(id, at, (t0 + t1) / 2), c = leg ? at : 'sun', T = leg ? moments(leg, Math.max(t0, leg.t[0]), Math.min(t1, leg.t[leg.t.length - 1]), 1500) : moments(K.sun, K.t0, Math.min(K.t1, Math.max((Date.now() - 946728000000) / 864e5, t1, K.t0 + 1)), 1500)
     const v = new Float32Array(T.length * 3); T.forEach((t, i) => { let p = leg ? sub(probePos(id, t)!, this.posAt(at, t)) : probePos(id, t)!; if (turn) p = spin(p, -this.phi(t)); v.set(p, i * 3) }); const mk = () => { const l = new OrbitLine(new THREE.Color(1, .66, .25), this.lineRes, this.lineW); this.scene.add(l); return l }, q = this.trail ?? { all: mk(), done: mk(), tip: mk() }
     q.all.path(v); q.done.path(v.slice()); q.tip.path(new Float32Array(6)); this.trail = { id, at: c, turn, T, all: q.all, done: q.done, tip: q.tip }
   }
@@ -402,7 +414,7 @@ export class Engine {
       if (way) to = this.heads(id, way, this.orb)
       c.group.position.set(...b.rel); if (id === this.vessel && this.fr) { c.hot!(this.issPart); c.group.quaternion.copy(this.fr).multiply(HULL_Q); if (this.indoors) { c.group.visible = false; const g = this.inn!.group; g.visible = true; g.position.copy(c.group.position); g.quaternion.copy(this.cq!) } } else { c.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(v3(to), new THREE.Vector3(), new THREE.Vector3(0, 1, 0))) }
       const L = norm(mul(b.pos, -1)); if (!this.ship) { this.light.position.set(...L); this.light.color.setRGB(1, .98, .95); this.light.intensity = .6 + 3 / (1 + len(b.pos) / (150 * AU)); this.scene.environmentIntensity = .22 } }
-    const q = this.trail; if (!q) return; const b = this.bodies.get(q.id)!, c = this.bodies.get(q.at)!, o = this.film?.s.body === q.id || f.def.id === q.id, show = o && this.film?.s.steps[this.film.scene ?? 0]?.scene?.at !== 'probe' && !(this.focus === q.id && this.dist < 1e6) && !b.gone; q.all.visible = q.done.visible = q.tip.visible = show; if (!show) return
+    const q = this.trail; if (!q) return; const b = this.bodies.get(q.id)!, c = this.bodies.get(q.at)!, o = this.film?.s.body === q.id || f.def.id === q.id, show = o && this.film?.s.steps[this.film.scene ?? 0]?.scene?.at !== 'probe' && !(this.focus === q.id && this.dist < (q.at === 'sun' ? 1e6 : 2e3)) && !b.gone; q.all.visible = q.done.visible = q.tip.visible = show; if (!show) return
     let n = 0; while (n < q.T.length && q.T[n] <= this.orb) n++; const phi = q.turn ? this.phi(this.orb) : 0; for (const l of [q.all, q.done, q.tip]) { l.position.set(...c.rel); l.rotation.y = -phi } q.all.material.uniforms.uA.value = .22; q.done.material.uniforms.uA.value = q.tip.material.uniforms.uA.value = .95; q.done.geometry.instanceCount = Math.max(0, n - 1); q.done.visible = n > 1; q.tip.visible = n > 0 && n < q.T.length
     if (q.tip.visible) { const a = q.all.geometry.getAttribute('A') as THREE.InterleavedBufferAttribute, i = (n - 1) * 3, p = q.turn ? spin(sub(b.pos, c.pos), -phi) : sub(b.pos, c.pos); (q.tip.geometry.getAttribute('A') as THREE.InterleavedBufferAttribute).data.array.set(a.data.array.slice(i, i + 3), 0); q.tip.tip(p) }
   }
@@ -424,7 +436,7 @@ export class Engine {
   /** Jumps to a chapter. */
   chapter(i: number) { const f = this.film; if (!f) return; f.done = false; f.t = f.s.steps.slice(0, clamp(i, 0, f.s.steps.length - 1)).reduce((a, x) => a + x.sec, 0) + 1e-3; this.emit() }
   private runFilm(f: Film, dt: number) {
-    const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) { const q = f.s.body === 'iss' || GROUND[f.s.body] ? f.even = (f.even ?? 1 / 60) + (Math.min(dt, .05) - (f.even ?? 1 / 60)) * .12 : dt /* the ground runs fast below: small differences between frames would show */; f.t += q * (f.s.kind === 'mission' ? this.pace : 1) }
+    const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) { const q = f.s.kind === 'mission' ? f.even = (f.even ?? 1 / 60) + (Math.min(dt, .05) - (f.even ?? 1 / 60)) * .12 : dt /* the ground runs fast below, and planets race round the Sun: small differences between frames would show */; f.t += q * (f.s.kind === 'mission' ? this.pace : 1) }
     let i = 0, t = f.t; while (i < S.length && t >= S[i].sec) t -= S[i++].sec; if (i === S.length) { i--; t = S[i].sec; if (!f.done) { f.done = true; if (f.back !== null && !this.chain) { this.rate = f.back; this.day = f.s.end.g * YG; this.endFilm(); this.emit(); return } this.emit() } }
     const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end, c = a.scene; if (c?.at === 'station') { this.runIss(f, i, k); return } if (c) { // a mission: every chapter runs through its own dates
       const m = 2 * k - 1, w = c.ease ? c.ease > 0 ? k ** c.ease : 1 - (1 - k) ** -c.ease : c.at === 'probe' ? .5 + .5 * m * (.3 + .7 * Math.abs(m)) : k; /* beside the probe time slows down around the closest point, halfway through */ if (f.scene !== i) { this.day = this.orb = a.g * YG; this.stage(f, i) } this.day = this.orb = f.beat ? beatAt(f.beat, k) : a.g * YG + (c.to - a.g * YG) * w; if (c.at === 'probe') this.beside(f, c, false, dt)
@@ -1029,7 +1041,9 @@ export class Engine {
   private get flex() { return this.phone && !this.indoors }
   private whole = 1; private shared = 1
   /** The part of the buffers to draw now, along each side. */
-  private get want() { const hole = this.adaptive && this.nearHole; return Math.max(.2, Math.min(1, this.rest ? 1 : this.scale, (this.berth ? 1.1 /* the ship itself has its own sharp picture */ : hole ? this.craft ? .8 : 1.1 /* bending the light costs far more than anything else, and shows little detail */ : this.eased && !this.rest ? PHONE.med.pr : this.brisk && !this.rest ? 1.5 : 9) / this.whole)) }
+  private get want() { const hole = this.adaptive && this.nearHole; return Math.max(.2, Math.min(1, this.rest ? 1 : this.scale, (this.berth ? 1.1 /* the ship itself has its own sharp picture */ : hole ? this.craft ? .8 : 1.1 /* bending the light costs far more than anything else, and shows little detail */ : this.eased && !this.rest ? PHONE.med.pr : this.beside1 ? 1.25 /* the probe has its own sharp picture */ : this.brisk && !this.rest ? 1.5 : 9) / this.whole)) }
+  /** A chapter beside a probe with a world filling the view behind it, on a phone. */
+  private get beside1() { const f = this.film, c = f && !f.paused && !f.done && f.scene !== undefined ? f.s.steps[f.scene].scene : undefined; return this.flex && this.adaptive && this.sharp && c?.at === 'probe' && (this.bodies.get(c.look ?? '')?.px ?? 0) > this.h * .15 }
   /** Turned by hand on a phone: fewer points while it moves, all of them as soon as it is still. */
   private get brisk() { return this.flex && this.adaptive && !this.film && !this.tour && this.whole > 1.5 }
   /** A black hole fills the view, disc and all. */

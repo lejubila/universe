@@ -13,6 +13,7 @@ const PHOTOS = {
   moon2: ['art002e015231'], earth5: ['as11-44-6552'], moon3: ['as11-44-6642'], moon4: ['as11-40-5903'],
   // the other Apollo missions
   apo12a: ['AS12-48-7134'], apo13a: ['as13-59-8500', 'jpg', [.335, 0, .21, .165]], apo13b: ['as13-62-8929'], apo13c: ['as13-60-8659'], apo13d: ['S70-15530'], apo14a: ['as14_66_09232'], apo15a: ['as15-86-11603'], apo15b: ['as15-88-11866'], apo16a: ['as16-113-18339'], apo16b: ['as16-114-18423'], apo17a: ['as17-148-22727'], apo17b: ['as17-140-21496'], apo17c: ['AS17-134-20384'],
+  clipper1: ['PIA26566'],
   // inside the Apollo ships and Orion
   cabpanel: ['S67-23078', 'jpg', [.045, 0, .955, 1]], cabcouch: ['S75-22747'], cabsleep: ['as17-162-24049'], cabmeal: ['as17-163-24129'], cabfloat: ['as17-162-24053'], cabeagle: ['as11-36-5389'], cabsim: ['S69-19981'], cabcernan: ['AS17-145-22224'], cabwork: ['art002e026046'], cabwindow: ['art002e041711'], cabshave: ['art002e009211'], cabcrew: ['art002e013356'], cabbags: ['art002e009215'], cabseat: ['art002e042105'],
   orion1: ['PIA01322'], crab1: ['PIA03606'], carina1: ['carina_nebula', 'png'], eagle1: ['GSFC_20171208_Archive_e000842'], m871: ['PIA23122'], venus2: ['PIA00254'], titan2: ['PIA07232', 'jpg', [.22, .052, .56, .892]], rhea1: ['PIA14660'], vesta1: ['PIA15678'], eros1: ['PIA02923'], eros2: ['PIA03148'],
@@ -31,6 +32,9 @@ const SMALL = {
   ryugu1: ['hyb2_full', `${HYB}/20180630/hyb2_onc_20180630_142423_tvf_l2c.fit`], ryugu2: ['hyb2_shadow', `${HYB}/20190221/hyb2_onc_20190221_222941_w1f_l2c.fit`],
   '67p1': ['navcam_20150131', `${EB}/2015/02/comet_on_31_january_2015_navcam/15241934-1-eng-GB/Comet_on_31_January_2015_NavCam.jpg`], '67p2': ['navcam_20150714', `${EB}/2015/07/comet_on_14_july_2015_navcam/15530236-1-eng-GB/Comet_on_14_July_2015_NavCam.jpg`],
 }
+Object.assign(SMALL, { clipper2: ['PIA26821', 'https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia26/pia26821/PIA26821.png'], juice1: ['juice_moon', `${EB}/2024/08/juice_snaps_moon_en_route_to_earth/26280877-1-eng-GB/Juice_snaps_Moon_en_route_to_Earth.png`], juice2: ['juice_earth', 'https://media.esa.int/global/public/common/image/2026/10/juice-images-earth-during-earth-flyby.jpg'],
+  bepi1: ['bepi_north', `${EB}/2025/01/mercury_s_shadowy_north_pole_revealed_by_m-cam_1/26527141-4-eng-GB/Mercury_s_shadowy_north_pole_revealed_by_M-CAM_1.jpg`], bepi2: ['bepi_sunlit', `${EB}/2025/01/mercury_s_sunlit_north_viewed_by_m-cam_1/26527235-1-eng-GB/Mercury_s_sunlit_north_viewed_by_M-CAM_1.jpg`],
+  lucy1: ['dinkinesh', 'https://science.nasa.gov/wp-content/uploads/2023/11/dinkinesh-1366.jpg'], lucy2: ['donaldjohanson', 'https://assets.science.nasa.gov/content/dam/science/missions/lucy/final_0798443319_dec.png'] })
 const DEEP = {
   andromeda1: ['H', 'heic2501a'], triangulum1: ['H', 'heic1901a'], lmc1: ['O', 'eso1914a'], lmc2: ['W', 'weic2212a'], smc1: ['O', 'eso1714a'], m81a: ['H', 'heic0710a'], m82a: ['H', 'heic0604a'], cena1: ['O', 'eso1221a'], m51a: ['H', 'heic0506a'], m101a: ['H', 'heic0602a'], sombrero1: ['H', 'opo0328a'], ngc253a: ['O', 'eso1025a'],
   deep1: ['W', 'weic2209a'], m74a: ['H', 'heic0719a'], m74b: ['W', 'potm2208a', 'large'], ngc1300a: ['H', 'opo0501a'], cartwheel1: ['W', 'weic2211a'], ring1: ['H', 'heic1310a', 'large'], helix1: ['O', 'eso0907a'], m87bh1: ['O', 'eso1907a'], sgra1: ['O', 'eso2208-eht-mwa'],

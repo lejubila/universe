@@ -27,6 +27,7 @@ Nothing here changes these terms. If you reuse the material, follow them. The fi
 | Map of Callisto | `public/textures/callisto_*` | [Askaniy Anpilogov, John van Vliet](https://commons.wikimedia.org/wiki/File:Callisto_map_by_Askaniy.png) | CC BY-SA 3.0 |
 | Photographs by ESA/Hubble, ESA/Webb and ESO | `public/photos/` | [ESA/Hubble](https://esahubble.org/copyright/), [ESA/Webb](https://esawebb.org/copyright/), [ESO](https://www.eso.org/public/copyright/) | CC BY 4.0 |
 | NavCam photographs of comet 67P | `public/photos/67p*` | ESA/Rosetta/NavCam | CC BY-SA 3.0 IGO |
+| Photographs by JUICE and BepiColombo | `public/photos/juice*`, `bepi*` | [ESA/Juice/JMC](https://www.esa.int/media/juice-images-earth-during-earth-flyby) (one processed by S. Schmauß), [ESA/BepiColombo/MTM](https://www.esa.int/media/mercury-s-sunlit-north-viewed-by-m-cam-1) | CC BY-SA 3.0 IGO |
 | The Great Red Spot | `public/photos/` | Kevin M. Gill, NASA/JPL-Caltech/SwRI/MSSS | CC BY 2.0 |
 | Photographs of Ryugu; path of Hayabusa2 | `public/photos/`, `public/missions/hayabusa2.bin` | [ISAS/JAXA, DARTS](https://doi.org/10.17597/isas.darts/hyb2-00200) | CC BY 4.0 |
 | Stars | `public/stars.bin`, `stars2.bin`, `stars.json` | [HYG Database](https://github.com/astronexus/HYG-Database), David Nash | CC BY-SA 4.0 |
