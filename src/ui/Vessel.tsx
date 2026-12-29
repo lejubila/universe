@@ -16,6 +16,8 @@ export function Vessel({ e, v, lang, open, setOpen, eras, mission, enter }: { en
 }
 /** Outline of a joined ship from the side: which way it is long, its closed parts, its rooms. One unit is a metre. */
 const APOLLO = { box: '-9.6 -4.3 20.2 7.6', back: ['M-7.2 -1.95H0V1.95H-7.2Z', 'M-7.2 -.5L-9.2 -1.25V1.25L-7.2 .5Z', 'M6.1 -2.1H8.3V2.1H6.1Z', 'M7 -2.1L9.9 -3.6M7 2.1L9.9 3M9.9 -4.1V-3.1M9.9 2.5V3.1', 'M8.3 -.6L9 -.9V.9L8.3 .6Z'], cm: { d: 'M.1 -1.95L2.7 -.6V.6L.1 1.95Z', at: [2.7, 2.95, 'end'] }, lm: { d: 'M3.1 -.9L3.7 -1.5H5.4L6 -1.9V1.6L5.3 1.9H3.7L3.1 1Z', at: [3.3, 2.95, 'start'] } }
+/** Apollo 8 flew without the lunar module. */
+const ALONE = { ...APOLLO, box: '-9.6 -2.9 13.4 6.4', back: APOLLO.back.slice(0, 2), cm: { ...APOLLO.cm, at: [3.4, 2.95, 'end'] } }
 const ORION = { box: '-9.2 -5.2 18.4 9', back: ['M-3 -1.9H0V1.9H-3Z', 'M-3 -.4L-3.9 -.8V.8L-3 .4Z', 'M-2.4 -1.9L-3.1 -5H-2.3L-1.6 -1.9M-2.4 1.9L-3.1 3.6H-2.3L-1.6 1.9'], orion: { d: 'M.1 -2.5L2.6 -.75V.75L.1 2.5Z', at: [4.6, .5, 'start'] } }
 /** Where a point of a room falls on the plan, and which way one looks there. */
 export function spotOn(room: string, p: readonly number[], yaw: number, pitch: number): string {
@@ -23,6 +25,6 @@ export function spotOn(room: string, p: readonly number[], yaw: number, pitch: n
 }
 /** The plan of the ship one is in. */
 export function VesselPlan({ id, room, lang, go, dot }: { id: string; room: string; lang: Lang; go: (room: string) => void; dot: React.RefObject<SVGGElement | null> }) {
-  const S = id === 'artemis2' ? ORION : APOLLO, R = cabins(id), of = (r: string) => (S as unknown as Record<string, { d: string; at: [number, number, 'start' | 'end'] }>)[r]
+  const S = id === 'artemis2' ? ORION : id === 'apollo8' ? ALONE : APOLLO, R = cabins(id), of = (r: string) => (S as unknown as Record<string, { d: string; at: [number, number, 'start' | 'end'] }>)[r]
   return <svg className="deck ship" viewBox={S.box} role="group" aria-label={t(lang, 'vesPlan')}>{S.back.map(d => <path key={d} className="shut" d={d} />)}{R.map(r => { const n = r.name[lang].split(',')[0]; return <g key={r.id} role="button" tabIndex={0} aria-label={t(lang, 'insTo', n)} aria-current={r.id === room || undefined} className={r.id === room ? 'on' : ''} onClick={() => go(r.id)} onKeyDown={y => { if (y.key === 'Enter' || y.key === ' ') { y.preventDefault(); go(r.id) } }}><path d={of(r.id).d} /></g> })}<g ref={dot} className="me"><path d="M0 0L-1.3 2.6A3 3 0 0 0 1.3 2.6Z" /><circle r={.55} /></g>{R.map(r => { const [x, y, a] = of(r.id).at; return <text key={r.id} x={x} y={y} textAnchor={a} aria-hidden>{r.name[lang].split(',')[0]}</text> })}</svg>
 }

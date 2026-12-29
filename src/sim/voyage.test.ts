@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { ShipId, totals, pathAt, hopAt, easeEnds, moment, phaseOf, pilotSpeed, wormAt } from './voyage'
+import { ShipId, totals, pathAt, hopAt, easeEnds, meet, moment, phaseOf, pilotSpeed, wormAt } from './voyage'
 import { bodyPos, eqRotation } from './ephemeris'
+import { DEEP } from '../data/deep'
+import { scaleOfDay } from './cosmos'
 import { LY, YEAR, DAY, C, AU, len, sub } from './units'
 const D = 4.2465 * LY
 describe('voyage physics', () => {
@@ -23,6 +25,12 @@ describe('voyage physics', () => {
   it('the wormhole takes the same time to any distance and jumps while in the throat', () => {
     expect(totals('worm', D).t).toBeCloseTo(totals('worm', 1e10 * LY).t, 6); expect(wormAt(0, D, 1e4, 1e4).x).toBe(0); expect(wormAt(1, D, 1e4, 1e4).rem).toBe(0)
     expect(wormAt(.499, D, 1e4, 1e4).x).toBeLessThan(1e5); expect(wormAt(.5, D, 1e4, 1e4).rem).toBeLessThan(1e5)
+  })
+  it('always gives a distance and a time, even where space grows for ages on the way', () => {
+    const ships: ShipId[] = ['probe', 'sail', 'fusion', 'torch', 'warp', 'worm'], far = DEEP.filter(d => d.deep?.far); expect(far.length).toBeGreaterThan(5)
+    for (const d of far) for (const s of ships) { const d0 = len(d.deep!.pos), r = meet(s, t => d0 * scaleOfDay(t / DAY)); expect(Number.isFinite(r.D) && Number.isFinite(r.T) && r.T > 0, d.id + ' ' + s).toBe(true); expect(r.D).toBeGreaterThanOrEqual(d0) }
+    const m51 = 28e6 * LY, a = meet('probe', t => m51 * scaleOfDay(t / DAY)); expect(a.chase).toBe(true); expect(a.D).toBe(m51); expect(a.T / YEAR / 1e9).toBeCloseTo(494, -1)
+    expect(meet('worm', t => m51 * scaleOfDay(t / DAY)).chase).toBe(false)
   })
   it('manual flight never exceeds the ship, nor reaches the ground', () => {
     const a = pilotSpeed('probe', 1, 1e6); expect(a.v).toBe(17); expect(a.rate).toBeCloseTo(9e5 / 17); expect(pilotSpeed('torch', 1, 1e3)).toEqual({ screen: 900, v: 900, rate: 1 })

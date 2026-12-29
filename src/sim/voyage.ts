@@ -30,6 +30,12 @@ export const totals = (ship: ShipId, D: number) => {
   const m = moment(ship, D, 0), peak = moment(ship, D / 2, D / 2)
   return { t: m.t, tau: m.tau, vmax: peak.v, gamma: peak.gamma }
 }
+/** Where the ship meets something that moves: gap(t) is its distance after t seconds. chase: it is never reached (it moves faster, or space grows for so long that the figures run out of range), and today's distance is used. bound: a world going round the Sun, always reached. */
+export function meet(ship: ShipId, gap: (t: number) => number, bound = false): { D: number; T: number; chase: boolean } {
+  const D0 = gap(0); let D = D0, T = totals(ship, D).t, last = 0
+  for (let i = 0; i < 4 && isFinite(T); i++) { last = T; D = gap(T); T = totals(ship, D).t }
+  return isFinite(T) && (bound || Math.abs(T - last) <= .005 * T) ? { D, T, chase: false } : { D: D0, T: totals(ship, D0).t, chase: !bound }
+}
 /** Wormhole film: approach the mouth, cross the throat (tunnel), emerge. near = size of the local approach, km. */
 export function wormAt(w: number, D: number, a: number, b: number) {
   const e = (k: number) => { const s = Math.min(1, Math.max(0, k)); return s * s * (3 - 2 * s) }

@@ -36,6 +36,7 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 - **0.32.2:** licenze: AGPL-3.0 per il codice, CC BY-SA 4.0 per i testi, elenco del materiale di terzi in `LICENSES.md`, regola per i contributi in `CONTRIBUTING.md`.
 - **0.33.0:** Apollo 12, 13, 14, 15, 16 e 17 tra le missioni reali, ricostruite dai rapporti NASA; 13 foto; pagina "Missioni Apollo".
 - **0.34.0:** sonde in viaggio adesso: Europa Clipper, JUICE, BepiColombo e Lucy; "Dov'è adesso", prossime tappe, elenco delle missioni diviso; percorsi di Juno, Parker, Webb, Hayabusa2 e OSIRIS-APEX prolungati; pagina "Dove sono adesso le sonde spaziali".
+- **0.35.0:** Apollo 8 e Apollo 10 tra le missioni reali e tra le navicelle da visitare; 6 foto; pagina "Earthrise"; indirizzo diretto a una tappa. Con queste ci sono tutte le missioni Apollo andate alla Luna.
 
 ## Prossimi passi
 
@@ -75,7 +76,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 8. **Missioni reali.**
    - Fatte nella 0.25.0: quindici missioni (Voyager 1 e 2, Pioneer 10, Galileo, Cassini, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker, Webb, Apollo 11 ricostruita, Artemis II), con modelli 3D della NASA, foto, schede tecniche. Se ne aggiungono altre in `scripts/missions.mjs`, `src/data/journeys.ts`, `src/data/craft.ts` e, per il modello, `scripts/craft.mjs`.
    - Sonde in viaggio (Europa Clipper, JUICE, BepiColombo, Lucy): fatte nella 0.34.0. **Da ricontrollare:** scudo di BepiColombo e sua sorte (metà gennaio 2027), rinuncia di JUICE ai sorvoli di Europa (inizio 2027), percorsi in scadenza (`docs/TECNICHE.md`). Possibile seguito: Dinkinesh, Donaldjohanson e i troiani di Lucy come corpi in 3D.
-   - Possibili aggiunte: MESSENGER, Hubble, Apollo 8 e 10 (`scripts/apollo.mjs`); il rover e il telescopio sul posto.
+   - Possibili aggiunte: MESSENGER, Hubble, Apollo 7 e 9 (attorno alla Terra); il rover e il telescopio sul posto.
    - Interni delle navicelle Apollo (modulo di comando e modulo lunare) e di Orion: fatti nella 0.33.0, con le parti viste da fuori. Possibili aggiunte: differenze tra le missioni (auto lunare, scorte), Sojuz e Crew Dragon se si trovano fonti e licenze.
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.

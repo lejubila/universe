@@ -2,6 +2,20 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.35.0] - 2026-12-29
+
+### Added
+- Apollo 8 and Apollo 10 among the real missions: every Apollo flight that went to the Moon can now be relived, chapter by chapter, with paths rebuilt from the figures in NASA's mission reports.
+- Earthrise: ride beside Apollo 8 on Christmas Eve 1968 and watch the Earth come up over the Moon at the very minute William Anders took his picture.
+- Fly with Snoopy, the lunar module of Apollo 10, down to 14 km from the ground, and live through the eight seconds in which it spun out of control.
+- The capsule of Apollo 8, and Charlie Brown and Snoopy, to visit inside and out.
+- Six photographs taken by the two crews.
+- A page on the story of the Earthrise photograph; the page on the Apollo missions now covers all nine that went to the Moon.
+
+### Fixed
+- The voyage planner shows how long a slow ship would take to the farthest galaxies and black holes, instead of "NaN seconds".
+- The "Depart" button no longer lets the text behind it show through when it is off.
+
 ## [0.34.0] - 2026-12-29
 
 ### Added

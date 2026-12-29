@@ -12,6 +12,7 @@ const PHOTOS = {
   earth4: ['PIA00013'], jupiter2: ['PIA00014'], io3: ['PIA00010'], europa2: ['PIA00459'], uranus2: ['PIA18185'], neptune2: ['PIA02215'], jupiter3: ['ARC-1973-AC73-9253', 'jpg', [.09, .01, .82, .98]], saturn2: ['PIA21611'], saturn3: ['PIA21895'], vesta2: ['PIA14323'], jupiter4: ['PIA21641'], io4: ['PIA26234'], ida1: ['PIA00069'],
   moon2: ['art002e015231'], earth5: ['as11-44-6552'], moon3: ['as11-44-6642'], moon4: ['as11-40-5903'],
   // the other Apollo missions
+  apo8a: ['as08-14-2383'], apo8b: ['AS08-16-2593'], apo8c: ['as08-14-2506', 'tif'], apo10a: ['as10-27-3873'], apo10b: ['as10-34-5112'], apo10c: ['as10-27-3890'],
   apo12a: ['AS12-48-7134'], apo13a: ['as13-59-8500', 'jpg', [.335, 0, .21, .165]], apo13b: ['as13-62-8929'], apo13c: ['as13-60-8659'], apo13d: ['S70-15530'], apo14a: ['as14_66_09232'], apo15a: ['as15-86-11603'], apo15b: ['as15-88-11866'], apo16a: ['as16-113-18339'], apo16b: ['as16-114-18423'], apo17a: ['as17-148-22727'], apo17b: ['as17-140-21496'], apo17c: ['AS17-134-20384'],
   clipper1: ['PIA26566'],
   // inside the Apollo ships and Orion

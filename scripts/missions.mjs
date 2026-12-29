@@ -1,4 +1,4 @@
-// Real paths of space probes, from the JPL Horizons service, and Apollo 11, rebuilt by apollo.mjs: public/missions/<id>.bin. node scripts/missions.mjs [ids…] (needs the network; answers are kept in raw/missions)
+// Real paths of space probes, from the JPL Horizons service, and the Apollo missions, rebuilt by apollo.mjs: public/missions/<id>.bin. node scripts/missions.mjs [ids…] (needs the network; answers are kept in raw/missions)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { gzipSync } from 'zlib'
 import { rebuild } from './apollo.mjs'
@@ -23,7 +23,7 @@ const M = {
   juice: [-28, ['sun', '', '', '6h'], ['earth', '', '2023-04-19', '4m'], ['earth', '2024-08-14', '2024-08-27', '4m'], ['moon', '2024-08-19T03:00Z', '2024-08-20T15:00Z', '1m'], ['venus', '2025-08-26', '2025-09-05', '4m'], ['earth', '2026-09-23', '2026-10-03', '4m'], ['earth', '2029-01-12', '2029-01-23', '4m'], ['jupiter', '2031-06-20', '', '10m']],
   bepicolombo: [-121, ['sun', '', '2027-04-10', '6h'], ['earth', '', '2018-10-25', '4m'], ['earth', '2020-04-05', '2020-04-15', '4m'], ['venus', '2020-10-10', '2020-10-20', '4m'], ['venus', '2021-08-05', '2021-08-15', '4m'], ['mercury', '2021-09-29', '2021-10-04', '2m'], ['mercury', '2022-06-21', '2022-06-26', '2m'], ['mercury', '2023-06-17', '2023-06-22', '2m'], ['mercury', '2024-09-02', '2024-09-07', '2m'], ['mercury', '2024-11-28', '2024-12-05', '4m'], ['mercury', '2025-01-05', '2025-01-11', '2m'], ['mercury', '2026-10-10', '2027-04-10', '2m']],
   lucy: [-49, ['sun', '', '2033-03-12', '6h'], ['earth', '', '2021-10-21', '4m'], ['earth', '2022-10-11', '2022-10-21', '2m'], ['earth', '2024-12-08', '2024-12-18', '2m'], ['earth', '2030-12-21', '2030-12-31', '2m']],
-  apollo11: [0], apollo12: [0], apollo13: [0], apollo14: [0], apollo15: [0], apollo16: [0], apollo17: [0],
+  apollo8: [0], apollo10: [0], apollo11: [0], apollo12: [0], apollo13: [0], apollo14: [0], apollo15: [0], apollo16: [0], apollo17: [0],
   artemis2: [-1024, ['sun', '', '', '1h'], ['earth', '', '', '1m'], ['moon', '2026-04-05', '2026-04-09', '1m']],
 }
 const sleep = ms => new Promise(f => setTimeout(f, ms)), UTC = d => d / 864e5 - 10957.5

@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { BODIES, BodyDef } from '../data/bodies'
 import { orbitTimes, bodyPos, period, relPos, rotation, parentOf } from '../sim/ephemeris'
 import { AU, C, DAY, LY, PC, V3, add, clamp, cross, dot, eqToWorld, len, lerp, mul, norm, smooth, sub } from '../sim/units'
-import { ShipId, WORM_T, easeEnds, hopAt, moment, pathAt, phaseOf, pilotSpeed, totals, wormAt } from '../sim/voyage'
+import { ShipId, WORM_T, easeEnds, hopAt, meet, moment, pathAt, phaseOf, pilotSpeed, totals, wormAt } from '../sim/voyage'
 import * as S from './shaders'
 const { MASK } = S
 import { DeepSky, isVol, NebulaPass } from './deep'
@@ -283,7 +283,7 @@ export class Engine {
   private disembark() { if (!this.vessel) return; if (this.indoors) this.outdoors(); this.vessel = this.issPart = ''; this.frAt = NaN; this.probes.get(this.focus)?.hot?.(''); this.resize() }
   /** Turns to a part of the ship, lit up, or to all of it. */
   private part(id: string) {
-    const c = this.probes.get(this.vessel)!, p = pieces(this.vessel).find(x => x.id === id), r = 2 * Math.PI, f = norm(p?.from ?? (this.vessel === 'artemis2' ? [.85, .35, -.5] : [.95, .3, .3])), y = Math.atan2(f[2], f[0]); this.issPart = p ? id : ''; c.hot!(this.issPart); const m = v3(c.at!(this.issPart)).applyQuaternion(HULL_Q); this.gMid = [m.x, m.y, m.z]; this.gDist = (p?.far ?? (this.vessel === 'artemis2' ? 34 : 30)) / 1000 * (this.w < this.h ? 1.6 : 1.1); this.gYaw = this.yaw + ((y - this.yaw + 3 * Math.PI) % r + r) % r - Math.PI; this.gPitch = Math.asin(f[1]); this.lookY = this.lookP = this.roll = this.head = 0; this.dirty = true; this.emit()
+    const c = this.probes.get(this.vessel)!, p = pieces(this.vessel).find(x => x.id === id), r = 2 * Math.PI, f = norm(p?.from ?? (this.vessel === 'artemis2' ? [.85, .35, -.5] : [.95, .3, .3])), y = Math.atan2(f[2], f[0]); this.issPart = p ? id : ''; c.hot!(this.issPart); const m = v3(c.at!(this.issPart)).applyQuaternion(HULL_Q); this.gMid = [m.x, m.y, m.z]; this.gDist = (p?.far ?? (this.vessel === 'artemis2' ? 34 : this.vessel === 'apollo8' ? 23 : 30)) / 1000 * (this.w < this.h ? 1.6 : 1.1); this.gYaw = this.yaw + ((y - this.yaw + 3 * Math.PI) % r + r) % r - Math.PI; this.gPitch = Math.asin(f[1]); this.lookY = this.lookP = this.roll = this.head = 0; this.dirty = true; this.emit()
   }
   /** The axes one looks along beside the ship: its nose ahead, the Moon below. */
   private hullQ() { const id = this.vessel, at = (t: number) => sub(probePos(id, t) ?? probePos(id, this.vesselAt)!, this.posAt('moon', t)), h = 5 / 86400, z = norm(sub(at(this.orb + h), at(this.orb - h))), d = norm(mul(at(this.orb), -1)), y = norm(add(d, z, -dot(d, z))).map(k => -k) as V3; return new THREE.Matrix4().makeBasis(v3(cross(y, z)), v3(y), v3(z)) }
@@ -388,10 +388,10 @@ export class Engine {
   private get tall() { return this.w < this.h ? 1.5 : 1 }
   /** Keeps the camera beside the probe with a body behind it, slightly to one side; what the viewer turned by hand stays. */
   private beside(f: Film, c: NonNullable<Story['steps'][0]['scene']>, first = false, dt = 0) {
-    let d = norm(sub(this.posAt(f.s.body, this.day), this.posAt(c.look!, this.day))); const n = d; if (c.tip) { const s = norm(mul(this.posAt(f.s.body, this.day), -1)), e = norm(add(sub(s, mul(n, dot(s, n))), cross(n, [0, 1, 0]), .3)); d = norm(add(mul(n, Math.cos(c.tip)), norm(add(mul(e, .75), cross(n, e), .66)), Math.sin(c.tip))) } // leaning towards the horizon, on the sunlit side
-    const tall = this.tall > 1, y = Math.atan2(d[2], d[0]) + (tall ? .13 : .3), p = clamp(Math.asin(d[1]) + (tall ? .16 : .12), -1.35, 1.35), a = f.aim, r = Math.PI * 2, dy = a ? clamp(((y - a[0] + 3 * Math.PI) % r + r) % r - Math.PI, -.9 * dt, .9 * dt) : 0 /* over a pole the direction would whip round: the view catches up gently */, dp = a ? p - a[1] : 0; f.aim = [a ? a[0] + dy : y, p]
+    let d = norm(sub(this.posAt(f.s.body, this.day), this.posAt(c.look!, this.day))); const n = c.level ? norm(sub(this.posAt(f.s.body, this.day), this.posAt('moon', this.day))) : d, side = this.tall > 1; if (c.level) d = norm(add(add(d, norm(cross(n, d)), side ? .14 : .3), n, side ? .11 : .1)); if (c.tip) { const s = norm(mul(this.posAt(f.s.body, this.day), -1)), e = norm(add(sub(s, mul(n, dot(s, n))), cross(n, [0, 1, 0]), .3)); d = norm(add(mul(n, Math.cos(c.tip)), norm(add(mul(e, .75), cross(n, e), .66)), Math.sin(c.tip))) } // leaning towards the horizon, on the sunlit side
+    const tall = this.tall > 1, y = Math.atan2(d[2], d[0]) + (c.level ? 0 : tall ? .13 : .3), p = clamp(Math.asin(d[1]) + (c.level ? 0 : tall ? .16 : .12), -1.35, 1.35), a = f.aim, r = Math.PI * 2, dy = a ? clamp(((y - a[0] + 3 * Math.PI) % r + r) % r - Math.PI, -.9 * dt, .9 * dt) : 0 /* over a pole the direction would whip round: the view catches up gently */, dp = a ? p - a[1] : 0; f.aim = [a ? a[0] + dy : y, p]
     if (first) { this.yaw = this.gYaw = y; this.pitch = this.gPitch = p } else { this.yaw += dy; this.gYaw += dy; this.pitch += dp; this.gPitch += dp }
-    if (c.tip) { this.roll = 0; const v = v3(n).applyQuaternion(this.lookQ(mul(this.offset(), -1)).invert()); this.roll = Math.atan2(-v.x, v.y) } // the ground stays below
+    if (c.tip || c.level) { this.roll = 0; const v = v3(n).applyQuaternion(this.lookQ(mul(this.offset(), -1)).invert()); this.roll = Math.atan2(-v.x, v.y) } // the ground stays below
   }
   /** Lays out the path to draw: the whole journey round the Sun, or a stretch round the body in view. */
   private lay(id: string, at: string, t0: number, t1: number, turn = false) {
@@ -767,10 +767,11 @@ export class Engine {
   leaveShip() { if (this.onShip && !(this.voy && !this.voy.done)) { this.flyTo(this.focus); if (this.ship) this.ship.group.visible = false; this.ship = null; this.emit() } }
   private heading(d: V3) { return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v3(d), new THREE.Vector3(), new THREE.Vector3(0, 1, 0))) }
   private route(dest: string, ship: ShipId, P0: V3) { // aim at where the destination will be on arrival
-    const d = this.bodies.get(dest)!, s = this.starOf(dest); let T = 0, O1 = d.pos, off1: V3 = [0, 0, 0], D = 0, D0 = 0, last = 0
-    for (let i = 0; i < 5; i++) { O1 = this.posAt(dest, this.day + T / DAY); const back = norm(sub(P0, O1)), k = isVol(d.def) ? 2 : d.def.kind === 'hole' ? 22 : d.def.kind === 'star' ? 8 : d.def.ring ? 5 : 3.6; let o = back; if (d.def.kind !== 'star' && !d.def.deep) { const l = norm(sub(this.posAt(s, this.day + T / DAY), O1)); o = norm(add(add(back, l, .9), [0, 1, 0], .2)) } off1 = mul(o, d.def.R * k); D = len(sub(add(O1, off1), P0)); if (!i) D0 = D; last = T; T = totals(ship, D).t }
-    const chase = s !== 'sun' && Math.abs(T - last) > .005 * T // the star moves away faster than the ship can follow: pretend it stands still
-    if (chase) { D = D0; T = totals(ship, D).t; O1 = this.posAt(dest, this.day + T / DAY) } return { O1, off1, D, T, chase }
+    const d = this.bodies.get(dest)!, s = this.starOf(dest); let O1 = d.pos, off1: V3 = [0, 0, 0]
+    const gap = (T: number) => { O1 = this.posAt(dest, this.day + T / DAY); const back = norm(sub(P0, O1)), k = isVol(d.def) ? 2 : d.def.kind === 'hole' ? 22 : d.def.kind === 'star' ? 8 : d.def.ring ? 5 : 3.6; let o = back; if (d.def.kind !== 'star' && !d.def.deep) { const l = norm(sub(this.posAt(s, this.day + T / DAY), O1)); o = norm(add(add(back, l, .9), [0, 1, 0], .2)) } off1 = mul(o, d.def.R * k); return len(sub(add(O1, off1), P0)) }
+    const { D, T, chase } = meet(ship, gap, s === 'sun')
+    if (chase) { const end = this.posAt(dest, this.day + T / DAY); if (off1.every(isFinite) && end.every(isFinite)) O1 = end; else gap(0) } else if (!off1.every(isFinite)) gap(0) // out of reach: pretend it stands still
+    return { O1, off1, D, T, chase }
   }
   estimate(dest: string, ship: ShipId) { const P0 = this.onShip ? this.shipPos : this.bodies.get(this.focus)!.pos, r = this.route(dest, ship, P0); return { D: r.D, chase: r.chase, ...totals(ship, r.D) } }
   start(dest: string, film: number) {

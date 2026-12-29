@@ -1,6 +1,6 @@
 /** How evenly the ground runs under the Apollo landings and take-offs: node scripts/flow.mjs <url> <out> [ids] */
 import { chromium } from 'playwright'
-const [,, url, , only] = process.argv, ids = only ? only.split(',') : ['apollo11', 'apollo12', 'apollo14', 'apollo15', 'apollo16', 'apollo17']
+const [,, url, , only] = process.argv, ids = only ? only.split(',') : ['apollo10', 'apollo11', 'apollo12', 'apollo14', 'apollo15', 'apollo16', 'apollo17']
 const br = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), cx = await br.newContext({ locale: 'it-IT', viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true }), pg = await cx.newPage(); pg.setDefaultTimeout(180000); let bad = 0
 for (const id of ids) {
   await pg.goto(url + '/it/?mission=' + id); await pg.waitForFunction(id => window.__universe?.film?.s.body === id, id); await pg.waitForTimeout(3000)

@@ -6,8 +6,8 @@ import { V3, add, lerp, smooth } from './units'
 export interface Leg { c: string; t: Float64Array; p: Float32Array }
 /** sun: the whole journey; near: stretches measured from a body, where kilometres matter. */
 export interface Track { sun: Leg; near: Leg[]; t0: number; t1: number }
-/** Distance of the landing places from the centre of the Moon, km: heights in the paths of the Apollo missions are counted from here. */
-export const GROUND: Record<string, number> = { apollo11: 1735.47, apollo12: 1735.97, apollo14: 1736.35, apollo15: 1735.46, apollo16: 1737.41, apollo17: 1734.77 }
+/** Distance of the landing places from the centre of the Moon, km: heights in the paths of the Apollo missions are counted from here. Apollo 10 did not land, but flew low over the place of Apollo 11. */
+export const GROUND: Record<string, number> = { apollo10: 1735.47, apollo11: 1735.47, apollo12: 1735.97, apollo14: 1736.35, apollo15: 1735.46, apollo16: 1737.41, apollo17: 1734.77 }
 export const TRACKS = new Map<string, Track>()
 export function decodeTrack(buf: ArrayBuffer): Track {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as [string, number][]; let o = 4 + n
