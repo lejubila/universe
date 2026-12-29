@@ -1,7 +1,7 @@
 // Real paths of space probes, from the JPL Horizons service, and Apollo 11, rebuilt by apollo.mjs: public/missions/<id>.bin. node scripts/missions.mjs [ids…] (needs the network; answers are kept in raw/missions)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { gzipSync } from 'zlib'
-import { apollo11 } from './apollo.mjs'
+import { rebuild } from './apollo.mjs'
 const RAW = 'raw/missions/', only = process.argv.slice(2); mkdirSync(RAW, { recursive: true }); mkdirSync('public/missions', { recursive: true })
 const CENTRE = { sun: '500@10', venus: '500@299', earth: '500@399', moon: '500@301', mars: '500@499', jupiter: '500@599', saturn: '500@699', uranus: '500@799', neptune: '500@899', pluto: '500@999', vesta: '500@2000004', ceres: '500@2000001', '67p': '500@1000012', arrokoth: '500@2486958', bennu: '500@2101955' }
 /** Each leg: centre, from, to, step. The first is always round the Sun and spans the whole mission; the others follow the probe close to a body, where kilometres matter. '' = first or last instant available. */
@@ -19,7 +19,7 @@ const M = {
   osirisrex: [-64, ['sun', '', '2027-01-01', '6h'], ['earth', '', '2016-09-14', '4m'], ['earth', '2017-09-18', '2017-09-27', '4m'], ['bennu', '2018-11-20', '2021-06-01', '20m'], ['bennu', '2020-10-20T18:00Z', '2020-10-21T04:00Z', '1m'], ['earth', '2023-09-20', '2023-09-28', '4m']],
   hayabusa2: [-37, ['sun', '', '2027-01-01', '6h'], ['earth', '', '2014-12-09', '4m'], ['earth', '2015-11-29', '2015-12-08', '4m'], ['ryugu'], ['earth', '2020-12-01', '2020-12-10', '4m']],
   webb: [-170, ['sun', '', '2027-01-01', '6h'], ['earth', '', '2027-01-01', '1h']],
-  apollo11: [0],
+  apollo11: [0], apollo12: [0], apollo13: [0], apollo14: [0], apollo15: [0], apollo16: [0], apollo17: [0],
   artemis2: [-1024, ['sun', '', '', '1h'], ['earth', '', '', '1m'], ['moon', '2026-04-05', '2026-04-09', '1m']],
 }
 const sleep = ms => new Promise(f => setTimeout(f, ms)), UTC = d => d / 864e5 - 10957.5
@@ -45,11 +45,11 @@ async function leg(id, [c, from, to, step], [t0, t1]) {
   return S }
 /** Position between two samples from places and speeds at the ends. */
 const between = (a, b, t) => { const T = (b.t - a.t) * 86400, u = (t - a.t) / (b.t - a.t), u2 = u * u, u3 = u2 * u; return [0, 1, 2].map(i => (2 * u3 - 3 * u2 + 1) * a.p[i] + (u3 - 2 * u2 + u) * T * a.v[i] + (3 * u2 - 2 * u3) * b.p[i] + (u3 - u2) * T * b.v[i]) }
-/** Keeps only the samples needed to redraw the path within a thousandth of its distance from the centre (a ten-thousandth round the Sun). */
-function thin(S, tol) { const K = [0]; while (K.at(-1) < S.length - 1) { const i = K.at(-1), ok = j => { const m = Math.min(24, j - i - 1); for (let q = 1; q <= m; q++) { const s = S[i + Math.round(q * (j - i) / (m + 1))], p = between(S[i], S[j], s.t); if (Math.hypot(...p.map((x, k) => x - s.p[k])) > tol * Math.hypot(...s.p)) return false } return true }
+/** Keeps only the samples needed to redraw the path within a thousandth of its distance from the centre (a ten-thousandth round the Sun); below a distance, for landings, within a hundredth of the height, from 30 cm to 5 m. */
+function thin(S, tol, low) { const K = [0], floor = low ? S.reduce((m, s) => Math.min(m, Math.hypot(...s.p)), 1e99) : 0; while (K.at(-1) < S.length - 1) { const i = K.at(-1), ok = j => { const m = Math.min(24, j - i - 1); for (let q = 1; q <= m; q++) { const s = S[i + Math.round(q * (j - i) / (m + 1))], p = between(S[i], S[j], s.t); if (Math.hypot(...p.map((x, k) => x - s.p[k])) > (low && Math.hypot(...s.p) < low ? Math.min(5e-3, Math.max(3e-4, .01 * (Math.hypot(...s.p) - floor))) : tol * Math.hypot(...s.p))) return false } return true }
   let lo = 1, hi = 2; while (i + hi < S.length && ok(i + hi)) { lo = hi; hi *= 2 } hi = Math.min(hi, S.length - i); while (hi - lo > 1) { const m = (lo + hi) >> 1; if (i + m < S.length && ok(i + m)) lo = m; else hi = m } K.push(i + lo) } return K.map(k => S[k]) }
 let sum = 0; for (const [name, [id, ...legs]] of Object.entries(M)) { if (only.length && !only.includes(name)) continue; const sp = id && await span(id), segs = [], parts = []
-  for (const l of id ? legs : apollo11()) { const S = id ? await leg(id, l, sp) : l[1], K = thin(S, l[0] === 'sun' ? 1e-4 : 1e-3); let near = S[0]; for (const s of S) if (Math.hypot(...s.p) < Math.hypot(...near.p)) near = s; console.log(name, l[0], stamp((K[0].t + 10957.5) * 864e5), '->', stamp((K.at(-1).t + 10957.5) * 864e5), S.length, '->', K.length, '| nearest', Math.round(Math.hypot(...near.p)), 'km', stamp((near.t + 10957.5) * 864e5), 'speed', Math.hypot(...near.v).toFixed(2))
+  for (const l of id ? legs : rebuild(name)) { const S = id ? await leg(id, l, sp) : l[1], K = thin(S, l[0] === 'sun' ? 1e-4 : !id && l[0] === 'moon' ? 3e-4 : 1e-3, !id && l[0] === 'moon' ? 1739 : 0); let near = S[0]; for (const s of S) if (Math.hypot(...s.p) < Math.hypot(...near.p)) near = s; console.log(name, l[0], stamp((K[0].t + 10957.5) * 864e5), '->', stamp((K.at(-1).t + 10957.5) * 864e5), S.length, '->', K.length, '| nearest', Math.round(Math.hypot(...near.p)), 'km', stamp((near.t + 10957.5) * 864e5), 'speed', Math.hypot(...near.v).toFixed(2))
     segs.push([l[0], K.length]); parts.push(Buffer.from(Float64Array.from(K, k => k.t).buffer), Buffer.from(Float32Array.from(K.flatMap(k => [...k.p, ...k.v])).buffer)) }
   const h = Buffer.from(JSON.stringify(segs).padEnd(Math.ceil((JSON.stringify(segs).length + 4) / 8) * 8 - 4)), n = Buffer.alloc(4); n.writeUInt32LE(h.length); const z = gzipSync(Buffer.concat([n, h, ...parts]), { level: 9 }); writeFileSync(`public/missions/${name}.bin`, z); sum += z.length; console.log(name, Math.round(z.length / 1024), 'KB') }
 console.log('total', Math.round(sum / 1024), 'KB'); void UTC

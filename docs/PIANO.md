@@ -34,6 +34,7 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
    - volo radente su Marte con il rilievo MOLA, cielo e foschia visti dal suolo (0.17.0).
 - **0.32.1:** statistiche anonime con pannello `/admin/`, pagina Privacy, registri senza indirizzi IP; astronavi ferme disegnate a ogni fotogramma.
 - **0.32.2:** licenze: AGPL-3.0 per il codice, CC BY-SA 4.0 per i testi, elenco del materiale di terzi in `LICENSES.md`, regola per i contributi in `CONTRIBUTING.md`.
+- **0.33.0:** Apollo 12, 13, 14, 15, 16 e 17 tra le missioni reali, ricostruite dai rapporti NASA; 13 foto; pagina "Missioni Apollo".
 
 ## Prossimi passi
 
@@ -72,7 +73,8 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Più destinazioni proposte, per esempio TRAPPIST-1 e la Nebulosa di Orione, con tempi per ogni nave.
 8. **Missioni reali.**
    - Fatte nella 0.25.0: quindici missioni (Voyager 1 e 2, Pioneer 10, Galileo, Cassini, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker, Webb, Apollo 11 ricostruita, Artemis II), con modelli 3D della NASA, foto, schede tecniche. Se ne aggiungono altre in `scripts/missions.mjs`, `src/data/journeys.ts`, `src/data/craft.ts` e, per il modello, `scripts/craft.mjs`.
-   - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble; le altre missioni Apollo con lo stesso metodo di Apollo 11 (`scripts/apollo.mjs`).
+   - Possibili aggiunte: MESSENGER, BepiColombo, JUICE, Europa Clipper, Lucy, Hubble, Apollo 8 e 10 (`scripts/apollo.mjs`); il rover e il telescopio sul posto.
+   - Interni delle navicelle Apollo (modulo di comando e modulo lunare) e di Orion: fatti nella 0.33.0, con le parti viste da fuori. Possibili aggiunte: differenze tra le missioni (auto lunare, scorte), Sojuz e Crew Dragon se si trovano fonti e licenze.
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
    - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.

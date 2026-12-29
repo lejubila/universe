@@ -5,7 +5,7 @@ Explore the universe in 3D in your browser: planets, stars, galaxies, real space
 **Open it: https://universe.4allis.it**
 
 - Fly from the Earth to the edge of the observable universe, and move time by billions of years.
-- Ride beside real probes on their true paths, and go inside the International Space Station.
+- Ride beside real probes on their true paths, and go inside the International Space Station, the Apollo ships and Orion.
 - See the constellations, the planets and the Station's passes above your own town.
 
 Built with TypeScript, Three.js and React. What is measured and what is imagined is always said, in the app and in [docs/TECNICHE.md](docs/TECNICHE.md). The code is under the [AGPL-3.0](LICENSE), the texts under CC BY-SA 4.0, material by others under its own terms: see [LICENSES.md](LICENSES.md). To take part, read [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -100,9 +100,11 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
 - `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
-- `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
+- `scripts/filmfit.mjs <url> <cartella>`: pannelli di nascite, fini e missioni su telefoni piccoli (375 e 320 punti): niente deve uscire dal riquadro.
+- `scripts/flow.mjs <url> <cartella> [missioni]`: allunaggi e decolli Apollo, fotogramma per fotogramma: il suolo deve scorrere piano, senza salti di posizione, di quota o di inquadratura.
+- `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 11–17, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/almanac.mjs <url> <cartella> [phone]`: calendario del cielo ed eclissi, in una data finta.
-- `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D. `scripts/inside.mjs <url> <cartella> [phone]`: il suo interno, stanza per stanza.
+- `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D. `scripts/inside.mjs <url> <cartella> [phone]`: il suo interno, stanza per stanza. `scripts/cabins.mjs <url> <cartella> [phone|pc] [missioni]`: le navicelle Apollo e Orion, dentro e fuori.
 - `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale, con un'orbita e una data finte.
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).

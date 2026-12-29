@@ -22,16 +22,33 @@ void main(){ vO=position; vUv=uv; vec3 p=position,q=p/(uScale*uScale);
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
 }`
-/** Relief near the camera: rings around the point below it (uPc, with uPe1 and uPe2 across), raised by the real heights. */
+/** Relief near the camera: rings around the point below it (uPc, with uPe1 and uPe2 across), raised by the real heights.
+ *  ROUND (bodies that are true spheres): everything is measured from the camera, not from the middle of the body. Graphics cards keep seven digits: counted from the middle of the Moon that is a tenth of a metre, and the ground under a ship about to land would tremble. For the same reason heights are blended here between the four nearest points of the map: the card's own blending only has 256 steps. uCell: the camera's place on the map, whole and broken part; uAlt: its height over the reference sphere, km. */
 export const terrainVert = LV + `
 uniform vec3 uPc,uPe1,uPe2,uScale; uniform float uRho,uLift,uR; uniform sampler2D uDem; varying vec3 vP,vN,vO,vQ; varying vec2 vUv;
+#ifdef ROUND
+uniform vec4 uCell; uniform float uAlt;
+/** The angle whose tangent is y/x. The card's own function may be wrong by a ten-thousandth, which on the Moon is 170 metres. */
+float ang(float y,float x){ float z=y/max(x,1e-6),s=z*z; return x>0.&&s<.3?z*(1.-s*(1./3.-s*(.2-s*(1./7.-s*(1./9.-s/11.))))):atan(y,x); }
+void main(){ float a=position.x*uRho,f=position.y,sa=sin(a),ca=cos(a),q=2.*sin(a*.5)*sin(a*.5); vec3 c=uPc,t=cos(f)*uPe1+sin(f)*uPe2,d=ca*c+sa*t; ivec2 n=textureSize(uDem,0);
+ float o=ang(sa*(c.z*t.x-c.x*t.z),c.x*d.x+c.z*d.z),dy=sa*t.y-q*c.y,k0=length(c.xz),k1=length(d.xz),n1=clamp(dy*k0+dy*(d.y+c.y)/(k1+k0)*c.y,-1.,1.),l=ang(n1,sqrt(1.-n1*n1)); // steps in longitude and latitude, without taking large numbers from one another
+ vec2 g=vec2(o/6.2831853*float(n.x),-l/3.1415927*float(n.y))+uCell.zw,b=floor(g); g-=b; ivec2 i=ivec2(uCell.xy)+ivec2(b);
+ #define DEMAT(u,v) texelFetch(uDem,ivec2((((i.x+u)%n.x)+n.x)%n.x,clamp(i.y+v,0,n.y-1)),0).r
+ float h=mix(mix(DEMAT(0,0),DEMAT(1,0),g.x),mix(DEMAT(0,1),DEMAT(1,1),g.x),g.y)*uLift;
+ vO=d; vUv=vec2((uCell.x+uCell.z+.5)/float(n.x)+o/6.2831853,1.-(uCell.y+uCell.w+.5)/float(n.y)+l/3.1415927); vQ=d*(1.+h/uR);
+ vec4 w=vec4(mat3(modelMatrix)*(c*(h*ca-uR*q-uAlt)+t*((uR+h)*sa))/uR,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*d);
+ gl_Position=projectionMatrix*viewMatrix*w;
+ #include <logdepthbuf_vertex>
+}
+#else
 void main(){ float a=position.x*uRho,f=position.y; vec3 d=normalize(cos(a)*uPc+sin(a)*(cos(f)*uPe1+sin(f)*uPe2));
  vec2 uv=vec2(atan(-d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415927+.5); float uc=atan(-uPc.z,uPc.x)/6.2831853+.5; uv.x=uc+(uv.x-uc-floor(uv.x-uc+.5)); // continuous across longitude 180: the maps repeat sideways
  float h=textureLod(uDem,vec2(uv.x,1.-uv.y),0.).r;
  vO=d; vUv=uv; vQ=d*(1.+uLift*h/uR); vec4 w=modelMatrix*vec4(vQ,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*(d/(uScale*uScale)));
  gl_Position=projectionMatrix*viewMatrix*w;
  #include <logdepthbuf_vertex>
-}`
+}
+#endif`
 /** What hides the outside from a window of the Station: the sharp layer, drawn first. Where it covers everything the Earth is not worked out at all. uMask: from pixels to that picture (xy), on (z), pixels more to keep at the edges (w). */
 export const MASK = { tMask: { value: null as unknown }, uMask: { value: [0, 0, 0, 0] } }
 const HIDDEN = `if(uMask.z>.5){ vec2 q=gl_FragCoord.xy,e=vec2(1.,-1.)*(1.5+uMask.w); if(min(min(texture2D(tMask,(q+e.xx)*uMask.xy).a,texture2D(tMask,(q+e.yy)*uMask.xy).a),min(texture2D(tMask,(q+e.xy)*uMask.xy).a,texture2D(tMask,(q+e.yx)*uMask.xy).a))>.99)discard; }`

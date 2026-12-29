@@ -1,9 +1,11 @@
 import * as THREE from 'three'
-import { doors, roomAt, roomOf, route, ROOMS, within } from '../data/inside'
+import { cabins, type Cabin } from '../data/cabins'
+import { Room, doors, roomAt, roomOf, route, ROOMS, within } from '../data/inside'
 import { V3, clamp, smooth } from '../sim/units'
 import { SHIP, plainDepth } from './shipLayer'
 /** The inside of the Space Station, made by us: true sizes and places of the modules, simplified furniture. Everything is one mesh with one texture drawn here, and light worked out once for each point, so that a phone draws it at a glance. Windows are holes: the real Earth of the app shows through. Metres, axes of station.ts. */
-const S = 2048, HW = 1.07, T: Record<string, [number, number, number, number]> = {}
+const S = 2048, HW = 1.07
+export const T: Record<string, [number, number, number, number]> = {}
 /** The texture: fronts of cabinets, bags, screens. */
 function atlas() {
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); let sd = 7; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647, pick = <X,>(a: X[]) => a[Math.floor(r() * a.length)]
@@ -33,13 +35,14 @@ function atlas() {
   let x = 0; for (const [id, w, h, f] of small) { if (id === 'data') tile(id, x - 268, y + 208, w, h, f); else { tile(id, x, y, w, h, f); x += w + 8 } } tile('w', S - 40, S - 40, 36, 36, () => { g.fillStyle = '#fff'; g.fillRect(0, 0, 36, 36) }); T.w = [(S - 24) / S, 20 / S, .001, .001]
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
-type P2 = (a: number) => [number, number]
+export type P2 = (a: number) => [number, number]
 /** Outlines: a square with rounded corners, n from 2 (circle) up; from 24 on, sharp corners. */
-const sq = (h: number, n: number, k = 1): P2 => a => { const c = Math.cos(a), s = Math.sin(a), r = n < 24 ? h / (Math.abs(c) ** n + Math.abs(s) ** n) ** (1 / n) : h / Math.max(Math.abs(c), Math.abs(s)); return [c * r, s * r * k] }
-let skin: THREE.MeshBasicMaterial | undefined
-const paint = (map: THREE.Texture) => skin ??= (() => { const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = s => plainDepth(s, 0, .14, 6e-5, .07); m.customProgramCacheKey = () => 'inside'; return m })()
+export const sq = (h: number, n: number, k = 1): P2 => a => { const c = Math.cos(a), s = Math.sin(a), r = n < 24 ? h / (Math.abs(c) ** n + Math.abs(s) ** n) ** (1 / n) : h / Math.max(Math.abs(c), Math.abs(s)); return [c * r, s * r * k] }
+const skins = new Map<THREE.Texture, THREE.MeshBasicMaterial>()
+/** near: the Moon passes a hundred kilometres below the Apollo ships, nearer than the Earth below the Station, and the room must still be drawn before it. */
+const paint = (map: THREE.Texture, near = false) => skins.get(map) ?? (() => { const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = s => plainDepth(s, 0, near ? .06 : .14, 6e-5, .07); m.customProgramCacheKey = () => near ? 'inside-near' : 'inside'; skins.set(map, m); return m })()
 interface Lamp { p: THREE.Vector3; k: number; c: THREE.Color }
-class Build {
+export class Build {
   pos: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; M = new THREE.Matrix4(); lamps: Lamp[] = []; amb = .3; tint = new THREE.Color('#fff')
   private N = new THREE.Matrix3(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Color()
   at(m: THREE.Matrix4, f: () => void) { const o = this.M; this.M = o.clone().multiply(m); f(); this.M = o }
@@ -67,9 +70,10 @@ class Build {
   /** Joins two outlines at heights z0 and z1: bulkheads with a hole, tunnels, window frames. */
   loft(A: P2, z0: number, B: P2, z1: number, col: string, m = 2, N = 48, e = 0) { const c = new THREE.Color(col), i0 = this.pos.length / 3, P = (i: number, j: number) => { const t = (j + (N === 6 ? .5 : 0)) / N * 2 * Math.PI, [a, b] = A(t), [x, y] = B(t), k = i / m; return new THREE.Vector3(a + (x - a) * k, b + (y - b) * k, z0 + (z1 - z0) * k) }
     for (let j = 0; j < N; j++) { const n = this.facing(P(0, j).add(P(m, j + 1)).multiplyScalar(.5), P(m, j).sub(P(0, j)).cross(P(0, j + 1).sub(P(0, j)))); for (let i = 0; i <= m; i++) for (const d of [0, 1]) this.put(P(i, j + d), n, T.w[0], T.w[1], c, e); for (let i = 0; i < m; i++) { const a = i0 + j * (m + 1) * 2 + i * 2; this.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) } } }
-  mesh(map: THREE.Texture) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(this.idx); const o = new THREE.Mesh(g, paint(map)); o.renderOrder = -5; /* before the rest of the Station, which it hides */ o.frustumCulled = false; o.layers.set(SHIP); return o }
+  mesh(map: THREE.Texture, near = false) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(this.idx); const o = new THREE.Mesh(g, paint(map, near)); o.renderOrder = -5; /* before the rest of the Station, which it hides */ o.frustumCulled = false; o.layers.set(SHIP); return o }
 }
-const BLUE = '#2f6db8', GREY = '#9ea3a8', DARK = '#33363b', H = Math.PI / 2, rot = (x: number, y: number, z: number, p: number[] = [0, 0, 0]) => new THREE.Matrix4().compose(new THREE.Vector3(...p as V3), new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), new THREE.Vector3(1, 1, 1))
+const BLUE = '#2f6db8', GREY = '#9ea3a8', DARK = '#33363b', H = Math.PI / 2
+export const rot = (x: number, y: number, z: number, p: number[] = [0, 0, 0]) => new THREE.Matrix4().compose(new THREE.Vector3(...p as V3), new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), new THREE.Vector3(1, 1, 1))
 /** Frames whose z goes out through a wall: left, right, up, down. */
 const OUT = { l: (z: number) => rot(0, H, 0, [0, 0, z]), r: (z: number) => rot(0, -H, 0, [0, 0, z]), u: (z: number) => rot(-H, 0, 0, [0, 0, z]), d: (z: number) => rot(H, 0, 0, [0, 0, z]) }
 type Side = keyof typeof OUT
@@ -265,11 +269,17 @@ const steps = (a: string, b: string) => { const up = (id: string) => { const o: 
 const spring = (x: number, v: number, g: number, w: number, dt: number): [number, number] => { const d = x - g, t = (v + w * d) * dt, e = Math.exp(-w * dt); return [g + (d + t) * e, (v - w * t) * e] }
 /** Things let go of and never fallen. */
 interface Toy { o: THREE.Mesh; p: THREE.Vector3; w: number }
-export interface InsideView { room: string; spot: string; moving: boolean }
+/** The rooms of a ship other than the Station (cabins.ts): what builds them, their windows, the things afloat in them. Each room has its own axes: one goes from one to the other through a hatch, where up and down change place. */
+export interface Kit { map: THREE.Texture; rooms: [string, (b: Build) => void][]; panes: [V3, number, string][]; toys: [string, V3, (b: Build) => void, number][] }
+export interface InsideView { /** 'iss', or the mission whose ship it is */ craft: string; room: string; spot: string; moving: boolean }
 export class Inside {
   group = new THREE.Group(); room = 'unity'; spot = ''; yaw = 0; pitch = 0; private gy = 0; private gp = 0; pos: V3 = [0, 0, 0]; private goal: V3 | null = null; private toys: Toy[] = []; private keys = new Set<string>(); private turn = 0; private even = 1 / 60; /** speeds: of the look, of the body */ private vy = 0; private vp = 0; private vel: V3 = [0, 0, 0]; private flick: [number, number, number] = [0, 0, 0]; private coast = false; private seen = ''; /** How fast the view turns and moves: radians a second, a metre counting as a third. */ speed = 0; /** Metres a second. */ drift = 0
   private trip: { c: THREE.CurvePath<THREE.Vector3>; k: number; dur: number; len: number; look: V3; y0: number; p0: number; y1: number; p1: number } | null = null
-  constructor() {
+  /** The rooms one can be in now, and their windows. */
+  private list: Room[] = ROOMS; private panes = PANES; /** 'iss' or a mission */ craft = 'iss'; /** Called at the moment one passes to another ship. */ onPass = () => {}; private then: (() => void) | null = null
+  private at(id: string) { return roomOf(id, this.craft === 'iss' ? ROOMS : cabins(this.craft)) }
+  constructor(private kit?: Kit) {
+    if (kit) { for (const [id, f] of kit.rooms) { const b = new Build(); f(b); const o = b.mesh(kit.map, true); o.name = id; this.group.add(o) } for (const [id, p, f, w] of kit.toys) { const b = new Build(); b.lamp(.8, 1, .5, 1.1); b.amb = .4; f(b); const o = b.mesh(kit.map, true); o.name = id; this.group.add(o); this.toys.push({ o, p: new THREE.Vector3(...p), w }) } this.panes = kit.panes; this.group.scale.setScalar(.001); this.group.visible = false; return }
     const map = atlas(); for (const [id, f, m] of [['unity', unity], ['destiny', destiny], ['tranquility', tranquility, rot(0, H, 0)], ['cupola', cupola, rot(H, 0, 0, [7.12, 0, 0])], ['zarya', zarya], ['zvezda', zvezda], ['harmony', harmony], ['columbus', columbus, rot(0, -H, 0, [0, 0, 16.2])], ['kibo', kibo, rot(0, H, 0, [0, 0, 16.2])], ['quest', quest, rot(0, -H, 0)], ['leonardo', leonardo, rot(0, 0, 0, [7.12, 0, 0])], ['nauka', nauka, rot(H, 0, 0, [0, 0, -20])], ['poisk', poisk, rot(-H, 0, 0, [0, 0, -20])], ['prichal', prichal, rot(H, 0, 0, [0, 0, -20])], ['rassvet', rassvet, rot(H, 0, 0, [0, 0, -6])], ['beam', beam, rot(0, Math.PI, 0, [7.12, 0, 0])], ['bishop', bishop, rot(0, H, 0)]] as [string, (b: Build) => void, THREE.Matrix4?][]) { const b = new Build(); if (m) b.M = m; f(b); const o = b.mesh(map); o.name = id; o.frustumCulled = true; this.group.add(o) }
     const toy = (p: V3, f: (b: Build) => void, w: number) => { const b = new Build(); b.lamp(.8, 1, .5, 1.1); b.amb = .4; f(b); const o = b.mesh(map); this.group.add(o); this.toys.push({ o, p: new THREE.Vector3(...p), w }) }
     toy([-.4, .5, -2.8], b => b.box([0, 0, 0], [.09, .12, .025], '#e6e8ea', 'w', '', [0, 0, .2]), .5); toy([-.15, -.2, -2.5], b => { b.pipe([[-.09, 0, 0], [.05, 0, 0]], .004, '#d5d9dc'); b.box([.075, 0, 0], [.05, .006, .03], '#d5d9dc') }, .8); toy([.25, .3, 8.9], b => b.pipe([[-.07, 0, 0], [.07, 0, 0]], .005, BLUE), 1); toy([-.35, -.1, -13], b => b.box([0, 0, 0], [.16, .1, .07], '#e2b13c'), .35); toy([.35, .25, -26.6], b => b.at(rot(0, 0, 0), () => { for (let i = 0; i < 6; i++) b.loft(sq(.045 * Math.sin(i * Math.PI / 6) + 1e-4, 2), -.045 * Math.cos(i * Math.PI / 6), sq(.045 * Math.sin((i + 1) * Math.PI / 6) + 1e-4, 2), -.045 * Math.cos((i + 1) * Math.PI / 6), '#f08a24', 1, 20) }), .4)
@@ -277,18 +287,20 @@ export class Inside {
   }
   private aim(p: V3, at: V3): [number, number] { const d = [at[0] - p[0], at[1] - p[1], at[2] - p[2]]; return [Math.hypot(d[0], d[2]) < .02 ? this.yaw : Math.atan2(d[0], d[2]), Math.asin(clamp(d[1] / (Math.hypot(...d) || 1), -1, 1))] }
   /** Appears in a room at once. */
-  start(id: string) { const r = roomOf(id) ?? ROOMS[0]; this.room = r.id; this.spot = ''; this.trip = null; this.goal = null; this.pos = [...r.stop]; const [y, p] = this.aim(r.stop, r.look); this.yaw = this.gy = y; this.pitch = this.gp = p; this.keys.clear(); this.turn = 0; this.rest() }
+  start(id: string, craft = 'iss') { this.craft = craft; const all: Room[] = craft === 'iss' ? ROOMS : cabins(craft), r = roomOf(id, all) ?? all[0]; this.list = this.kit ? [r] : all; this.room = r.id; this.seen = ''; this.then = null; this.spot = ''; this.trip = null; this.goal = null; this.pos = [...r.stop]; const [y, p] = this.aim(r.stop, r.look); this.yaw = this.gy = y; this.pitch = this.gp = p; this.keys.clear(); this.turn = 0; this.rest() }
   private rest() { this.vy = this.vp = 0; this.vel = [0, 0, 0]; this.flick = [0, 0, 0]; this.coast = false }
   private fly(l: V3[], look: V3) { const a = new THREE.Vector3(...this.pos), pts = [a, ...l.map(p => new THREE.Vector3(...p))].filter((p, i, A) => !i || p.distanceTo(A[i - 1]) > .02), end = pts[pts.length - 1], [y1, p1] = this.aim([end.x, end.y, end.z], look); this.goal = null; this.rest(); if (pts.length < 2) { this.gy = this.near(y1); this.gp = p1; return }
     const c = new THREE.CurvePath<THREE.Vector3>(); /* straight runs with rounded bends: the way through a hatch is narrow */ let was = pts[0]; for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], d0 = p.distanceTo(pts[i - 1]), d1 = p.distanceTo(pts[i + 1]), r = Math.min(.45, d0 * .45, d1 * .45), q0 = p.clone().lerp(pts[i - 1], r / d0), q1 = p.clone().lerp(pts[i + 1], r / d1); c.add(new THREE.LineCurve3(was, q0)); c.add(new THREE.QuadraticBezierCurve3(q0, p, q1)); was = q1 } c.add(new THREE.LineCurve3(was, end)); const len = c.getLength(); this.trip = { c, k: 0, len, dur: clamp(1.2 + len * .46, 1.5, 12.5), look, y0: this.yaw, p0: this.pitch, y1, p1 } }
   private near(y: number) { const r = 2 * Math.PI; return this.gy + ((y - this.gy + 3 * Math.PI) % r + r) % r - Math.PI }
-  go(id: string) { const r = roomOf(id); if (!r) return; this.spot = ''; this.fly(id === this.room ? [r.stop] : route(this.room, id), r.look) }
-  see(id: string) { const s = roomOf(this.room)?.spots.find(x => x.id === id); this.spot = s ? id : ''; if (s) this.fly([s.from], s.p) }
-  drag(dx: number, dy: number, k: number) { if (this.trip) { if (this.trip.k < .85) return; this.trip = null; this.gy = this.yaw; this.gp = this.pitch } if (this.coast) { this.coast = false; this.gy = this.yaw; this.gp = this.pitch } this.gy += dx * k; this.gp = clamp(this.gp + dy * k, -1.5, 1.5); this.flick[0] += dx * k; this.flick[1] += dy * k }
+  go(id: string) { const r = this.at(id), out = (this.at(this.room) as Cabin | undefined)?.out; if (!r) return; this.spot = ''; if (this.kit && id !== this.room) { if (!out) return; const w = out.way, end = w[w.length - 1], was = w[w.length - 2]; this.fly(w, end.map((x, i) => 2 * x - was[i]) as V3); this.then = () => this.pass(r as Cabin); return } this.fly(id === this.room ? [r.stop] : route(this.room, id), r.look) }
+  /** Beyond the hatch: the other ship, entered from its own hatch. */
+  private pass(r: Cabin) { this.onPass(); const w = r.out!.way, n = w.length; this.room = r.id; this.list = [r]; this.pos = [...w[n - 1]]; const [y, p] = this.aim(w[n - 1], w[n - 2]); this.yaw = this.gy = y; this.pitch = this.gp = p; this.rest(); this.fly([...w.slice(0, -1).reverse(), r.stop], r.look) }
+  see(id: string) { this.then = null; const s = this.at(this.room)?.spots.find(x => x.id === id); this.spot = s ? id : ''; if (s) this.fly([s.from], s.p) }
+  drag(dx: number, dy: number, k: number) { if (this.trip) { if (this.trip.k < .85 || this.then) return; this.trip = null; this.gy = this.yaw; this.gp = this.pitch } if (this.coast) { this.coast = false; this.gy = this.yaw; this.gp = this.pitch } this.gy += dx * k; this.gp = clamp(this.gp + dy * k, -1.5, 1.5); this.flick[0] += dx * k; this.flick[1] += dy * k }
   /** The finger is lifted: the head goes on turning a little, and slows down by itself. */
   drop() { if (this.trip) return; const v = Math.hypot(this.vy, this.vp); if (v < .25 || this.flick[2] < .15) return; const m = Math.min(1, 3 / v) * .2; this.coast = true; this.gy = this.yaw + this.vy * m; this.gp = clamp(this.pitch + this.vp * m, -1.5, 1.5) }
   /** Floats along the view; k > 0: ahead. */
-  move(k: number) { if (this.trip) return; const c = Math.cos(this.pitch), d = [Math.sin(this.yaw) * c, Math.sin(this.pitch), Math.cos(this.yaw) * c], g = this.goal ?? this.pos; this.goal = within([g[0] + d[0] * k, g[1] + d[1] * k, g[2] + d[2] * k]) }
+  move(k: number) { if (this.trip) return; const c = Math.cos(this.pitch), d = [Math.sin(this.yaw) * c, Math.sin(this.pitch), Math.cos(this.yaw) * c], g = this.goal ?? this.pos; this.goal = within([g[0] + d[0] * k, g[1] + d[1] * k, g[2] + d[2] * k], this.list) }
   key(k: string, on: boolean) { if (on) this.keys.add(k); else this.keys.delete(k) }
   /** Whether it is drawn in the main picture too, or on the sharp layer only. */
   main(on: boolean) { for (const o of this.group.children) if (on) o.layers.enable(0); else o.layers.disable(0) }
@@ -296,18 +308,18 @@ export class Inside {
   get moving() { return !!this.trip }
   get live() { return !!this.trip || !!this.goal || this.keys.size > 0 || Math.abs(this.gy - this.yaw) + Math.abs(this.gp - this.pitch) > 1e-4 }
   /** Doors and things to tap in this room, with their places. */
-  marks() { const r = roomOf(this.room)!; return [...doors(this.room).map(d => ({ id: d.id, door: true, name: d.name, p: (d.by === r.id ? d.gate : r.gate) as V3 })), ...r.spots.map(s => ({ id: s.id, door: false, name: s.name, p: s.p as V3 }))] }
+  marks() { const r = this.at(this.room)!, out = (r as Cabin).out; return [...out ? [{ id: out.to, door: true, name: this.at(out.to)!.name, p: out.gate as V3 }] : [], ...(this.kit ? [] : doors(this.room)).map(d => ({ id: d.id, door: true, name: d.name, p: (d.by === r.id ? d.gate : r.gate) as V3 })), ...r.spots.map(s => ({ id: s.id, door: false, name: s.name, p: s.p as V3 }))] }
   /** Whether the outside may be in view: a window near here, within the angle a (from the middle of the picture to its corner) or a little more. If not, there is no need to draw the Earth. */
-  sees(a: number) { const c = Math.cos(this.pitch), f = [Math.sin(this.yaw) * c, Math.sin(this.pitch), Math.cos(this.yaw) * c]; return PANES.some(([p, r, id]) => { if (steps(this.room, id) > 1) return false; const d = p.map((x, i) => x - this.pos[i]), l = Math.hypot(...d); return l < r * 1.6 || Math.acos(clamp((d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l, -1, 1)) < a + Math.asin(Math.min(1, r / l)) + .3 }) }
+  sees(a: number) { const c = Math.cos(this.pitch), f = [Math.sin(this.yaw) * c, Math.sin(this.pitch), Math.cos(this.yaw) * c]; return this.panes.some(([p, r, id]) => { if (this.kit ? id !== this.room : steps(this.room, id) > 1) return false; const d = p.map((x, i) => x - this.pos[i]), l = Math.hypot(...d); return l < r * 1.6 || Math.acos(clamp((d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l, -1, 1)) < a + Math.asin(Math.min(1, r / l)) + .3 }) }
   tick(dt: number, T: number) {
-    if (this.seen !== this.room) { this.seen = this.room; for (const o of this.group.children) if (o.name) o.visible = ROW.has(o.name) || steps(this.room, o.name) < 3 } dt = this.even += (Math.min(dt, .15) - this.even) * .15 /* frames of even length: a fast turn shows every hiccup */; const y0 = this.yaw, h0 = this.pitch, p0 = this.pos; { const f = this.flick, w = Math.hypot(f[0], f[1]) / dt; f[2] += (w - f[2]) * .4; f[0] = f[1] = 0 }
+    if (this.seen !== this.room) { this.seen = this.room; for (const o of this.group.children) if (this.kit) o.visible = o.name === this.room; else if (o.name) o.visible = ROW.has(o.name) || steps(this.room, o.name) < 3 } dt = this.even += (Math.min(dt, .15) - this.even) * .15 /* frames of even length: a fast turn shows every hiccup */; const y0 = this.yaw, h0 = this.pitch, p0 = this.pos; { const f = this.flick, w = Math.hypot(f[0], f[1]) / dt; f[2] += (w - f[2]) * .4; f[0] = f[1] = 0 }
     for (const t of this.toys) { t.o.position.set(t.p.x + Math.sin(T * .21 * t.w) * .06, t.p.y + Math.sin(T * .17 + t.p.z) * .05, t.p.z + Math.cos(T * .13 * t.w) * .07); t.o.rotation.set(T * .23 * t.w, T * .31 * t.w, T * .11 * t.w) }
     if (this.keys.size && !this.trip) { const h = (k: string) => +this.keys.has(k), m = h('arrowup') + h('w') - h('arrowdown') - h('s'); if (m) this.move(m * dt * 1.3); this.gy += (h('arrowleft') + h('a') - h('arrowright') - h('d')) * dt * 1.2 }
     const t = this.trip; if (t) { t.k = Math.min(1, t.k + dt / t.dur); const s = smooth(0, 1, t.k) * .7 + t.k * .3, q = smooth(0, 1, s), p = t.c.getPointAt(q); this.pos = [p.x, p.y, p.z]; const r = 2 * Math.PI, W = (a: number, b: number) => a + ((b - a + 3 * Math.PI) % r + r) % r - Math.PI; let y = t.y1, h = t.p1; if (t.len > 3) { const f = t.c.getPointAt(Math.min(1, q + 1.6 / t.len)), d = [f.x - p.x, f.y - p.y, f.z - p.z], l = Math.hypot(...d) || 1, k = smooth(t.len - 1.8, t.len - .1, q * t.len); if (Math.hypot(d[0], d[2]) / l > .25) this.turn = Math.atan2(d[0], d[2]); const yy = Math.hypot(d[0], d[2]) / l > .25 ? this.turn : this.yaw, hh = clamp(Math.asin(clamp(d[1] / l, -1, 1)), -1.45, 1.45); y = W(yy, t.y1); y = yy + (y - yy) * k; h = hh + (t.p1 - hh) * k; [this.yaw, this.vy] = spring(this.yaw, this.vy, W(this.yaw, y), 4.6, dt); [this.pitch, this.vp] = spring(this.pitch, this.vp, h, 4.6, dt) } else { const k = smooth(0, 1, t.k); this.yaw = t.y0 + (W(t.y0, t.y1) - t.y0) * k; this.pitch = t.p0 + (t.p1 - t.p0) * k } this.gy = this.yaw; this.gp = this.pitch
-      if (t.k >= 1) { this.trip = null; this.coast = true; this.gy = this.near(t.y1); this.gp = t.p1; this.vel = [0, 0, 0] } }
+      if (t.k >= 1 && this.then) { const f = this.then; this.then = null; this.trip = null; f() } else if (t.k >= 1) { this.trip = null; this.coast = true; this.gy = this.near(t.y1); this.gp = t.p1; this.vel = [0, 0, 0] } }
     else { const w = this.coast ? 8 : 24; [this.yaw, this.vy] = spring(this.yaw, this.vy, this.gy, w, dt); [this.pitch, this.vp] = spring(this.pitch, this.vp, this.gp, w, dt); if (this.goal) { const g = this.goal; this.pos = this.pos.map((x, i) => { const [p, v] = spring(x, this.vel[i], g[i], 5.5, dt); this.vel[i] = v; return p }) as V3; if (Math.hypot(...g.map((x, i) => x - this.pos[i])) < .003 && Math.hypot(...this.vel) < .02) { this.goal = null; this.vel = [0, 0, 0] } } }
     this.drift = Math.hypot(...this.pos.map((x, i) => x - p0[i])) / dt; this.speed = Math.hypot(this.yaw - y0, this.pitch - h0) / dt + this.drift / 3
-    const now = roomAt(this.pos); if (now !== this.room) { this.room = now; if (!this.trip) this.spot = '' }
+    const now = roomAt(this.pos, this.list); if (now !== this.room) { this.room = now; if (!this.trip) this.spot = '' }
   }
   /** Which way the camera looks: it looks along -z with x to the right. */
   get q() { return new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw + Math.PI, 0, 'YXZ')) }

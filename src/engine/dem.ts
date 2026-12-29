@@ -11,7 +11,8 @@ export async function decodeDem(url: string, maxTex: number): Promise<Heights | 
   }
   const km = new Float32Array(w * h); for (let i = 0; i < w * h; i++) { km[i] = q[i] * step; if (km[i] < lo) lo = km[i] }
   let tw = w, th = h, src = km; while (tw > maxTex) { const nw = tw / 2, nh = th / 2, s = new Float32Array(nw * nh); for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) { const a = 2 * y * tw + 2 * x; s[y * nw + x] = (src[a] + src[a + 1] + src[a + tw] + src[a + tw + 1]) / 4 } src = s; tw = nw; th = nh } // small GPUs get half the detail
-  return { w, h, km, lo, tw, th, half: toHalf(src) }
+  const b = new Uint32Array(src.buffer); for (let i = 0; i < b.length; i++) b[i] = b[i] + 0x1000 & 0xffffe000 // rounded as the graphics card keeps them, so that what stands on the ground meets the ground that is drawn
+  return { w: tw, h: th, km: src, lo, tw, th, half: toHalf(src) }
 }
 /** 32-bit numbers to 16-bit ones, for the graphics card. */
 export function toHalf(a: Float32Array) {

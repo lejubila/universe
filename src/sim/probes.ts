@@ -6,6 +6,8 @@ import { V3, add, lerp, smooth } from './units'
 export interface Leg { c: string; t: Float64Array; p: Float32Array }
 /** sun: the whole journey; near: stretches measured from a body, where kilometres matter. */
 export interface Track { sun: Leg; near: Leg[]; t0: number; t1: number }
+/** Distance of the landing places from the centre of the Moon, km: heights in the paths of the Apollo missions are counted from here. */
+export const GROUND: Record<string, number> = { apollo11: 1735.47, apollo12: 1735.97, apollo14: 1736.35, apollo15: 1735.46, apollo16: 1737.41, apollo17: 1734.77 }
 export const TRACKS = new Map<string, Track>()
 export function decodeTrack(buf: ArrayBuffer): Track {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as [string, number][]; let o = 4 + n
@@ -19,8 +21,8 @@ export function along(L: Leg, t: number): V3 {
   const D = (T[b] - T[a]) * 86400, u = (t - T[a]) / (T[b] - T[a]), v = u * u, w = v * u, p = L.p, i = a * 6, j = b * 6
   return [0, 1, 2].map(k => (2 * w - 3 * v + 1) * p[i + k] + (w - 2 * v + u) * D * p[i + 3 + k] + (3 * v - 2 * w) * p[j + k] + (w - v) * D * p[j + 3 + k]) as V3
 }
-/** How much a stretch near a body counts: it fades in and out, because the app's planets stand a little off the measured ones. */
-function weight(T: Track, L: Leg, t: number) { const a = L.t[0], b = L.t[L.t.length - 1]; if (t < a || t > b) return 0; const m = Math.min(10, (b - a) * .25); return (a < T.t0 + .01 ? 1 : smooth(a, a + m, t)) * (b > T.t1 - .01 ? 1 : 1 - smooth(b - m, b, t)) }
+/** How much a stretch near a body counts: it fades in and out, because the app's planets stand a little off the measured ones. Round the Moon it must be over before the ship is in orbit. */
+function weight(T: Track, L: Leg, t: number) { const a = L.t[0], b = L.t[L.t.length - 1]; if (t < a || t > b) return 0; const m = Math.min(L.c === 'moon' ? .55 : 10, (b - a) * .25); return (a < T.t0 + .01 ? 1 : smooth(a, a + m, t)) * (b > T.t1 - .01 ? 1 : 1 - smooth(b - m, b, t)) }
 /** Place of a probe (km from the Sun), or null when it was not flying or its path is unknown. */
 export function probePos(id: string, t: number): V3 | null {
   if (id === 'iss') { const p = stationPos(t); return p && add(bodyPos('earth', t), p) }

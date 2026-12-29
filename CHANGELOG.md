@@ -2,6 +2,25 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.33.0] - 2026-12-29
+
+### Added
+- Apollo 12, 13, 14, 15, 16 and 17 among the real missions, chapter by chapter: the five landings on the Moon's real relief, each in its true place, and Apollo 13, with the burst tank, the lunar module used as a lifeboat, the pass behind the Moon and the way home. No archive holds these paths: they are rebuilt from the figures printed in NASA's mission reports.
+- Thirteen photographs taken by the crews, from Surveyor 3 beside Apollo 12 to the Blue Marble, which you can compare with the Earth seen from Apollo 17 at that very hour.
+- Go inside the ships that took people to the Moon: the command module and the lunar module of every Apollo mission, joined by their tunnel, and Orion of Artemis II. Thirty-odd things to tap, from the console to where they slept, the Moon outside the windows, and Apollo 13 dark and cold with its hand-made filter. From outside, look at them part by part. Search for a name such as "Eagle", "lunar module" or "Orion", or open them from the card of a mission.
+- Fourteen photographs taken on board Apollo and Orion.
+- Pages to read about all the Apollo missions, with dates, crews, places and rocks collected, and about the inside of the Apollo ships and of Orion.
+
+### Changed
+- At the end of every Apollo mission only the capsule comes home: the service module drifts away.
+
+### Fixed
+- On phones, turning or zooming the Earth and the other bodies is smoother, and so is a starship in front of a black hole.
+- On small phones, such as the iPhone 8, the panel of births and ends no longer runs off the right edge.
+- Apollo 11 follows its orbits round the Moon more closely, and stays still on the ground after landing.
+- Beside the Apollo landings and take-offs the ground runs by smoothly: they show the last two minutes of the descent and the first of the climb, at a gentler pace; the ship no longer jumps up and down over the relief, and the ground no longer trembles close up.
+- When the lunar module leaves the Moon its lower half, with the legs, stays standing on the ground instead of vanishing.
+
 ## [0.32.2] - 2026-12-27
 
 ### Added
