@@ -2,6 +2,17 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.38.0] - 2026-12-30
+
+### Added
+- Tiangong, China's space station, in 3D: above the point of the Earth where it is right now, with its wings turned to the Sun. Visit its parts one by one, or change the date and see it when it was a single module. Find it by searching for "Tiangong", or from the Earth's card.
+- Its story among the real missions, in nine chapters: three flights to build it, the laboratories that change place, the first crews, and the ship that went home empty after a crack in a window.
+- While pointing the phone at the sky, "Find" now lists the two space stations too: an arrow leads to them, or to the spot where they will appear next.
+
+### Changed
+- "Point at the sky" is always there on the card of a pass still to come, even days ahead: it shows the spot where the station will appear and when, so that you can choose a good place in advance.
+- Beside the space stations the picture is lighter to draw, so the Earth below runs more smoothly on phones.
+
 ## [0.37.0] - 2026-12-30
 
 ### Added

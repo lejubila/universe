@@ -83,7 +83,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.
    - Stazione Spaziale in 3D, con scheda e visita dei moduli: fatta nella 0.32.0. Con due racconti: la costruzione (1998-2021) e un giro del mondo in 93 minuti.
    - Interno della Stazione: fatto nella 0.32.0, tutti i diciassette moduli abitabili (Unity, Destiny, Harmony, Columbus, Kibo, Quest, Tranquility, Leonardo, Cupola, Zarya, Zvezda, Nauka, Poisk, Rassvet, Prichal, BEAM, Bishop).
-   - Passaggi della Stazione Spaziale: fatti nella 0.32.0. Tiangong: fatta nella 0.37.0, solo i passaggi. Possibile aggiunta: il suo modello 3D.
+   - Passaggi della Stazione Spaziale: fatti nella 0.32.0. Tiangong: passaggi nella 0.37.0; modello 3D, visita delle parti e racconto della costruzione nella 0.38.0. Possibile aggiunta: il suo interno, se si trovano fonti e foto con licenza adatta.
    - Avvisi prima di un evento, con notifiche ad app chiusa: fatti nella 0.36.0. Provati dal vero su Android (30 dicembre 2026). **Da provare** con un iPhone aggiornato.
    - "Da non perdere" nel calendario del cielo: fatto nella 0.37.0 (`grand` in `src/sim/events.ts`).
    - Possibili aggiunte: immagine della fotocamera dietro le linee mentre si punta; la Luna nello zodiaco.

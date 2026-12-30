@@ -73,23 +73,26 @@ export function passes(lat: number, lon: number, el: Elements, from: number, day
   return out
 }
 // ---- the station as a body of the app
-/** An orbit measured on 25 December 2026, without the brake of the air: it stands in for the real one when that is unknown. The shape of the path is right, the place along it is not. */
-const TYPICAL: Elements = { EPOCH: '2026-12-25T16:51:43.133184', MEAN_MOTION: 15.4999616, ECCENTRICITY: .00066468, INCLINATION: 51.6324, RA_OF_ASC_NODE: 72.1812, ARG_OF_PERICENTER: 167.1757, MEAN_ANOMALY: 192.9402, BSTAR: 0 }
-let usual: ((day: number) => V3) | null = null, fresh: { day: number; at: (day: number) => V3 } | null = null
-export const useOrbit = (o: { day: number; at: (day: number) => V3 }) => { fresh = o }
+/** Orbits measured at the end of December 2026, without the brake of the air: they stand in for the real ones when those are unknown. The shape of the path is right, the place along it is not. */
+const TYPICAL: Record<Craft, Elements> = { iss: { EPOCH: '2026-12-25T16:51:43.133184', MEAN_MOTION: 15.4999616, ECCENTRICITY: .00066468, INCLINATION: 51.6324, RA_OF_ASC_NODE: 72.1812, ARG_OF_PERICENTER: 167.1757, MEAN_ANOMALY: 192.9402, BSTAR: 0 },
+  css: { EPOCH: '2026-12-30T00:30:09.981504', MEAN_MOTION: 15.59515506, ECCENTRICITY: .00066795, INCLINATION: 41.4677, RA_OF_ASC_NODE: 211.8921, ARG_OF_PERICENTER: 172.357, MEAN_ANOMALY: 187.7371, BSTAR: 0 } }
+const usual: Partial<Record<Craft, (day: number) => V3>> = {}, fresh: Partial<Record<Craft, { day: number; at: (day: number) => V3 }>> = {}
+export const useOrbit = (o: { day: number; at: (day: number) => V3 }, c: Craft = 'iss') => { fresh[c] = o }
 /** From the first launch to when it is due to come down. */
 export const BORN = (Date.parse('1998-11-20T06:50Z') - T0) / 864e5, GONE = (Date.parse('2031-01-01T00:00Z') - T0) / 864e5
+/** From when to when each is in orbit. Tiangong is meant to last at least ten years, and perhaps fifteen: its end is a guess. */
+export const LIFE: Record<Craft, [number, number]> = { iss: [BORN, GONE], css: [(Date.parse('2021-04-29T03:23Z') - T0) / 864e5, (Date.parse('2038-01-01T00:00Z') - T0) / 864e5] }
 /** Is its place known that day? */
-export const known = (day: number) => !!fresh && Math.abs(day - fresh.day) < 14 || Math.abs(day - epochOf(TYPICAL)) < 3.5
+export const known = (day: number, c: Craft = 'iss') => !!fresh[c] && Math.abs(day - fresh[c].day) < 14 || Math.abs(day - epochOf(TYPICAL[c])) < 3.5
 /** Kilometres from Earth's centre in the app's axes, carried by the same turning Earth the app draws; null when it is not there. */
-export function stationPos(day: number): V3 | null {
-  if (day < BORN || day > GONE) return null; const r = (fresh && Math.abs(day - fresh.day) < 14 ? fresh.at : usual ??= orbit(TYPICAL))(day), h = (280.46061837 + 360.98564736629 * day) * D, c = Math.cos(h), s = Math.sin(h), P = rotation('earth', day), E = cross(P.north, P.prime)
-  return add(add(mul(P.prime, r[0] * c + r[1] * s), E, r[1] * c - r[0] * s), P.north, r[2])
+export function stationPos(day: number, c: Craft = 'iss'): V3 | null {
+  if (day < LIFE[c][0] || day > LIFE[c][1]) return null; const f = fresh[c], r = (f && Math.abs(day - f.day) < 14 ? f.at : usual[c] ??= orbit(TYPICAL[c]))(day), h = (280.46061837 + 360.98564736629 * day) * D, k = Math.cos(h), s = Math.sin(h), P = rotation('earth', day), E = cross(P.north, P.prime)
+  return add(add(mul(P.prime, r[0] * k + r[1] * s), E, r[1] * k - r[0] * s), P.north, r[2])
 }
 /** The first minute after a moment from which the station flies for a while over a well-lit side of the Earth. sun: direction of the Sun. */
-export function sunlit(from: number, sun: (day: number) => V3, span = 10 / 1440) { const up = (t: number) => { const p = stationPos(t); return p ? dot(norm(p), sun(t)) : -1 }; for (let i = 0; i < 200; i++) { const t = from + i / 1440; if (up(t) > .45 && up(t + span) > .45) return t } return from }
+export function sunlit(from: number, sun: (day: number) => V3, span = 10 / 1440, c: Craft = 'iss') { const up = (t: number) => { const p = stationPos(t, c); return p ? dot(norm(p), sun(t)) : -1 }; for (let i = 0; i < 200; i++) { const t = from + i / 1440; if (up(t) > .45 && up(t + span) > .45) return t } return from }
 /** How it is turned: up is away from Earth, ahead is the way it flies, left completes them. */
-export function stance(day: number): { left: V3; up: V3; ahead: V3 } | null { const h = 2 / 86400, p = stationPos(day), a = stationPos(day - h), b = stationPos(day + h); if (!p || !a || !b) return null; const up = norm(p), v = sub(b, a), ahead = norm(sub(v, mul(up, dot(v, up)))); return { up, ahead, left: cross(up, ahead) } }
+export function stance(day: number, c: Craft = 'iss'): { left: V3; up: V3; ahead: V3 } | null { const h = 2 / 86400, p = stationPos(day, c), a = stationPos(day - h, c), b = stationPos(day + h, c); if (!p || !a || !b) return null; const up = norm(p), v = sub(b, a), ahead = norm(sub(v, mul(up, dot(v, up)))); return { up, ahead, left: cross(up, ahead) } }
 /** Height, speed round the Earth, the point below, and the share of sunlight on it. sun: direction of the Sun. */
-export function stationNow(day: number, sun: V3) { const p = stationPos(day), a = stationPos(day - 1 / 86400), b = stationPos(day + 1 / 86400); if (!p || !a || !b) return null; const { north, prime } = rotation('earth', day), u = norm(p), lat = Math.asin(dot(u, north)), along = -dot(p, sun), off = Math.sqrt(Math.max(0, dot(p, p) - along * along)), w = along * RSUN / AU
-  return { km: len(p) - (6378.137 - 21.385 * Math.sin(lat) ** 2), v: len(sub(b, a)) / 2, lat: lat / D, lon: Math.atan2(dot(u, cross(north, prime)), dot(u, prime)) / D, lit: along <= 0 ? 1 : clamp((off - RE + w) / (2 * w), 0, 1), known: known(day) } }
+export function stationNow(day: number, sun: V3, c: Craft = 'iss') { const p = stationPos(day, c), a = stationPos(day - 1 / 86400, c), b = stationPos(day + 1 / 86400, c); if (!p || !a || !b) return null; const { north, prime } = rotation('earth', day), u = norm(p), lat = Math.asin(dot(u, north)), along = -dot(p, sun), off = Math.sqrt(Math.max(0, dot(p, p) - along * along)), w = along * RSUN / AU
+  return { km: len(p) - (6378.137 - 21.385 * Math.sin(lat) ** 2), v: len(sub(b, a)) / 2, lat: lat / D, lon: Math.atan2(dot(u, cross(north, prime)), dot(u, prime)) / D, lit: along <= 0 ? 1 : clamp((off - RE + w) / (2 * w), 0, 1), known: known(day, c) } }

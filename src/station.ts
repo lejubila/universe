@@ -1,4 +1,4 @@
-import { Craft, Elements, epochOf, fromTle, orbit, useOrbit, valid } from './sim/station'
+import { Craft, Elements, Pass, epochOf, fromTle, orbit, passes, useOrbit, valid } from './sim/station'
 /** Fresh orbit of the Space Station, from three public sources that allow reading it from a page, one after the other: the radio amateurs of ARISS; CelesTrak, which answers each address once every two hours, so that the second device of a home may be refused; Where the ISS at. Nothing about the person goes with the request.
  * That of Tiangong: our own server, which asks CelesTrak for everybody every few hours (server/orbit.mjs), then CelesTrak itself. */
 const first = (s: string) => JSON.parse(s)[0], SRC: Record<Craft, [string, (s: string) => unknown][]> = { iss: [['https://live.ariss.org/iss.txt', s => fromTle(s)], ['https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=json', first], ['https://api.wheretheiss.at/v1/satellites/25544/tles', s => { const x = JSON.parse(s); return fromTle(`${x.line1}\n${x.line2}`) }]],
@@ -6,7 +6,9 @@ const first = (s: string) => JSON.parse(s)[0], SRC: Record<Craft, [string, (s: s
 export interface Orbit { el: Elements; at: (day: number) => [number, number, number]; /** day of the measurements */ day: number }
 /** Beyond this many days from its measurements an orbit says little: the station is pushed up now and then, and the air is never the same. */
 export const LAST = 14
-const make = (el: Elements, c: Craft): Orbit => { const o = { el, at: orbit(el), day: epochOf(el) }; if (c === 'iss') useOrbit(o); return o }
+/** The pass under way, or the next one that can be seen from a place in the coming ten days. */
+export function nextPass(o: Orbit, lat: number, lon: number, c: Craft): Pass | null { const now = (Date.now() - 946728000000) / 864e5; if (Math.abs(now - o.day) > LAST) return null; return passes(lat, lon, o.el, now - 6 / 1440, 10, c).find(p => p.to > now) ?? null }
+const make = (el: Elements, c: Craft): Orbit => { const o = { el, at: orbit(el), day: epochOf(el) }; useOrbit(o, c); return o }
 const kept = (c: Craft): { t: number; el: Elements } | null => { try { const s = JSON.parse(localStorage.getItem(c) ?? 'null'); return s && valid(s.el, c) && isFinite(s.t) ? s : null } catch { return null } }
 const going: Partial<Record<Craft, Promise<Orbit | null> | null>> = {}
 /** The orbit, from this device if recent enough, else from the network; without network, the last one known, if it is still of use. */
