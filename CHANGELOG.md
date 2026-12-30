@@ -2,6 +2,14 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.36.1] - 2026-12-30
+
+### Added
+- "Send a test notice", in the box of the notices, to check that they reach your device.
+
+### Fixed
+- The first notice, which confirms that they are on, could get lost when several boxes were ticked one after the other, or right after an update of the app.
+
 ## [0.36.0] - 2026-12-30
 
 ### Added
