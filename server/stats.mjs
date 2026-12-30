@@ -1,11 +1,12 @@
 // Anonymous statistics: receives what a visit explored, adds it to the totals of the day and forgets the visit. No address, no browser name and no code of a visit is ever written: the visits still open live in memory only.
-// The same service also rings for the notices about the sky: see notices.mjs, which keeps its own archive, never joined to the totals.
+// The same service also rings for the notices about the sky: see notices.mjs, which keeps its own archive, never joined to the totals. And it fetches the orbit of Tiangong for all visitors: see orbit.mjs.
 // ADMIN_USER ("admin" when missing) and ADMIN_PASSWORD open the panel at /admin; without the password the panel stays shut. Data in DATA/stats.db.
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { Notices, door as bell } from './notices.mjs'
+import { Orbit } from './orbit.mjs'
 
 const MIN = 6e4, IDLE = process.env.QUICK ? 65000 : 40 * MIN /* longer than the pause that ends a visit in the browser */, KEEP = 25 /* months */, KINDS = ['body', 'tour', 'mission', 'film', 'trip', 'ship', 'con', 'room', 'belt', 'use', 'photo']
 const ID = /^[\w+.*-]{1,48}$/, HOST = /^[a-z0-9.-]{3,80}$/, PAGE = /^(it\/scopri|en\/explore)\/([a-z0-9-]{1,80}\/)?$/, BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|curl|wget|python|monitor/i
@@ -65,13 +66,14 @@ export function door(stats, user, password) {
 }
 
 const body = (q, max) => new Promise((ok, no) => { let n = 0; const b = []; q.on('data', c => { if ((n += c.length) > max) { no(new Error('big')); q.destroy() } else b.push(c) }); q.on('end', () => ok(Buffer.concat(b).toString())); q.on('error', no) })
-export function serve(stats, user, password, port, notices) {
+export function serve(stats, user, password, port, notices, orbit) {
   const ring = notices && bell(notices), gate = door(stats, user, password), page = readFileSync(new URL('./admin.html', import.meta.url)), plain = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }
   let sec = 0, count = 0, waiting = 0, line = Promise.resolve()
   const srv = createServer(async (q, r) => { const say = (code, x = '', h = {}) => { r.writeHead(code, { ...plain, ...h }); r.end(x) }, json = (code, x, h) => say(code, JSON.stringify(x), { 'Content-Type': 'application/json', ...h })
     try { const u = new URL(q.url, 'http://x'), now = Date.now()
       if (u.pathname === '/api/visit') { if (q.method !== 'POST') return say(405); const s = Math.floor(now / 1000); if (s !== sec) { sec = s; count = 0 } if (++count > 100) return say(429); const text = await body(q, 8192); if ((q.headers['sec-fetch-site'] ?? 'same-origin') === 'same-origin' && !BOT.test(q.headers['user-agent'] ?? 'bot')) { const m = read(text); if (m) stats.take(m, now) } return say(204) }
       if (ring && u.pathname === '/api/notices') return await ring(q, say, body)
+      if (orbit && u.pathname === '/api/orbit') { if (q.method !== 'GET') return say(405); const el = await orbit.get(now); return json(200, el ? [el] : []) }
       if (u.pathname === '/admin') return say(302, '', { Location: 'admin/' })
       if (u.pathname === '/admin/') return say(200, page, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })
       if (u.pathname === '/admin/login' && q.method === 'POST') { if (!gate) return json(503, { error: 'nopassword' }); if (waiting > 10) return json(429, { error: 'busy' }); let m; try { m = JSON.parse(await body(q, 2048)) } catch (x) { if (x.message === 'big') throw x } if (typeof m?.user !== 'string' || typeof m.password !== 'string') return json(400, { error: 'form' }); waiting++
@@ -85,6 +87,6 @@ export function serve(stats, user, password, port, notices) {
 }
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
-  const dir = process.env.DATA ?? '/data'; mkdirSync(dir, { recursive: true }); const stats = new Stats(dir + '/stats.db'), notices = new Notices(dir + '/notices.db'), srv = serve(stats, process.env.ADMIN_USER, process.env.ADMIN_PASSWORD, Number(process.env.PORT ?? 8080), notices); setInterval(() => { notices.ring().catch(x => console.error('notices:', x.message)) }, 15000); setInterval(() => { try { stats.fold() } catch (x) { console.error(x.message) } }, process.env.QUICK ? 1000 : 5 * MIN)
+  const dir = process.env.DATA ?? '/data'; mkdirSync(dir, { recursive: true }); const stats = new Stats(dir + '/stats.db'), notices = new Notices(dir + '/notices.db'), srv = serve(stats, process.env.ADMIN_USER, process.env.ADMIN_PASSWORD, Number(process.env.PORT ?? 8080), notices, new Orbit(dir + '/orbit.json')); setInterval(() => { notices.ring().catch(x => console.error('notices:', x.message)) }, 15000); setInterval(() => { try { stats.fold() } catch (x) { console.error(x.message) } }, process.env.QUICK ? 1000 : 5 * MIN)
   console.log('statistics ready' + ((process.env.ADMIN_PASSWORD ?? '').length < 10 ? '; panel shut: set ADMIN_PASSWORD, at least 10 characters' : '')); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stats.fold(Date.now(), true); srv.close(); process.exit(0) })
 }

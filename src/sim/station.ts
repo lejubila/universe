@@ -3,16 +3,21 @@ import { altAz, standing, toSky } from './horizon'
 import type { SkyEvent } from './events'
 import { rotation } from './ephemeris'
 import { V3, add, clamp, cross, dot, len, mul, norm, sub } from './units'
-/** The International Space Station from a point of the ground. Its orbit comes from fresh tracking data (src/station.ts); here it is carried forward in time. */
+/** The space stations from a point of the ground: the International one and the Chinese Tiangong. Their orbits come from fresh tracking data (src/station.ts); here they are carried forward in time. */
 const D = Math.PI / 180, T0 = 946728000000, TAU = 2 * Math.PI
+/** The two stations people live on. cat: number in the catalogue of satellites; inc: tilt of the orbit on the equator, degrees; mag: brightness at 1,000 km, lit from the side. That of Tiangong is our estimate, from its brightest passes seen at about magnitude -2. */
+export type Craft = 'iss' | 'css'
+export const CRAFTS: Record<Craft, { cat: number; inc: number; mag: number }> = { iss: { cat: 25544, inc: 51.6, mag: -1.8 }, css: { cat: 48274, inc: 41.5, mag: -.1 } }, CREWED = Object.keys(CRAFTS) as Craft[]
+/** Beyond this latitude it never rises high enough. */
+export const reach = (c: Craft) => CRAFTS[c].inc + 12
 /** Mean elements as CelesTrak gives them (OMM). */
 export interface Elements { EPOCH: string; MEAN_MOTION: number; ECCENTRICITY: number; INCLINATION: number; RA_OF_ASC_NODE: number; ARG_OF_PERICENTER: number; MEAN_ANOMALY: number; BSTAR: number }
 export const epochOf = (e: Elements) => (Date.parse(e.EPOCH.replace(/(\.\d{3})\d*/, '$1') + 'Z') - T0) / 864e5
-/** Only what looks like the orbit of the station is taken: anything else would give false passes. */
-export const valid = (e: Partial<Elements> | null | undefined): e is Elements => !!e && typeof e.EPOCH === 'string' && isFinite(epochOf(e as Elements)) && [e.MEAN_MOTION, e.ECCENTRICITY, e.INCLINATION, e.RA_OF_ASC_NODE, e.ARG_OF_PERICENTER, e.MEAN_ANOMALY, e.BSTAR].every(x => typeof x === 'number' && isFinite(x)) && e.MEAN_MOTION! > 15 && e.MEAN_MOTION! < 16.3 && e.ECCENTRICITY! >= 0 && e.ECCENTRICITY! < .02 && Math.abs(e.INCLINATION! - 51.6) < 1
+/** Only what looks like the orbit of that station is taken: anything else would give false passes. */
+export const valid = (e: Partial<Elements> | null | undefined, c: Craft = 'iss'): e is Elements => !!e && typeof e.EPOCH === 'string' && isFinite(epochOf(e as Elements)) && [e.MEAN_MOTION, e.ECCENTRICITY, e.INCLINATION, e.RA_OF_ASC_NODE, e.ARG_OF_PERICENTER, e.MEAN_ANOMALY, e.BSTAR].every(x => typeof x === 'number' && isFinite(x)) && e.MEAN_MOTION! > 15 && e.MEAN_MOTION! < 16.3 && e.ECCENTRICITY! >= 0 && e.ECCENTRICITY! < .02 && Math.abs(e.INCLINATION! - CRAFTS[c].inc) < 1
 /** From the older form of the same elements, two lines of 69 characters each with its check digit. */
-export function fromTle(s: string): Elements | null {
-  const L = s.split(/\r?\n/).map(x => x.trimEnd()), a = L.find(x => /^1 25544/.test(x)), b = L.find(x => /^2 25544/.test(x)), sum = (x: string) => [...x.slice(0, 68)].reduce((n, c) => n + (c === '-' ? 1 : c >= '0' && c <= '9' ? +c : 0), 0) % 10; if (!a || !b || a.length !== 69 || b.length !== 69 || sum(a) !== +a[68] || sum(b) !== +b[68]) return null
+export function fromTle(s: string, c: Craft = 'iss'): Elements | null {
+  const L = s.split(/\r?\n/).map(x => x.trimEnd()), N = CRAFTS[c].cat, a = L.find(x => x.startsWith('1 ' + N)), b = L.find(x => x.startsWith('2 ' + N)), sum = (x: string) => [...x.slice(0, 68)].reduce((n, c) => n + (c === '-' ? 1 : c >= '0' && c <= '9' ? +c : 0), 0) % 10; if (!a || !b || a.length !== 69 || b.length !== 69 || sum(a) !== +a[68] || sum(b) !== +b[68]) return null
   const y = +a.slice(18, 20), t = Date.UTC(y < 57 ? 2000 + y : 1900 + y, 0, 1) + (+a.slice(20, 32) - 1) * 864e5, n = (i: number, j: number) => +b.slice(i, j)
   return { EPOCH: new Date(t).toISOString().slice(0, -1), MEAN_MOTION: n(52, 63), ECCENTRICITY: +('.' + b.slice(26, 33).trim()), INCLINATION: n(8, 16), RA_OF_ASC_NODE: n(17, 25), ARG_OF_PERICENTER: n(34, 42), MEAN_ANOMALY: n(43, 51), BSTAR: +`${a[53] === '-' ? '-' : ''}.${a.slice(54, 59).trim()}e${a.slice(59, 61).trim()}` }
 }
@@ -37,24 +42,24 @@ export function orbit(el: Elements): (day: number) => V3 {
 }
 /** The station from a place: degrees, kilometres away, share of sunlight on it, magnitude (the smaller the brighter). */
 export interface Spot { az: number; alt: number; km: number; lit: number; mag: number; dir: V3 }
-export interface Pass extends SkyEvent { kind: 'pass'; from: number; to: number; /** brightest magnitude, estimated */ mag: number; /** where it appears and where it vanishes */ start: [number, number]; end: [number, number]; /** what hides it at the end */ ends: 'shadow' | 'low' | 'dawn'; starts: 'shadow' | 'low' | 'dusk'; /** from horizon to horizon: day, azimuth, height, whether it can be seen */ path: [number, number, number, boolean][] }
+export interface Pass extends SkyEvent { kind: 'pass'; craft: Craft; from: number; to: number; /** brightest magnitude, estimated */ mag: number; /** where it appears and where it vanishes */ start: [number, number]; end: [number, number]; /** what hides it at the end */ ends: 'shadow' | 'low' | 'dawn'; starts: 'shadow' | 'low' | 'dusk'; /** from horizon to horizon: day, azimuth, height, whether it can be seen */ path: [number, number, number, boolean][] }
 /** Heights in degrees: the station is looked for above the first one, with the Sun below the second. */
 export const LOW = 10, DUSK = -5
 const RE = 6371, RSUN = 695700, AU = 149597870.7
 /** An observer on the real shape of the Earth. at(day): the station; up(day): its height only, quick. */
-export function observer(lat: number, lon: number, orb: (day: number) => V3) {
+export function observer(lat: number, lon: number, orb: (day: number) => V3, craft: Craft = 'iss') {
   const cl = Math.cos(lat * D), sl = Math.sin(lat * D), N = 6378.137 / Math.sqrt(1 - .00669437999 * sl * sl), px = N * cl, pz = N * (1 - .00669437999) * sl
   /** East, north and up from here: turning the sky by sidereal time and longitude puts this place on the x axis. */
   const enu = (day: number): V3 => { const r = orb(day), h = (280.46061837 + 360.98564736629 * day + lon) * D, c = Math.cos(h), s = Math.sin(h), x = r[0] * c + r[1] * s - px, y = r[1] * c - r[0] * s, z = r[2] - pz; return [y, z * cl - x * sl, x * cl + z * sl] }
   return { up: (day: number) => { const v = enu(day); return Math.asin(v[2] / len(v)) / D },
     at: (day: number): Spot => { const v = enu(day), km = len(v), P = standing(lat, lon, day), S = seen('sun', day), sun: V3 = [dot(S, P.E), dot(S, P.N), dot(S, P.Z)], g: V3 = [v[0], v[1], v[2] + RE], along = -dot(g, sun), off = Math.sqrt(Math.max(0, dot(g, g) - along * along)), dark = RE - along * (RSUN - RE) / AU, dim = RE + along * (RSUN + RE) / AU
-      const lit = along <= 0 ? 1 : clamp((off - dark) / (dim - dark), 0, 1), ph = Math.acos(clamp(-dot(v, sun) / km, -1, 1)) /* angle Sun, station, observer */, el = Math.asin(v[2] / km) / D, mag = -1.8 + 5 * Math.log10(km / 1000) - 2.5 * Math.log10(Math.max(1e-3, Math.sin(ph) + (Math.PI - ph) * Math.cos(ph))) + .2 / Math.max(.1, Math.sin(Math.max(1, el) * D))
+      const lit = along <= 0 ? 1 : clamp((off - dark) / (dim - dark), 0, 1), ph = Math.acos(clamp(-dot(v, sun) / km, -1, 1)) /* angle Sun, station, observer */, el = Math.asin(v[2] / km) / D, mag = CRAFTS[craft].mag + 5 * Math.log10(km / 1000) - 2.5 * Math.log10(Math.max(1e-3, Math.sin(ph) + (Math.PI - ph) * Math.cos(ph))) + .2 / Math.max(.1, Math.sin(Math.max(1, el) * D))
       return { az: (Math.atan2(v[0], v[1]) / D + 360) % 360, alt: el, km, lit, mag, dir: toSky([v[0] / km, v[1] / km, v[2] / km], P) } },
     sun: (day: number) => altAz(seen('sun', day), standing(lat, lon, day))[1] }
 }
 /** Passes that can be seen with the naked eye: station in sunlight, sky dark, high enough. */
-export function passes(lat: number, lon: number, el: Elements, from: number, days = 10): Pass[] {
-  const o = observer(lat, lon, orbit(el)), out: Pass[] = [], step = 30 / 86400, fine = 5 / 86400; let a = o.up(from), b = o.up(from + step)
+export function passes(lat: number, lon: number, el: Elements, from: number, days = 10, craft: Craft = 'iss'): Pass[] {
+  const o = observer(lat, lon, orbit(el), craft), out: Pass[] = [], step = 30 / 86400, fine = 5 / 86400; let a = o.up(from), b = o.up(from + step)
   for (let d = from + step; d < from + days; d += step) {
     const c = o.up(d + step); if (b > a && b >= c && b > LOW - 3) { // the top of a pass; from there back and on to the horizon
       let lo = d - step, hi = d + step; for (let k = 0; k < 20; k++) { const x = lo + (hi - lo) / 3, y = hi - (hi - lo) / 3; if (o.up(x) > o.up(y)) hi = y; else lo = x } const top = (lo + hi) / 2
@@ -63,7 +68,7 @@ export function passes(lat: number, lon: number, el: Elements, from: number, day
         const i = l.findIndex(x => x.ok); let j = i; while (j >= 0 && l[j + 1]?.ok) j++
         if (i >= 0 && (j - i) * fine * 86400 >= 40 && l[i].t >= from - fine && Math.min(...l.slice(i, j + 1).map(x => x.s.mag)) < 1.5) { // the highest and the brightest points among those in sight
           let h = i, m = i; for (let k = i; k <= j; k++) { if (l[k].s.alt > l[h].s.alt) h = k; if (l[k].s.mag < l[m].s.mag) m = k } const p = l[i - 1], q = l[j + 1], H = l[h]
-          out.push({ id: 'iss' + Math.round(H.t * 1440), kind: 'pass', day: H.t, dir: H.s.dir, az: H.s.az, alt: H.s.alt, fov: 80, from: l[i].t, to: l[j].t, mag: l[m].s.mag, start: [l[i].s.az, l[i].s.alt], end: [l[j].s.az, l[j].s.alt], starts: !p || p.s.alt <= LOW ? 'low' : !p.dark ? 'dusk' : 'shadow', ends: !q || q.s.alt <= LOW ? 'low' : !q.dark ? 'dawn' : 'shadow', path: l.filter((x, k) => x.s.alt > -.3 && (k % 3 === 0 || k === i || k === j || k === l.length - 1)).map(x => [x.t, x.s.az, x.s.alt, x.ok]) }) } } }
+          out.push({ id: craft + Math.round(H.t * 1440), kind: 'pass', craft, day: H.t, dir: H.s.dir, az: H.s.az, alt: H.s.alt, fov: 80, from: l[i].t, to: l[j].t, mag: l[m].s.mag, start: [l[i].s.az, l[i].s.alt], end: [l[j].s.az, l[j].s.alt], starts: !p || p.s.alt <= LOW ? 'low' : !p.dark ? 'dusk' : 'shadow', ends: !q || q.s.alt <= LOW ? 'low' : !q.dark ? 'dawn' : 'shadow', path: l.filter((x, k) => x.s.alt > -.3 && (k % 3 === 0 || k === i || k === j || k === l.length - 1)).map(x => [x.t, x.s.az, x.s.alt, x.ok]) }) } } }
     a = b; b = c }
   return out
 }

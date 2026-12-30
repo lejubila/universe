@@ -106,7 +106,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 8 e 10–17, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/almanac.mjs <url> <cartella> [phone]`: calendario del cielo ed eclissi, in una data finta.
 - `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D. `scripts/inside.mjs <url> <cartella> [phone]`: il suo interno, stanza per stanza. `scripts/cabins.mjs <url> <cartella> [phone|pc] [missioni]`: le navicelle Apollo e Orion, dentro e fuori.
-- `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale, con un'orbita e una data finte.
+- `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale e di Tiangong, con orbite e una data finte.
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).
 - `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella>`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.

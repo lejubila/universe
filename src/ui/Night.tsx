@@ -12,8 +12,11 @@ import { Place, loadPlaces, placeName } from '../data/places'
 import { Lang, num, t } from '../i18n'
 import { useAwake } from './awake'
 import { useStep } from './nav'
+import { Icon } from './sheet'
 import { Save } from './Save'
 
+/** Drawings of the three buttons, to tell them apart at a glance: a phone and a star, a station with its panels, a calendar with a star. */
+const PHONE = 'M11 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-7M8 18.5h2M18 2l1.2 2.8L22 6l-2.8 1.2L18 10l-1.2-2.8L14 6l2.8-1.2z', STATION = 'M9 9h6v6H9zM2 7h4v10H2zM18 7h4v10h-4zM6 12h3M15 12h3M12 9V5', CALENDAR = 'M8 2.500v4M16 2.500v4M3.500 9.500h17M5.500 4.500h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2zM12 11.500l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z'
 /** Time left, the finer the closer. */
 const left = (s: number) => s < 90 ? `${Math.max(0, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`
 const T0 = 946728000000, clock = (lang: Lang, day: number) => new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + day * 864e5)), save = (x: { lat: number; lon: number; name?: string; mine?: boolean }) => { try { localStorage.setItem('place', JSON.stringify(x)) } catch { /* private mode */ } follow(x.lat, x.lon) }
@@ -47,11 +50,11 @@ export function Night({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
     <div className="acts spot"><button className="btn" aria-expanded={where} title={t(lang, 'whereChange')} onClick={() => setWhere(!where)}>{n.place || t(lang, 'where')} <span aria-hidden>{where ? '▴' : '▾'}</span></button><input type="datetime-local" value={local} aria-label={t(lang, 'at')} onChange={x => { const ms = new Date(x.target.value).getTime(); if (isFinite(ms)) { N.time((ms - T0) / 864e5); e.emit() } }} /><button className="btn" aria-pressed={n.live} onClick={() => { N.time(); e.emit() }}>{t(lang, 'now')}</button></div>
     {where && <Where e={e} lang={lang} close={() => setWhere(false)} />}
     <div className="ages hour"><input type="range" min={0} max={1439} step={5} value={min} aria-label={t(lang, 'hourBar')} aria-valuetext={clock(lang, v.day)} onChange={x => { N.time((noon.getTime() + +x.target.value * 60000 - T0) / 864e5); e.emit() }} /><b>{clock(lang, v.day)}</b></div>{Math.abs(-d.getTimezoneOffset() / 60 - n.lon / 15) > 3.5 && <p className="note">{t(lang, 'hereTime')}</p>}
-    <div className="pair">{canPoint() && soon && <button className="go" onClick={start}>{t(lang, 'point')}</button>}{!n.pass && <>{!ev && <button className="btn stationbtn" onClick={() => setIss(true)}>{t(lang, 'station')}</button>}<button className="btn almanacbtn" onClick={() => setYear(true)}>{t(lang, 'almanac')}</button></>}</div></>
+    <div className="pair ways">{canPoint() && soon && <button className="go" onClick={start}><Icon d={PHONE} /><span>{t(lang, 'point')}</span></button>}{!n.pass && <>{!ev && <button className="btn stationbtn" onClick={() => setIss(true)}><Icon d={STATION} /><span>{t(lang, 'stations')}</span></button>}<button className="btn almanacbtn" onClick={() => setYear(true)}><Icon d={CALENDAR} /><span>{t(lang, 'almanac')}</span></button></>}</div></>
 }
 /** While the device is held up to the sky only this stays: what is at the centre, and the way to the one looked for. */
 export function Pointing({ e, v, lang }: { e: Engine; v: View; lang: Lang }) {
-  const s = v.sky!, n = s.night!, here = CONS.find(c => c.id === s.id)!, iss = n.target === 'ISS', want = iss ? { name: { it: t('it', n.pass?.now ? 'passFind' : 'passHere'), en: t('en', n.pass?.now ? 'passFind' : 'passHere') } } : n.target && CONS.find(c => c.id === n.target), N = e.sky.night, [tip, setTip] = useState(true); useAwake(true)
+  const s = v.sky!, n = s.night!, here = CONS.find(c => c.id === s.id)!, iss = n.target === 'ISS', find = !n.pass?.now ? 'passHere' : e.sky.night.craft === 'css' ? 'tiangong' : 'passFind', want = iss ? { name: { it: t('it', find), en: t('en', find) } } : n.target && CONS.find(c => c.id === n.target), N = e.sky.night, [tip, setTip] = useState(true); useAwake(true)
   useEffect(() => { const h = setTimeout(() => setTip(false), 12000); return () => clearTimeout(h) }, []); useEffect(() => { e.frame(0, -.06, .4) }, [e])
   const list = CONS.map(c => ({ c, up: N.at.Z.reduce((a, x, i) => a + x * e.sky.build().get(c.id)!.dir[i], 0) > .05 })).sort((a, b) => a.c.name[lang].localeCompare(b.c.name[lang]))
   return <>{want && !n.hit && n.feel !== 'wait' && <div className="toward" aria-hidden style={{ transform: `translate(-50%,-50%) rotate(${n.way}deg)` }}><svg viewBox="0 0 220 220" width="220" height="220"><path d="M176 92l28 18-28 18" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>}

@@ -4,6 +4,7 @@ import { CONS } from '../data/constellations'
 import { Figure, Orbit, SPAN, axes, buildFigures, gapTo, orbitView, raDec, sideRange, toRaDec, tonight } from '../sim/sky'
 import { borderLines, conAt, seen } from '../sim/borders'
 import { PC, V3, add, clamp, dot, len, mul, norm, smooth, sub } from '../sim/units'
+import { CREWED } from '../sim/station'
 import { easeEnds, pathAt } from '../sim/voyage'
 import { fmtDate, rough, t as tr } from '../i18n'
 import { Segments } from './orbitLine'
@@ -64,7 +65,7 @@ export class Sky {
   setMode(m: SkyMode) {
     if (!this.on || m === this.mode) return; if (m === 'side' && this.mode === 'night') this.setMode('earth'); const f = this.build().get(this.id)!, was = this.mode; this.playing = false
     if (was === 'time') this.setYear(0); if (was === 'sun') this.setDay(0); if (was === 'night') { this.night.sensors.stop(); this.night.run = null; this.night.target = this.night.event = null; this.setDay(0) }
-    if (m === 'night') { void this.night.loadOrbit().then(o => { if (o) { this.night.tick(); this.e.wake() } }); this.night.time(); this.e.day = this.night.day; const up = (id: string) => dot(this.build().get(id)!.dir, this.night.at.Z); if (up(this.id) < .2) this.id = ['Ori', 'Tau', 'Gem', 'Leo', 'UMa', 'Vir', 'Boo', 'Sco', 'Lyr', 'Cyg', 'Sgr', 'Peg', 'Cas', 'Per', 'Cen', 'Cru', 'Car'].sort((a, b) => Math.abs(up(a) - .7) - Math.abs(up(b) - .7))[0] }
+    if (m === 'night') { for (const c of CREWED) void this.night.loadOrbit(c).then(o => { if (o) { this.night.tick(); this.e.wake() } }); this.night.time(); this.e.day = this.night.day; const up = (id: string) => dot(this.build().get(id)!.dir, this.night.at.Z); if (up(this.id) < .2) this.id = ['Ori', 'Tau', 'Gem', 'Leo', 'UMa', 'Vir', 'Boo', 'Sco', 'Lyr', 'Cyg', 'Sgr', 'Peg', 'Cas', 'Per', 'Cen', 'Cru', 'Car'].sort((a, b) => Math.abs(up(a) - .7) - Math.abs(up(b) - .7))[0] }
     if (m === 'side') { const tall = this.e.cam.aspect < 1, [x, y] = this.room(), T = Math.tan(this.base / 2 * D); this.blend = { k: 0, dur: 1.4, from: this.pose(), enter: false }; this.p = f.far / 2; const r = clamp(sideRange(f, i => this.at(i), T * (tall ? y : x), T * (tall ? x : y)), this.p * 1.2, 12000); this.o = { th: 0, ph: 0, r: this.p }; this.swing = { k: 0, a: this.o, b: tall ? { th: .22, ph: 1.32, r } : { th: 1.3, ph: .2, r }, fa: this.cur(), fb: this.base, back: false }; this.ra = f.ra; this.de = f.de; this.free = false }
     this.mode = m
     if (was === 'side' && m === 'night') { this.swing = null; this.side = 0 }
@@ -90,7 +91,7 @@ export class Sky {
   zoom(k: number) { if (this.swing) return; if (this.mode === 'side') this.go.r = clamp(this.go.r * Math.exp(k), this.p * .15, 12000); else this.gfov = clamp(this.gfov * Math.exp(k * .7), this.mode === 'night' ? 3 : 8, 110) }
   pick(d: V3) { if (this.mode === 'side' || this.e.view.tour) return; let best = '', g = .3; for (const f of this.build().values()) { if (dot(f.dir, d) < Math.cos(f.rad + .35)) continue; const x = gapTo(f, d, i => this.at(i)); if (x < g) { g = x; best = f.id } } if (best && best !== this.id) this.select(best) }
   /** Moves the clock while the figures change shape. */
-  clock(dt: number) { const T = this.e.view.tour; if (T?.paused && this.mode !== 'earth') return this.mode !== 'side'; if (this.mode === 'night') { const N = this.night; if (N.run ? N.step(dt) : false) this.e.emit(); N.tick(); if (N.run || N.live && N.station && N.station.alt > 0) this.e.wake(); this.e.day = N.day; return true } if (this.mode === 'sun') { if (this.playing && !this.blend) { const f = this.free; this.setDay(this.off + dt * (T ? 18 : 9), true); this.free = f; if (this.off >= 365) { this.playing = false; this.e.emit() } } return true } if (this.mode !== 'time') return false; if (this.playing) { this.setYear(this.year + dt * SPAN / 14, true); if (this.year >= SPAN) { this.playing = false; this.e.emit() } } return true }
+  clock(dt: number) { const T = this.e.view.tour; if (T?.paused && this.mode !== 'earth') return this.mode !== 'side'; if (this.mode === 'night') { const N = this.night; if (N.run ? N.step(dt) : false) this.e.emit(); N.tick(); if (N.run || N.live && CREWED.some(c => (N.stations[c]?.alt ?? 0) > 0)) this.e.wake(); this.e.day = N.day; return true } if (this.mode === 'sun') { if (this.playing && !this.blend) { const f = this.free; this.setDay(this.off + dt * (T ? 18 : 9), true); this.free = f; if (this.off >= 365) { this.playing = false; this.e.emit() } } return true } if (this.mode !== 'time') return false; if (this.playing) { this.setYear(this.year + dt * SPAN / 14, true); if (this.year >= SPAN) { this.playing = false; this.e.emit() } } return true }
   camera(dt: number, anchor: V3): Pose {
     const f = this.build().get(this.id)!, e = 1 - Math.exp(-dt * 9); this.fov += (this.gfov - this.fov) * e; let pos = add(anchor, this.home), q: THREE.Quaternion, fov = this.fov; const s = this.swing
     if (s || this.mode === 'side') {
@@ -137,7 +138,7 @@ export class Sky {
       const N = this.night, d = N.discs(e.focal(), e.cam.quaternion); P.setXYZ(n, ...(N.veil?.sun ?? seen('sun', N.day))); X.setXYZW(n, ...d.sun.cut as [number, number, number, number]); K.setXY(n++, d.sun.size, sky);
       if (N.event?.kind === 'shower') { const r = N.event.dir, a = new THREE.Vector3(...r), u = new THREE.Vector3(0, 1, 0).cross(a).normalize(), v = a.clone().cross(u), at = (t: number, w: number) => { const q = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(u, Math.sin(t) * Math.cos(w)).addScaledVector(v, Math.sin(t) * Math.sin(w)); return [q.x, q.y, q.z] }; for (let i = 0; i < 12; i++) { const t = .13 + (i * 5 % 7) * .035; S.put(at(t, i * .524), at(t + .1 + t * .5, i * .524), [.75, .9, 1], .55 * sky) } } // meteors seem to stream out of one point
       if (N.pass) { const l = N.pass.path.map(([, az, alt, ok]) => ({ d: fromAltAz(az, alt, N.at).f, ok })); for (let i = 1; i < l.length; i++) { const on = l[i - 1].ok && l[i].ok; S.put(l[i - 1].d, l[i].d, on ? [1, .8, .42] : [.5, .56, .66], (on ? .85 : .3) * sky) } } // its way across the sky: bright where it can be seen
-      if (N.station && N.station.alt > 0) { P.setXYZ(n, ...N.station.dir); K.setXY(n++, N.station.lit > .5 ? 20 : 8, (N.station.lit > .5 ? 1 : .35) * sky) }
+      for (const c of CREWED) { const s = N.stations[c]; if (s && s.alt > 0) { P.setXYZ(n, ...s.dir); K.setXY(n++, s.lit > .5 ? c === 'css' ? 15 : 20 : 8, (s.lit > .5 ? 1 : .35) * sky) } }
       for (const id of WANDER) { P.setXYZ(n, ...seen(id, N.day)); K.setXY(n++, 12, sky) }
       const q = e.cam.quaternion.clone().invert(), l = new THREE.Vector3(...N.moon.sun).applyQuaternion(q); P.setXYZ(n, ...N.moon.dir); M.setXYZ(n, l.x, l.y, l.z); X.setXYZW(n, ...d.moon.cut as [number, number, number, number]); K.setXY(n++, d.moon.size, N.veil ? 0 : sky) } M.needsUpdate = true
     S.end(); this.marks!.visible = n > 0; g.setDrawRange(0, n); P.needsUpdate = K.needsUpdate = true

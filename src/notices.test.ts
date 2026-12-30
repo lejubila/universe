@@ -4,6 +4,8 @@ import { skyEvents } from './sim/events'
 import { Elements, passes } from './sim/station'
 // @ts-expect-error plain JavaScript, run by Node on the server
 import { Notices, allowed, readAsk } from '../server/notices.mjs'
+// @ts-expect-error the same
+import { Orbit, clean } from '../server/orbit.mjs'
 const day = (s: string) => (Date.parse(s) - 946728000000) / 864e5, NOW = Date.parse('2027-07-20T10:00:00Z'), E = skyEvents(41.9, 12.48, day('2027-07-20T10:00:00Z')), name = (x: string) => x
 const el: Elements = { EPOCH: '2026-12-25T16:51:43.133184', MEAN_MOTION: 15.4999616, ECCENTRICITY: .00066468, INCLINATION: 51.6324, RA_OF_ASC_NODE: 72.1812, ARG_OF_PERICENTER: 167.1757, MEAN_ANOMALY: 192.9402, BSTAR: .00011918023 }
 describe('when to tell what', () => {
@@ -12,6 +14,12 @@ describe('when to tell what', () => {
   it('never at night, never late, in order, on round minutes', () => { expect(l.length).toBeGreaterThan(20); for (const [i, x] of l.entries()) { expect(new Date(x.at).getHours()).toBeGreaterThanOrEqual(6); expect(x.at % 3e5).toBe(0); expect(x.at).toBeGreaterThan(NOW); expect(x.until).toBeGreaterThan(x.at); if (i) expect(x.at).toBeGreaterThanOrEqual(l[i - 1].at); expect(x.title + x.body).not.toMatch(/undefined|NaN| {2}/); expect(x.link).toMatch(/^\?event=[a-z]+-\d+$/) } expect(l.some(x => /^Stanotte: Stelle cadenti/.test(x.title))).toBe(true) })
   it('only what was asked for', () => { expect(plan(E, ['shower'], 'en', NOW, name).every(x => /Shooting stars/.test(x.title))).toBe(true); expect(plan(E, [], 'en', NOW, name)).toEqual([]) })
   it('high passes of the Station, ten to fifteen minutes ahead', () => { const t = Date.parse('2026-12-26T08:00:00Z'), P = passes(41.9, -60, el, day('2026-12-26T08:00:00Z')), n = plan(P, ['pass'], 'en', t, name); expect(n.length).toBe(P.filter(p => p.alt >= 25 && new Date(946728000000 + p.from * 864e5).getHours() >= 6).length); expect(n.length).toBeGreaterThan(0); for (const x of n) { expect(x.until - x.at).toBeGreaterThanOrEqual(6e5); expect(x.until - x.at).toBeLessThan(9e5) } expect(n.filter(x => /last pass/.test(x.body))).toEqual([n.at(-1)]) })
+})
+describe('Tiangong', () => {
+  const c: Elements = { EPOCH: '2026-12-29T13:44:39.234048', MEAN_MOTION: 15.5951434, ECCENTRICITY: .0006294, INCLINATION: 41.4679, RA_OF_ASC_NODE: 300, ARG_OF_PERICENTER: 167.238, MEAN_ANOMALY: 192.8619, BSTAR: 7.1589185e-5 }, raw = JSON.stringify([{ OBJECT_NAME: 'CSS (TIANHE)', NORAD_CAT_ID: 48274, ...c }]), t = Date.parse('2026-12-30T05:00:00Z')
+  it('has its own switch, name and address', () => { const A = passes(38.1, 13.36, c, day('2026-12-30T05:00:00Z'), 10, 'css'), B = passes(38.1, 13.36, el, day('2026-12-30T05:00:00Z')), n = plan([...A, ...B], ['tiangong'], 'it', t, name), m = plan([...A, ...B], ['pass'], 'it', t, name); expect(n.length).toBeGreaterThan(0); expect(n.every(x => /Tiangong/.test(x.title) && /^\?event=tiangong-\d+$/.test(x.link))).toBe(true); expect(m.some(x => /Tiangong/.test(x.title))).toBe(false); expect(plan([...A, ...B], ['pass', 'tiangong'], 'it', t, name).length).toBe(n.length + m.length) })
+  it('its orbit is asked once for everybody, and not again soon after a refusal', async () => { let n = 0, ok = true; const o = new Orbit('/tmp/none/orbit.json', { send: async () => { n++; return { ok, status: ok ? 200 : 403, text: async () => raw } } }), H = 36e5; const [a, b] = await Promise.all([o.get(t), o.get(t)]); expect(a).toEqual(c); expect(b).toEqual(c); await o.get(t + 2 * H); expect(n).toBe(1); ok = false; expect(await o.get(t + 4 * H)).toEqual(c); await o.get(t + 4.2 * H); expect(n).toBe(2); await o.get(t + 5 * H); expect(n).toBe(3) })
+  it('takes only the numbers of that satellite', () => { for (const x of ['', '[]', 'No GP data found', raw.replace('48274', '25544'), raw.replace('41.4679', '"x"')]) expect(clean(x), x).toBeNull() })
 })
 describe('the server that rings', () => {
   const U = 'https://fcm.googleapis.com/fcm/send/abc', s = (t: number) => t / 1000, T = 1.8e12, M = 6e4, ask = (o: object) => readAsk(JSON.stringify({ url: U, at: [[s(T), s(T + 30 * M)]], ...o }), T)

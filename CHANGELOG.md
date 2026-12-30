@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.37.0] - 2026-12-30
+
+### Added
+- China's Tiangong space station: when it can be seen with the naked eye from your place over the next ten days, its way among the stars, a notice before the high passes, and pointing the phone at it. Find it in tonight's sky, under "Space stations", together with the International Space Station.
+- "Not to be missed": in the sky calendar the events really worth your while are now marked. Large eclipses, rich showers of shooting stars without the Moon in the way, very close meetings high in the sky. Before, the coloured border was on every eclipse, even those hardly noticeable.
+
+### Changed
+- In tonight's sky the three buttons "Point at the sky", "Space stations" and "Sky calendar" have an icon each, to tell them apart at a glance.
+
 ## [0.36.1] - 2026-12-30
 
 ### Added

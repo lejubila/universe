@@ -47,5 +47,12 @@ export function skyEvents(lat: number, lon: number, from: number, days = 366): S
   for (let y = date(from).getUTCFullYear(); y <= date(to).getUTCFullYear(); y++) for (let q = 0; q < 4; q++) { const t = SearchSunLongitude(q * 90, new Date(Date.UTC(y, q * 3 + 2, 10)), 25)!.ut; if (t >= from && t < to) { let day = t; const Z = (d: number) => dot(seen('sun', d), standing(lat, lon, d).Z); for (let i = -72; i <= 72; i++) if (Z(t + i / 144) > Z(day) + 1e-6) day = t + i / 144; add({ id: 'season' + q + y, kind: 'season', day, n: q, from: t, fov: 60 }, d => seen('sun', d)) } }
   return out.sort((a, b) => a.day - b.day)
 }
+/** Is it one not to be missed? Eclipses covering at least half of the disc, at a good height and at their peak; the rich showers when the Moon stays out of the way; meetings really close, well above the horizon. */
+export function grand(v: SkyEvent): boolean {
+  if (v.kind === 'solar') return v.alt >= 5 && (v.type !== 'partial' || v.cover! >= .5)
+  if (v.kind === 'lunar') return v.alt >= 8 && v.cover! >= .5 && Math.abs(v.day - (v.from! + v.to!) / 2) * 1440 <= Math.max(20, (v.n ?? 0) / 2)
+  if (v.kind === 'shower') return v.rate! >= 40 && !v.moonlit
+  return v.kind === 'meet' && v.alt >= 10 && v.sep! <= (v.b! in MARKS ? .5 : 1)
+}
 /** The next four phases of the Moon: 0 new, 1 first quarter, 2 full, 3 last quarter. */
 export function phases(from: number): { q: number; day: number }[] { const l = [], t = MakeTime(date(from)); for (let k = 0, m = SearchMoonQuarter(t); k < 4; k++, m = NextMoonQuarter(m)) l.push({ q: m.quarter, day: m.time.ut }); return l }

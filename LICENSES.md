@@ -46,7 +46,7 @@ Please cite the source, and check before a commercial use: [2MASS Redshift Surve
 
 ### Services used while the app runs
 
-The orbit of the Space Station is downloaded from [ARISS](https://live.ariss.org), [CelesTrak](https://celestrak.org/usage-policy.php) and [Where the ISS at](https://wheretheiss.at/w/developer), each with its own rules of use.
+The orbit of the Space Station is downloaded from [ARISS](https://live.ariss.org), [CelesTrak](https://celestrak.org/usage-policy.php) and [Where the ISS at](https://wheretheiss.at/w/developer), each with its own rules of use. That of the Chinese station Tiangong comes from CelesTrak: this site's own service asks for it once every few hours and passes it on to the visitors.
 
 ### Libraries
 

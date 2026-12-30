@@ -4,7 +4,7 @@ import { seen } from '../sim/borders'
 import type { Figure } from '../sim/sky'
 import { SkyEvent, shadow, sunCover } from '../sim/events'
 import { V3, clamp, cross, dot } from '../sim/units'
-import { Pass, Spot, observer } from '../sim/station'
+import { CREWED, Craft, Pass, Spot, observer } from '../sim/station'
 import { LAST, Orbit, stationOrbit } from '../station'
 import { t as tr } from '../i18n'
 import { Feel, Sensors } from './sensors'
@@ -16,15 +16,20 @@ const frag = `uniform vec3 uUp; uniform float uDay,uK; varying vec3 vD; void mai
  vec3 land=mix(vec3(.012,.017,.02),vec3(.045,.06,.055),uDay); float line=smoothstep(w*2.,0.,abs(a)); vec3 c=mix(sky,land,g)+line*vec3(.3,.42,.5); gl_FragColor=vec4(c,clamp(mix(s,.86,g)+line*.7,0.,1.)*uK); }`
 /** The sky from a place on Earth at a given time: horizon, compass points, Sun, Moon and planets, and the device used as a window. */
 export class Tonight {
-  lat = 41.9; lon = 12.48; place = ''; live = true; day = 0; sensors = new Sensors(); target: string | null = null; /** chosen from the calendar */ event: SkyEvent | null = null; /** where the Space Station is, when its orbit is known */ station: Spot | null = null; orbit: Orbit | null = null; private look3: { key: string; o: ReturnType<typeof observer> } | null = null; /** a pass being played: days a second; free: the person has turned the view */ run: { v: number; free: boolean } | null = null; /** a solar eclipse under way, or nearly */ veil: ReturnType<typeof sunCover> | null = null; at: Place3 = { N: [1, 0, 0], E: [0, 1, 0], Z: [0, 0, 1] }; az = 180; alt = 40; moon = moonFrom(0, this.at); /** seconds the wanted figure has been at the centre: then the search is over */ private hold = 0; private cur: THREE.Quaternion | null = null; private dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private k = 0; private said: { key: string; a: string; b: string } | null = null; private key = ''; private rs: { rise?: number; set?: number; up: boolean } = { up: true }
+  lat = 41.9; lon = 12.48; place = ''; live = true; day = 0; sensors = new Sensors(); target: string | null = null; /** chosen from the calendar */ event: SkyEvent | null = null; /** where the space stations are, when their orbits are known */ stations: Partial<Record<Craft, Spot | null>> = {}; orbits: Partial<Record<Craft, Orbit | null>> = {}; private look3: Partial<Record<Craft, { key: string; o: ReturnType<typeof observer> }>> = {}; /** a pass being played: days a second; free: the person has turned the view */ run: { v: number; free: boolean } | null = null; /** a solar eclipse under way, or nearly */ veil: ReturnType<typeof sunCover> | null = null; at: Place3 = { N: [1, 0, 0], E: [0, 1, 0], Z: [0, 0, 1] }; az = 180; alt = 40; moon = moonFrom(0, this.at); /** seconds the wanted figure has been at the centre: then the search is over */ private hold = 0; private cur: THREE.Quaternion | null = null; private dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private k = 0; private said: { key: string; a: string; b: string } | null = null; private key = ''; private rs: { rise?: number; set?: number; up: boolean } = { up: true }
   get pointing() { return this.sensors.state === 'on' || this.sensors.state === 'loose' || this.sensors.state === 'wait' }
   move(lat: number, lon: number, place: string) { if (this.pass && Math.hypot(lat - this.lat, lon - this.lon) > .5) { this.event = this.run = null; if (this.target === 'ISS') this.target = null } /* a pass belongs to its place */ this.lat = clamp(lat, -89.9, 89.9); this.lon = lon; this.place = place; this.sensors.decl = declination(this.lat, lon, 2000 + this.day / 365.25); this.tick() }
   /** Sets the time; none: the present, from now on. */
   time(day?: number) { this.live = day === undefined; if (day !== undefined) this.day = day; this.tick() }
-  tick() { if (this.live) this.day = (Date.now() - 946728000000) / 864e5; this.at = standing(this.lat, this.lon, this.day); this.moon = moonFrom(this.day, this.at); this.veil = dot(this.moon.dir, seen('sun', this.day)) > .9994 ? sunCover(this.day, this.lat, this.lon) : null; this.station = this.watch()?.at(this.day) ?? null }
-  /** The station seen from here; none too far from the day its orbit was measured. */
-  private watch() { const O = this.orbit; if (!O || Math.abs(this.day - O.day) > LAST) return null; const key = `${this.lat}|${this.lon}|${O.day}`; if (this.look3?.key !== key) this.look3 = { key, o: observer(this.lat, this.lon, O.at) }; return this.look3.o }
-  async loadOrbit() { return this.orbit = await stationOrbit() ?? this.orbit }
+  tick() { if (this.live) this.day = (Date.now() - 946728000000) / 864e5; this.at = standing(this.lat, this.lon, this.day); this.moon = moonFrom(this.day, this.at); this.veil = dot(this.moon.dir, seen('sun', this.day)) > .9994 ? sunCover(this.day, this.lat, this.lon) : null; for (const c of CREWED) this.stations[c] = this.watch(c)?.at(this.day) ?? null }
+  /** The station of the pass on show, else the International one. */
+  get craft(): Craft { return this.pass?.craft ?? 'iss' }
+  get station() { return this.stations[this.craft] ?? null }
+  /** The orbit of the International one, which the app also shows in 3D. */
+  get orbit() { return this.orbits.iss ?? null }
+  /** A station seen from here; none too far from the day its orbit was measured. */
+  private watch(c: Craft) { const O = this.orbits[c]; if (!O || Math.abs(this.day - O.day) > LAST) return null; const key = `${this.lat}|${this.lon}|${O.day}`; if (this.look3[c]?.key !== key) this.look3[c] = { key, o: observer(this.lat, this.lon, O.at, c) }; return this.look3[c]!.o }
+  async loadOrbit(c: Craft = 'iss') { return this.orbits[c] = await stationOrbit(c) ?? this.orbits[c] ?? null }
   get pass(): Pass | null { return this.event?.kind === 'pass' ? this.event as Pass : null }
   /** Where to look for the station: at it, or at the point where it will appear. */
   stationAim(): V3 | null { const p = this.pass, s = this.station; if (s && s.alt > 0 && (!p || this.day >= p.from - 1e-4)) return s.dir; return p ? fromAltAz(p.start[0], p.start[1], this.at).f : null }
@@ -58,8 +63,8 @@ export class Tonight {
     tr(L, 'compass').split(' ').forEach((n, i) => { const [x, y, ok] = far(fromAltAz(i * 45, 0, this.at).f); if (ok) out.push({ id: `ca${L}${i}`, text: n, x, y: y - 24, cls: i % 2 ? 'card half' : 'card', pr: i % 2 ? .6 : -1, go: () => {} }) })
     const put = (id: string, d: V3, dy: number, cls: string) => { if (dot(d, this.at.Z) < -.01) return; const [x, y, ok] = far(d); if (ok) out.push({ id: 'cw' + id, text: name(id), x, y: y + dy, cls, pr: .3, go: () => pick(id) }) }
     if (this.event?.kind === 'shower') { const [x, y, ok] = far(this.event.dir); if (ok) out.push({ id: 'radiant' + L, text: tr(L, 'radiant'), x, y: y + 4, cls: 'star', pr: -1, go: () => {} }) }
-    const s = this.station, p = this.pass; if (s && s.alt > 0) { const [x, y, ok] = far(s.dir); if (ok) out.push({ id: 'station' + L, text: tr(L, 'station'), x, y: y + 12, cls: s.lit > .5 ? 'star' : 'faint near', pr: -1, go: () => {} }) }
-    if (p) { const h = (d: number) => new Intl.DateTimeFormat(L === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(946728000000 + d * 864e5)); if (this.said?.key !== p.id + L) this.said = { key: p.id + L, a: h(p.from), b: h(p.to) }; for (const [k, [az, alt], text] of [['a', p.start, this.said.a], ['b', p.end, this.said.b]] as const) { const d = fromAltAz(az, alt, this.at).f; if (s && s.alt > 0 && dot(s.dir, d) > .99) continue; const [x, y, ok] = far(d); if (ok) out.push({ id: `pass${k}${L}`, text, x, y: y + 6, cls: 'planet', pr: -.5, go: () => {} }) } }
+    for (const c of CREWED) { const s = this.stations[c]; if (!s || s.alt <= 0) continue; const [x, y, ok] = far(s.dir); if (ok) out.push({ id: 'station' + c + L, text: tr(L, c === 'css' ? 'tiangong' : 'station'), x, y: y + 12, cls: s.lit > .5 ? 'star' : 'faint near', pr: -1, go: () => {} }) }
+    const s = this.station, p = this.pass; if (p) { const h = (d: number) => new Intl.DateTimeFormat(L === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(946728000000 + d * 864e5)); if (this.said?.key !== p.id + L) this.said = { key: p.id + L, a: h(p.from), b: h(p.to) }; for (const [k, [az, alt], text] of [['a', p.start, this.said.a], ['b', p.end, this.said.b]] as const) { const d = fromAltAz(az, alt, this.at).f; if (s && s.alt > 0 && dot(s.dir, d) > .99) continue; const [x, y, ok] = far(d); if (ok) out.push({ id: `pass${k}${L}`, text, x, y: y + 6, cls: 'planet', pr: -.5, go: () => {} }) } }
     put('sun', seen('sun', this.day), this.veil ? 34 : 14, 'star'); if (!this.veil) put('moon', this.moon.dir, 12, 'planet'); for (const id of wander) put(id, seen(id, this.day), 0, 'planet')
   }
 }

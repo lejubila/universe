@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { Observer, SearchLocalSolarEclipse, SearchLunarEclipse } from 'astronomy-engine'
 import { tell } from '../data/events'
-import { SkyEvent, phases, shadow, skyEvents, sunCover } from './events'
+import { SkyEvent, grand, phases, shadow, skyEvents, sunCover } from './events'
 const day = (s: string) => (Date.parse(s) - 946728000000) / 864e5, iso = (d: number) => new Date(946728000000 + d * 864e5).toISOString(), E = skyEvents(41.9, 12.48, day('2027-01-01T00:00:00Z')), of = (k: string, a?: string) => E.filter(e => e.kind === k && (!a || e.a === a || e.b === a))
 describe('calendar of the sky', () => {
+  it('marks only the few not to be missed', () => { const g = E.filter(grand), at = (s: string) => E.find(e => iso(e.day).startsWith(s))!; expect(g.length).toBeGreaterThan(2); expect(g.length).toBeLessThan(8); expect(g.some(e => iso(e.day).startsWith('2027-08-02'))).toBe(true); expect(g.some(e => e.a === 'PER')).toBe(true); for (const s of ['2028-01-12', '2028-01-26']) { expect(at(s).kind).toMatch(/solar|lunar/); expect(grand(at(s)), s).toBe(false) } })
   it('knows the eclipse of 2 August 2027 from Rome and from Luxor', () => { const s = of('solar').find(e => iso(e.day).startsWith('2027-08-02'))!; expect(s.type).toBe('partial'); expect(s.cover!).toBeGreaterThan(.7); expect(s.cover!).toBeLessThan(.85); const l = skyEvents(25.69, 32.64, day('2027-07-01T00:00:00Z'), 60).find(e => e.kind === 'solar')!; expect(l.type).toBe('total'); expect(l.cover).toBe(1) })
   it('covers the Sun as the library does', () => { for (const [a, b] of [[41.9, 12.48], [40.4, -3.7], [51.5, -.1]]) { const x = SearchLocalSolarEclipse(new Date('2027-07-01T00:00:00Z'), new Observer(a, b, 0)); expect(sunCover(x.peak.time.ut, a, b).cover).toBeCloseTo(x.obscuration, 1.7) } })
   it('puts the Moon in the shadow during a total eclipse', () => { let m = SearchLunarEclipse(new Date('2028-12-01T00:00:00Z')); expect(m.kind).toBe('total'); let s = shadow(m.peak.ut); expect(s.off + 1).toBeLessThan(s.half); s = shadow(m.peak.ut - m.sd_partial / 1440); expect(Math.abs(s.off - s.half - 1)).toBeLessThan(.12); s = shadow(m.peak.ut - m.sd_total / 1440); expect(Math.abs(s.off - s.half + 1)).toBeLessThan(.12) })
