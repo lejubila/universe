@@ -1,3 +1,4 @@
+import { wantsSky } from './notices'
 import { wantsCopy, workerUrl } from './offline'
 /** New versions: the app looks for one when the person comes back to it after a while, or when one of its files has gone from the server; a small worker can do it with the app closed. */
 const base = import.meta.env.BASE_URL, BOX = 'universe-news', PAUSE = 6e5; let found: string | null = null, last = Date.now(); const subs = new Set<() => void>()
@@ -26,6 +27,6 @@ export async function tellMe(lang: string): Promise<Tell> {
     await remember(lang); await navigator.serviceWorker.register(workerUrl()); await syncOf(await navigator.serviceWorker.ready).register('version', { minInterval: 12 * 3600e3 }); return 'on'
   } catch (e) { console.warn('notices', e); return 'failed' }
 }
-export async function hush() { const r = await navigator.serviceWorker.getRegistration(base); if (r) { await syncOf(r).unregister('version').catch(() => {}); if (!wantsCopy()) await r.unregister() } await caches.delete(BOX) }
+export async function hush() { const r = await navigator.serviceWorker.getRegistration(base); if (r) { await syncOf(r).unregister('version').catch(() => {}); if (!wantsCopy() && !wantsSky()) await r.unregister() } await caches.delete(BOX) }
 /** At every start: the version now open is the one to compare with. The switch goes back to off if the permission was taken away meanwhile. */
 export async function settle(lang: string): Promise<boolean> { if (Notification.permission !== 'granted' || !await navigator.serviceWorker.getRegistration(base)) { await hush().catch(() => {}); return false } await remember(lang); return true }

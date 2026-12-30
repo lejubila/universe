@@ -290,6 +290,18 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 - La build scrive `version.json` con il numero di versione (`vite.config.ts`). `src/update.ts` lo legge quando si torna sulla pagina dopo almeno 10 minuti, o quando un pezzo del programma non si carica più. Se il numero è più alto compare la riga "Aggiorna", mai durante filmati, tour, viaggi o costellazioni.
 - Ad app chiusa: `public/sw.js`, registrato solo da chi accende "Avvisami delle nuove versioni". Usa Periodic Background Sync, che esiste solo in Chrome e simili e solo per l'app installata su https; la frequenza la decide il browser. Non serve un server e non si raccoglie nulla. Per i soli avvisi il service worker non intercetta le richieste e non conserva pagine: nella cache c'è solo l'ultima versione aperta e la lingua.
 
+### Avvisi prima degli eventi del cielo
+
+Interruttori nel calendario del cielo e nell'elenco dei passaggi (`src/ui/Bell.tsx`). La pagina `privacy/` dice le stesse cose a chi visita: **se cambia qualcosa qui, va corretta anche lì**.
+
+- **Chi sa che cosa:** il dispositivo calcola eventi e testi per il suo luogo e li tiene per sé (cache `universe-sky`, scelte in `localStorage`, voce `sky-notices`). Il server riceve solo l'indirizzo creato dal browser per le notifiche (Web Push) e coppie di orari: quando suonare e fino a quando ha senso. Gli orari sono arrotondati per difetto a cinque minuti, per dire di meno.
+- **Quando** (`plan` in `src/data/notices.ts`): eclissi e stelle cadenti la sera prima alle 18 e un'ora prima; Luna e pianeti un'ora prima; Stazione 10-15 minuti prima, solo sopra i 25° di altezza. Mai tra mezzanotte e le sei: resta l'avviso della sera. Fino a 13 mesi avanti e 250 avvisi; i passaggi solo per dieci giorni, perché l'orbita cambia.
+- **Aggiornamento** (`src/notices.ts`): dodici secondi dopo l'avvio, una volta al giorno, o quando cambiano luogo e lingua. Se il permesso è stato tolto, tutto si spegne.
+- **Server** (`server/notices.mjs`, stesso container delle statistiche, archivio separato `notices.db`): ogni 15 secondi chiama chi ha un orario scaduto. Lo squillo non ha contenuto; è firmato con una chiave creata al primo avvio (VAPID, RFC 8292). Accetta solo gli indirizzi dei servizi di Google, Apple, Mozilla e Microsoft. Se un servizio non risponde riprova dopo due minuti, finché l'avviso ha senso. Cancella il dispositivo quando l'elenco è finito o l'indirizzo non esiste più. Se la chiave cambia, i dispositivi si iscrivono di nuovo al primo avvio.
+- **Service worker** (`public/sw.js`): allo squillo cerca nell'elenco che cosa dire. I browser pretendono che si mostri sempre qualcosa: se non trova nulla mostra una frase generica. È lo stesso file degli avvisi di versione e dell'uso senza rete: si toglie solo quando nessuno dei tre serve più.
+- **Dove funziona:** serve https, quindi non sul sito di casa. Android e computer con browser recenti (sul computer il browser deve essere aperto); iPhone e iPad da iOS 16.4, solo con l'app sulla schermata Home.
+- **Indirizzo di un evento:** `?event=<tipo>-<minuti dal 2000>`, usato dalle notifiche.
+
 ## 11. Uso senza rete
 
 - Si accende in Impostazioni; chi non lo chiede non scarica nulla in più. Serve https.
@@ -308,7 +320,7 @@ Nessuna immagine è stata generata con intelligenza artificiale.
 
 - `src/seo/pages.ts`, chiamato da `vite.config.ts` a fine build, scrive l'app in `/it/` e `/en/`, una pagina per ogni corpo e missione (`/it/scopri/…`, `/en/explore/…`), `sitemap.xml` e `robots.txt`. I testi sono quelli delle schede: non c'è nulla da aggiornare a mano. Le pagine sulle funzioni (fasce di asteroidi, eclissi, stelle cadenti, zodiaco, astronavi, tour, volo radente, nascite) sono scritte in `src/seo/topics.ts`, con date e tempi calcolati a ogni build per Roma e Londra: invecchiano se non si pubblica per molti mesi.
 - L'indirizzo del sito è `SITE` in quel file. `index.html` contiene i segnaposto `<!--head-->` e `<!--read-->`.
-- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>` (con `&step=<numero>` per una tappa), `?missions`, `?where=<id>`, `?con=<sigla>`, `?sky`, `?night`, `?calendar`, `?iss`, `?eclipse=<aaaa-mm-gg>`, `?zodiac`, `?tours`, `?tour=<id>`, `?trip=<corpo>`, `?fly=<corpo>&n=<numero>`, `?story=<corpo>&film=<id>`, `?belt=<main|kuiper>` (con `&rock=<numero>` per un oggetto).
+- Indirizzi diretti: `?go=<corpo>`, `?mission=<id>` (con `&step=<numero>` per una tappa), `?missions`, `?where=<id>`, `?con=<sigla>`, `?sky`, `?night`, `?calendar`, `?iss`, `?eclipse=<aaaa-mm-gg>`, `?event=<tipo>-<minuti dal 2000>`, `?zodiac`, `?tours`, `?tour=<id>`, `?trip=<corpo>`, `?fly=<corpo>&n=<numero>`, `?story=<corpo>&film=<id>`, `?belt=<main|kuiper>` (con `&rock=<numero>` per un oggetto).
 - `public/google….html` è la verifica di Google Search Console: va lasciato, altrimenti il proprietario perde l'accesso ai dati.
 
 ## 14. Statistiche anonime

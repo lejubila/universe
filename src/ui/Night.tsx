@@ -4,6 +4,7 @@ import { canPoint } from '../engine/sensors'
 import { CONS } from '../data/constellations'
 import { tell } from '../data/events'
 import { Almanac, hourOf } from './Almanac'
+import { follow } from '../notices'
 import { note } from '../stats'
 import { Station } from './Station'
 import { City, findCities, loadCities } from '../data/cities'
@@ -15,7 +16,7 @@ import { Save } from './Save'
 
 /** Time left, the finer the closer. */
 const left = (s: number) => s < 90 ? `${Math.max(0, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`
-const T0 = 946728000000, clock = (lang: Lang, day: number) => new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + day * 864e5)), save = (x: object) => { try { localStorage.setItem('place', JSON.stringify(x)) } catch { /* private mode */ } }
+const T0 = 946728000000, clock = (lang: Lang, day: number) => new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + day * 864e5)), save = (x: { lat: number; lon: number; name?: string; mine?: boolean }) => { try { localStorage.setItem('place', JSON.stringify(x)) } catch { /* private mode */ } follow(x.lat, x.lon) }
 const cities = () => loadPlaces('earth').then(l => l.filter(p => p[1] === 'cc' || p[1] === 'ci'))
 /** The place used last; else the city that names the time zone of this device, which needs no permission. */
 export async function firstPlace(e: Engine, lang: Lang) {

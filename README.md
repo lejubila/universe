@@ -73,7 +73,8 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 
 **5. Controlli e problemi.**
 - Stato e log: `docker compose -f docker-compose.vps.yml ps` (deve dire `healthy`) e `… logs --tail 50`. Le visite si vedono in `/admin/`.
-- Copia delle statistiche: `docker compose -f docker-compose.vps.yml cp stats:/data/stats.db .`. Non usare `down -v`: cancella il volume con i totali.
+- Copia delle statistiche: `docker compose -f docker-compose.vps.yml cp stats:/data/stats.db .`. Non usare `down -v`: cancella il volume con i totali e con gli avvisi del cielo (`notices.db`), che ogni dispositivo dovrebbe riaccendere.
+- Avvisi del cielo: il container `stats` deve poter uscire su internet (HTTPS) per chiamare i servizi di notifica di Google, Apple, Mozilla e Microsoft. Non c'è nulla da configurare: la chiave si crea da sola al primo avvio.
 - Errore 502/503 da Apache: il container è fermo o la porta del proxy è diversa.
 - Compilazione interrotta con `Killed`: memoria finita. In prova la compilazione riesce con 1 GB; su una VPS più piccola aggiungi swap.
 - Versione vecchia dopo un aggiornamento: spegni la cache del proxy in aaPanel e svuotala; `index.html` non va tenuto in cache.
@@ -110,6 +111,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).
 - `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella>`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.
 - `scripts/offline.mjs <cartella della build> <cartella> [phone]`: uso senza rete; avvia da sé un server, lo spegne, pubblica una versione finta e interrompe uno scaricamento.
+- `scripts/bell.mjs <url> <cartella> [phone]`: avvisi prima degli eventi del cielo, dall'interruttore alla notifica. Serve il servizio di `server/`, come per `stats.mjs`, ma su una rete Docker `--internal` a cui è collegato anche il server di prova: così non chiama davvero i servizi di notifica.
 - `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.
 - `scripts/cities.py`: rigenera l'elenco delle città (`public/names/cities.bin`) dai file GeoNames in `raw/geonames`.
 - `scripts/constellations.py`: rigenera `src/data/figures.ts` (linee delle costellazioni). `scripts/sky.mjs <url> <cartella> [phone]`: prova le costellazioni dalla Terra, di lato e nel tempo. `scripts/night.mjs <url> <cartella> [phone]`: cielo di stasera e puntamento con un telefono simulato.

@@ -1,4 +1,5 @@
-// Installed only on request, for one of two things. Notices: Chrome wakes it now and then, even with the app closed, to compare the version on the site with the one last opened.
+// Installed only on request, for one of three things. Notices: Chrome wakes it now and then, even with the app closed, to compare the version on the site with the one last opened.
+// Notices about the sky: the server rings without a word (server/notices.mjs), and what to say is found in the list the app left on this device (src/notices.ts).
 // Use without network (sw.js?offline): it answers with the copy kept by src/offline.ts when the network does not. With the network, pages always come from the site: an old copy never hides a new version.
 const BOX = 'universe-news', KEY = 'state', KEEP = 'universe-keep', ROOT = self.registration.scope
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
@@ -9,10 +10,18 @@ async function check() {
   await self.registration.showNotification('Universe ' + version, { body: s.lang === 'it' ? 'È uscita una nuova versione. Tocca per aprirla.' : 'A new version is out. Tap to open it.', icon: 'icons/192.png', tag: 'version', lang: s.lang })
   await box.put(KEY, new Response(JSON.stringify({ ...s, told: version })))
 }
+// ---- notices about the sky
+async function bell() {
+  const box = await caches.open('universe-sky'), r = await box.match('list'), l = r ? await r.json() : [], now = Date.now(), due = l.filter(x => !x.told && x.at <= now + 6e4 && x.until > now - 6e4), it = /^it/.test(self.navigator.language)
+  for (const x of due.slice(-3)) await self.registration.showNotification(x.title, { body: x.body, icon: 'icons/192.png', tag: x.link, data: x.link }); if (due.length) { await box.put('list', new Response(JSON.stringify(l.filter(x => x.until > now - 36e5).map(x => due.includes(x) ? { ...x, told: true } : x)))); return }
+  await self.registration.showNotification('Universe', { body: it ? 'Guarda che cosa si vede in cielo nei prossimi giorni.' : 'See what is in the sky over the next few days.', icon: 'icons/192.png', tag: 'sky', data: '?calendar' }) // browsers want something shown at every ring
+  if (!r) { const s = await self.registration.pushManager.getSubscription(); if (s) await s.unsubscribe() } // the list was cleared from this device: no more rings
+}
+self.addEventListener('push', e => e.waitUntil(bell()))
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
 self.addEventListener('periodicsync', e => { if (e.tag === 'version') e.waitUntil(check()) })
-self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l[0] ? l[0].navigate(ROOT).then(c => c && c.focus(), () => l[0].focus()) : self.clients.openWindow(ROOT))) })
+self.addEventListener('notificationclick', e => { const to = ROOT + (e.notification.data || ''); e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l[0] ? l[0].navigate(to).then(c => c && c.focus(), () => l[0].focus()) : self.clients.openWindow(to))) })
 
 // ---- without network
 let kept = null // { cache, local }: the copy in use; local: the page now open came from it, so its other files must too

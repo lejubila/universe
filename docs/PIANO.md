@@ -84,7 +84,8 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Stazione Spaziale in 3D, con scheda e visita dei moduli: fatta nella 0.32.0. Con due racconti: la costruzione (1998-2021) e un giro del mondo in 93 minuti.
    - Interno della Stazione: fatto nella 0.32.0, tutti i diciassette moduli abitabili (Unity, Destiny, Harmony, Columbus, Kibo, Quest, Tranquility, Leonardo, Cupola, Zarya, Zvezda, Nauka, Poisk, Rassvet, Prichal, BEAM, Bishop).
    - Passaggi della Stazione Spaziale: fatti nella 0.32.0. Possibile aggiunta: la stazione cinese Tiangong, con lo stesso calcolo.
-   - Possibili aggiunte: avviso alla vigilia di un evento; immagine della fotocamera dietro le linee mentre si punta; la Luna nello zodiaco.
+   - Avvisi prima di un evento, con notifiche ad app chiusa: fatti nella 0.36.0. **Da provare dal vero** sul sito pubblico, con Android e con un iPhone aggiornato: Google e Apple non si possono provare da qui.
+   - Possibili aggiunte: immagine della fotocamera dietro le linee mentre si punta; la Luna nello zodiaco.
    - Possibili aggiunte: disegni delle figure e costellazioni di altre culture, solo con licenze libere.
 
 ## Da valutare

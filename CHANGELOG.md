@@ -2,6 +2,15 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.36.0] - 2026-12-30
+
+### Added
+- Tell me before: get a notification before an eclipse, a shower of shooting stars, a meeting of the Moon and planets or a high pass of the Space Station, even with the app closed. Choose what you care about in the sky calendar, or in the list of passes. The evening before and an hour before; about ten minutes before for the Station; never between midnight and six.
+- Tapping the notification opens the sky of that very moment.
+- Your place stays on your device: the server only gets the times to notify you at. The privacy page tells the whole story.
+
+On iPhone and iPad notices need iOS 16.4 or later and the app on the Home Screen.
+
 ## [0.35.0] - 2026-12-29
 
 ### Added
