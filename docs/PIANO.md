@@ -38,6 +38,8 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 - **0.34.0:** sonde in viaggio adesso: Europa Clipper, JUICE, BepiColombo e Lucy; "Dov'è adesso", prossime tappe, elenco delle missioni diviso; percorsi di Juno, Parker, Webb, Hayabusa2 e OSIRIS-APEX prolungati; pagina "Dove sono adesso le sonde spaziali".
 - **0.35.0:** Apollo 8 e Apollo 10 tra le missioni reali e tra le navicelle da visitare; 6 foto; pagina "Earthrise"; indirizzo diretto a una tappa. Con queste ci sono tutte le missioni Apollo andate alla Luna.
 
+- **0.40.0:** Apollo 7 e 9, Hubble, MESSENGER, Sojuz TMA-15M e Crew Dragon Demo-2 tra le missioni reali; Sojuz e Dragon visitabili dentro e fuori; 19 foto; pagine "Dentro la Soyuz", "Dentro la Crew Dragon", "Dove si trova Hubble". Ci sono tutte le missioni Apollo con equipaggio.
+
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
@@ -53,6 +55,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
    - Risoluzione: dalla 0.18.0 quella ridotta per fluidità vale solo durante il movimento; da ferma la vista torna piena. Interruttore "Risoluzione automatica" in Impostazioni.
    - Atterrare e camminare resta fuori: sarebbe un progetto a parte.
 2. **Tour guidati.**
+   - Fatto nella 0.40.0: "Mondi a confronto", trenta corpi in fila nella stessa scala. Possibili aggiunte: nebulose e galassie, scelta libera dei corpi da mettere accanto.
    - Fatti nella 0.21.0: Sole, confine dell'universo, Terra, grandi paesaggi, lune di Giove e Saturno, buchi neri. Se ne aggiungono altri in `src/data/tours.ts`, con filmati, voli consigliati o scene commentate.
    - Possibili aggiunte: voce narrante, un indirizzo web per aprire un tour direttamente.
 3. **Foto dal suolo.**
@@ -76,8 +79,8 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 8. **Missioni reali.**
    - Fatte nella 0.25.0: quindici missioni (Voyager 1 e 2, Pioneer 10, Galileo, Cassini, New Horizons, Rosetta, Dawn, Hayabusa2, OSIRIS-REx, Juno, Parker, Webb, Apollo 11 ricostruita, Artemis II), con modelli 3D della NASA, foto, schede tecniche. Se ne aggiungono altre in `scripts/missions.mjs`, `src/data/journeys.ts`, `src/data/craft.ts` e, per il modello, `scripts/craft.mjs`.
    - Sonde in viaggio (Europa Clipper, JUICE, BepiColombo, Lucy): fatte nella 0.34.0. **Da ricontrollare:** scudo di BepiColombo e sua sorte (metà gennaio 2027), rinuncia di JUICE ai sorvoli di Europa (inizio 2027), percorsi in scadenza (`docs/TECNICHE.md`). Possibile seguito: Dinkinesh, Donaldjohanson e i troiani di Lucy come corpi in 3D.
-   - Possibili aggiunte: MESSENGER, Hubble, Apollo 7 e 9 (attorno alla Terra); il rover e il telescopio sul posto.
-   - Interni delle navicelle Apollo (modulo di comando e modulo lunare) e di Orion: fatti nella 0.33.0, con le parti viste da fuori. Possibili aggiunte: differenze tra le missioni (auto lunare, scorte), Sojuz e Crew Dragon se si trovano fonti e licenze.
+   - MESSENGER, Hubble, Apollo 7 e 9: fatti nella 0.40.0. **Da ricontrollare:** il futuro di Hubble (richiesta NASA 80GSFC27RFIHSTS, risposte entro il 30 novembre 2026) e la sua orbita, una volta l'anno. Possibile aggiunta: passaggi di Hubble nel cielo; il rover e il telescopio sul posto.
+   - Interni delle navicelle Apollo (modulo di comando e modulo lunare) e di Orion: fatti nella 0.33.0, con le parti viste da fuori. Sojuz e Crew Dragon: fatte nella 0.40.0. Possibili aggiunte: differenze tra le missioni (auto lunare, scorte), Shenzhou, Starliner.
 9. **Costellazioni.**
    - Fatte nella 0.26.0: 88 figure dalla Terra, di lato e nel tempo, zodiaco con il percorso del Sole, confini ufficiali, tour del cielo, cielo di stasera con luogo e ora, puntamento con bussola e giroscopio, calendario del cielo (0.27.0), schede, ricerca, linee sempre accese a scelta.
    - "Aggiungi al calendario" per gli eventi (file .ics): fatto nella 0.29.0.

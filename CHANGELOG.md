@@ -2,6 +2,19 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.40.0] - 2026-12-31
+
+### Added
+- A new guided tour, "Worlds compared": thirty bodies side by side to the same scale, from a 490-metre asteroid to the black hole TON 618, past planets, the Sun and the largest stars. Drag to slide along the row, pinch to widen the view, tap a name to go to it.
+- Six new journeys among the real missions: Apollo 7 and Apollo 9, the first flights of the Apollo ships with people, so that every crewed Apollo mission is now here; the Hubble Space Telescope, from its faulty mirror to the last repair by the Shuttle and its uncertain future; MESSENGER, the first probe to orbit Mercury; Soyuz TMA-15M, with Samantha Cristoforetti; and Crew Dragon Demo-2, SpaceX's first flight with people. Watch the Soyuz and Dragon dock with the Space Station.
+- Go inside the Soyuz (the bell with its three seats and the round room) and inside Crew Dragon (touch displays, seats, the toilet in the ceiling), and look at their parts from outside. The ships of Apollo 7 and Apollo 9 can be visited too.
+- "Where it is now" for Hubble, on its orbit round the Earth.
+- 19 photographs by NASA.
+
+### Changed
+- Beside ships that fly round the Earth, the panel shows their height and their speed round it.
+- On computers without a separate graphics card, missions, visits to ships and stations and their rooms run much more smoothly at medium and high quality: the background is lighter while it moves, the ship stays sharp, and a pause brings back every detail.
+
 ## [0.39.0] - 2026-12-31
 
 ### Added

@@ -8,7 +8,7 @@ await pg.goto(url + '/?lang=it&q=low'); await pg.waitForFunction(() => window.__
 await pg.evaluate(() => { const e = window.__universe; e.adaptive = false; e.loop = () => {}; const r = e.composer.render.bind(e.composer); e.composer.render = () => {}; window.run = n => { for (let i = 0; i < n; i++) e.tick(.05) }; window.draw = async () => { for (let i = 0; i < 40; i++) { e.composer.render = () => {}; e.tick(.001); await new Promise(f => setTimeout(f, 25)) } e.composer.render = r; e.tick(.001); e.composer.render = () => {} } })
 const st = () => pg.evaluate(() => { const e = window.__universe, v = e.view, b = e.bodies.get(v.focus); return { tour: v.tour && { id: v.tour.id, i: v.tour.i, n: v.tour.ch.length, f: v.tour.f, done: v.tour.done, paused: v.tour.paused, name: v.tour.ch[v.tour.i].name.it }, focus: v.focus, gyr: +(v.day / 365.25e9).toFixed(3), gone: v.gone, px: Math.round(b.px), trans: !!e.trans } })
 await pg.click('.tourbtn'); await pg.waitForSelector('.tour'); await pg.screenshot({ path: `${out}/tour_list${phone ? '_ph' : ''}.png` }); const names = await pg.locator('.tour b').allTextContents(); console.log(names.join(' | ')); await pg.click('.tours header button')
-const ids = ['sun', 'edge', 'earth', 'small', 'lands', 'moons', 'holes', 'sky']
+const ids = ['sizes', 'sun', 'edge', 'earth', 'small', 'lands', 'moons', 'holes', 'sky']
 for (const [k, id] of ids.entries()) { if (only && !only.includes(id)) continue
   await pg.click('.tourbtn'); await pg.locator('.tour').nth(k).click(); let last = -1, T = 0, s
   for (; T < 420; T += 1) { s = await st(); if (!s.tour) { problems.push(id + ' ended by itself at ' + last); break } if (s.tour.done) break

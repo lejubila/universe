@@ -28,6 +28,6 @@ function clashes(meshes: THREE.Mesh[], eyes: number[][]) {
 const eyes = (l: { stop: number[]; spots: { from: number[] }[] }[]) => l.flatMap(r => [r.stop, ...r.spots.map(s => s.from)]), named = (i: Inside) => i.group.children.filter(o => o.name) as THREE.Mesh[]
 describe('no two surfaces at the same place', () => {
   it('in Tiangong', () => { expect(clashes(named(new Inside(undefined, palace())), eyes(roomsOf('css')))).toEqual([]) }, 120000)
-  for (const id of ['apollo11', 'apollo13', 'artemis2']) it('in the ship of ' + id, () => { for (const m of named(new Inside(kit(id)))) { const r = roomsOf(id).filter(r => r.id === m.name); if (r.length) expect(clashes([m], eyes(r)), m.name).toEqual([]) } }, 120000)
+  for (const id of ['apollo11', 'apollo13', 'artemis2', 'soyuz', 'dragon']) it('in the ship of ' + id, () => { for (const m of named(new Inside(kit(id)))) { const r = roomsOf(id).filter(r => r.id === m.name); if (r.length) expect(clashes([m], eyes(r)), m.name).toEqual([]) } }, 120000)
   it('in the Space Station', () => { expect(clashes(named(new Inside()), eyes(roomsOf('iss')))).toEqual([]) }, 120000)
 })

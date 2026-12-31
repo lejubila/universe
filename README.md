@@ -5,7 +5,7 @@ Explore the universe in 3D in your browser: planets, stars, galaxies, real space
 **Open it: https://universe.4allis.it**
 
 - Fly from the Earth to the edge of the observable universe, and move time by billions of years.
-- Ride beside real probes on their true paths, and go inside the International Space Station, the Apollo ships and Orion.
+- Ride beside real probes on their true paths, and go inside the International Space Station, the Apollo ships, Orion, the Soyuz and Crew Dragon.
 - See the constellations, the planets and the Station's passes above your own town.
 
 Built with TypeScript, Three.js and React. What is measured and what is imagined is always said, in the app and in [docs/TECNICHE.md](docs/TECNICHE.md). The code is under the [AGPL-3.0](LICENSE), the texts under CC BY-SA 4.0, material by others under its own terms: see [LICENSES.md](LICENSES.md). To take part, read [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -105,7 +105,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/flow.mjs <url> <cartella> [missioni]`: allunaggi e decolli Apollo, fotogramma per fotogramma: il suolo deve scorrere piano, senza salti di posizione, di quota o di inquadratura.
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 8 e 10–17, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
 - `scripts/almanac.mjs <url> <cartella> [phone]`: calendario del cielo ed eclissi, in una data finta.
-- `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D. `scripts/inside.mjs <url> <cartella> [phone]`: il suo interno, stanza per stanza; `scripts/palace.mjs`, stessi argomenti, quello di Tiangong. `scripts/cabins.mjs <url> <cartella> [phone|pc] [missioni]`: le navicelle Apollo e Orion, dentro e fuori.
+- `scripts/stationmodel.mjs`: rifà `public/craft/iss.glb` dal modello NASA. `scripts/iss.mjs <url> <cartella> [phone]`: la Stazione in 3D. `scripts/inside.mjs <url> <cartella> [phone]`: il suo interno, stanza per stanza; `scripts/palace.mjs`, stessi argomenti, quello di Tiangong. `scripts/cabins.mjs <url> <cartella> [phone|pc] [missioni]`: le navicelle Apollo, Orion, Sojuz e Crew Dragon, dentro e fuori.
 - `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale e di Tiangong, con orbite e una data finte. `scripts/tiangong.mjs <url> <cartella> [phone]`: Tiangong in 3D, le sue parti e il suo racconto.
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).

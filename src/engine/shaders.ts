@@ -231,7 +231,8 @@ uniform float uTop; varying vec3 vO; void main(){ vO=position*uTop*1.003; gl_Pos
  #include <logdepthbuf_vertex>
 }`
 /** Single scattering, marched in the body's own unit-sphere space. */
-export const atmoFrag = LF + `
+export const STEPS_NOW = { value: 99 }
+export const atmoFrag = LF + `uniform float uSteps; 
 uniform vec3 uCam,uSunO,uRay,uMie,uSunCol; uniform float uTop,uH,uG,uPow,uFade,uDust,uIn,uFloor; uniform vec3 uAmb; varying vec3 vO;
 #ifdef CLOUDS
 uniform sampler2D tMask; uniform vec4 uMask; uniform sampler2D uClouds; uniform float uTime,uOff,uCloudR;
@@ -247,9 +248,9 @@ void main(){
  vec2 s=hit(vO,d,min(1.,length(uCam)*.99999)); bool gr=s.y>s.x&&s.x>a.x; if(gr)a.y=min(a.y,s.x); if(a.y<=a.x)discard;
  if(length(uCam)<uTop){ vec2 f=hit(vO,d,uFloor); if(f.y>f.x&&f.x>a.x)discard; } // from inside, a ray that reaches below the lowest ground ends on the terrain, which hides the shell: skip the march // a camera in a valley below the reference sphere still sees the horizon
  vec3 mie=uMie*uDust; // seen from the ground the dust is thicker than the limb from orbit suggests
- float dt=(a.y-a.x)/float(STEPS),od=0.; vec3 R=vec3(0.),M=vec3(0.),ext=uRay+mix(mie,vec3(dot(mie,vec3(.3333))),uIn)*1.1; // from the ground, grey dust dimming: no blue band on the horizon
+ float dt=(a.y-a.x)/min(float(STEPS),uSteps),od=0.; vec3 R=vec3(0.),M=vec3(0.),ext=uRay+mix(mie,vec3(dot(mie,vec3(.3333))),uIn)*1.1; // from the ground, grey dust dimming: no blue band on the horizon
  float j=.5+.35*(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5);
- for(int i=0;i<STEPS;i++){ vec3 p=vO+d*(a.x+dt*(float(i)+j)); float h=max(0.,length(p)-1.),q=exp(-h/uH)*dt;  od+=q;
+ for(int i=0;i<STEPS;i++){ if(float(i)>=uSteps)break; vec3 p=vO+d*(a.x+dt*(float(i)+j)); float h=max(0.,length(p)-1.),q=exp(-h/uH)*dt;  od+=q;
   float b=dot(p,uSunO),m=length(p-uSunO*b); float lit=b>0.?1.:smoothstep(1.-uH*1.5,1.+uH*2.,m); if(lit<=0.)continue;
   vec3 T=exp(-ext*(od+opt(p,uSunO)))*lit*q; R+=T; M+=T; }
  float mu=dot(d,uSunO),g=uG; float pr=.0597*(1.+mu*mu),pm=.1194*(1.-g*g)*(1.+mu*mu)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));

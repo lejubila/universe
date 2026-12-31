@@ -2,6 +2,7 @@ import { seen } from './borders'
 import { altAz, standing, toSky } from './horizon'
 import type { SkyEvent } from './events'
 import { rotation } from './ephemeris'
+import { fromEquator, hostPos, isRound, roundPos } from './rounds'
 import { V3, add, clamp, cross, dot, len, mul, norm, sub } from './units'
 /** The space stations from a point of the ground: the International one and the Chinese Tiangong. Their orbits come from fresh tracking data (src/station.ts); here they are carried forward in time. */
 const D = Math.PI / 180, T0 = 946728000000, TAU = 2 * Math.PI
@@ -85,14 +86,16 @@ export const LIFE: Record<Craft, [number, number]> = { iss: [BORN, GONE], css: [
 /** Is its place known that day? */
 export const known = (day: number, c: Craft = 'iss') => !!fresh[c] && Math.abs(day - fresh[c].day) < 14 || Math.abs(day - epochOf(TYPICAL[c])) < 3.5
 /** Kilometres from Earth's centre in the app's axes, carried by the same turning Earth the app draws; null when it is not there. */
-export function stationPos(day: number, c: Craft = 'iss'): V3 | null {
-  if (day < LIFE[c][0] || day > LIFE[c][1]) return null; const f = fresh[c], r = (f && Math.abs(day - f.day) < 14 ? f.at : usual[c] ??= orbit(TYPICAL[c]))(day), h = (280.46061837 + 360.98564736629 * day) * D, k = Math.cos(h), s = Math.sin(h), P = rotation('earth', day), E = cross(P.north, P.prime)
-  return add(add(mul(P.prime, r[0] * k + r[1] * s), E, r[1] * k - r[0] * s), P.north, r[2])
+export function stationPos(day: number, c: Craft | string = 'iss'): V3 | null {
+  if (isRound(c)) return roundPos(c, day); if (!(c in CRAFTS)) return null; return craftPos(day, c as Craft)
+}
+function craftPos(day: number, c: Craft): V3 | null {
+  const guest = c === 'iss' ? hostPos(day) : null; if (guest) return guest; if (day < LIFE[c][0] || day > LIFE[c][1]) return null; const f = fresh[c], r = (f && Math.abs(day - f.day) < 14 ? f.at : usual[c] ??= orbit(TYPICAL[c]))(day); return fromEquator(r, day)
 }
 /** The first minute after a moment from which the station flies for a while over a well-lit side of the Earth. sun: direction of the Sun. */
-export function sunlit(from: number, sun: (day: number) => V3, span = 10 / 1440, c: Craft = 'iss') { const up = (t: number) => { const p = stationPos(t, c); return p ? dot(norm(p), sun(t)) : -1 }; for (let i = 0; i < 200; i++) { const t = from + i / 1440; if (up(t) > .45 && up(t + span) > .45) return t } return from }
+export function sunlit(from: number, sun: (day: number) => V3, span = 10 / 1440, c: Craft | string = 'iss') { const up = (t: number) => { const p = stationPos(t, c); return p ? dot(norm(p), sun(t)) : -1 }; for (let i = 0; i < 200; i++) { const t = from + i / 1440; if (up(t) > .45 && up(t + span) > .45) return t } return from }
 /** How it is turned: up is away from Earth, ahead is the way it flies, left completes them. */
-export function stance(day: number, c: Craft = 'iss'): { left: V3; up: V3; ahead: V3 } | null { const h = 2 / 86400, p = stationPos(day, c), a = stationPos(day - h, c), b = stationPos(day + h, c); if (!p || !a || !b) return null; const up = norm(p), v = sub(b, a), ahead = norm(sub(v, mul(up, dot(v, up)))); return { up, ahead, left: cross(up, ahead) } }
+export function stance(day: number, c: Craft | string = 'iss'): { left: V3; up: V3; ahead: V3 } | null { const h = 2 / 86400, p = stationPos(day, c), a = stationPos(day - h, c), b = stationPos(day + h, c); if (!p || !a || !b) return null; const up = norm(p), v = sub(b, a), ahead = norm(sub(v, mul(up, dot(v, up)))); return { up, ahead, left: cross(up, ahead) } }
 /** Height, speed round the Earth, the point below, and the share of sunlight on it. sun: direction of the Sun. */
-export function stationNow(day: number, sun: V3, c: Craft = 'iss') { const p = stationPos(day, c), a = stationPos(day - 1 / 86400, c), b = stationPos(day + 1 / 86400, c); if (!p || !a || !b) return null; const { north, prime } = rotation('earth', day), u = norm(p), lat = Math.asin(dot(u, north)), along = -dot(p, sun), off = Math.sqrt(Math.max(0, dot(p, p) - along * along)), w = along * RSUN / AU
-  return { km: len(p) - (6378.137 - 21.385 * Math.sin(lat) ** 2), v: len(sub(b, a)) / 2, lat: lat / D, lon: Math.atan2(dot(u, cross(north, prime)), dot(u, prime)) / D, lit: along <= 0 ? 1 : clamp((off - RE + w) / (2 * w), 0, 1), known: known(day, c) } }
+export function stationNow(day: number, sun: V3, c: Craft | string = 'iss') { const p = stationPos(day, c), a = stationPos(day - 1 / 86400, c), b = stationPos(day + 1 / 86400, c); if (!p || !a || !b) return null; const { north, prime } = rotation('earth', day), u = norm(p), lat = Math.asin(dot(u, north)), along = -dot(p, sun), off = Math.sqrt(Math.max(0, dot(p, p) - along * along)), w = along * RSUN / AU
+  return { km: len(p) - (6378.137 - 21.385 * Math.sin(lat) ** 2), v: len(sub(b, a)) / 2, lat: lat / D, lon: Math.atan2(dot(u, cross(north, prime)), dot(u, prime)) / D, lit: along <= 0 ? 1 : clamp((off - RE + w) / (2 * w), 0, 1), known: c in CRAFTS && known(day, c as Craft) } }

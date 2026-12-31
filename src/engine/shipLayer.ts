@@ -12,6 +12,8 @@ export class ShipOutput extends OutputPass {
   private rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); private old = new THREE.Color(); on = false; /** Given up: this device cannot afford the layer. */ off = false; k = 1; samples = 4; private W = 4; private Hh = 4; private ball = new THREE.Sphere(); private sub: THREE.PerspectiveCamera = new THREE.PerspectiveCamera()
   /** The hull is on this layer only, not in the main picture: the glow there belongs to what lies behind it. */
   alone = false
+  /** Edges smoothed less: a phone with the whole Station in front. */
+  few = false
   /** Hull to frame (null = whole screen, as from the cabin). */
   hull: { o: THREE.Object3D; r: number; /** Goes through points that hold the whole hull: a closer frame than the ball. */ corners?: (f: (v: THREE.Vector3) => void) => void } | null = null
   constructor(private scene: THREE.Scene, private cam: THREE.PerspectiveCamera, private bloom: () => THREE.Texture) {
@@ -53,7 +55,7 @@ export class ShipOutput extends OutputPass {
   /** One step cheaper; false when there is nothing left to give. */
   ease() { if (this.samples > 2) this.samples = 2; else if (this.k > .72) this.k = Math.max(.7, this.k * .85); else if (!this.off) this.off = true; else return false; return true }
   private layer(r: THREE.WebGLRenderer) {
-    const u = this.uniforms as Record<string, THREE.IUniform>, [x, y, bw, bh] = this.box(), n = this.hull ? this.samples : Math.min(2, this.samples), t = this.rt; if (t.samples !== n) { t.samples = n; t.dispose() } if (this.hull?.corners) this.room(bw, bh); else if (bw > t.width || bh > t.height || bw * bh < t.width * t.height * .6 || !this.hull) t.setSize(bw, bh)
+    const u = this.uniforms as Record<string, THREE.IUniform>, [x, y, bw, bh] = this.box(), n = this.hull && !this.few ? this.samples : Math.min(2, this.samples), t = this.rt; if (t.samples !== n) { t.samples = n; t.dispose() } if (this.hull?.corners) this.room(bw, bh); else if (bw > t.width || bh > t.height || bw * bh < t.width * t.height * .6 || !this.hull) t.setSize(bw, bh)
     // the buffer may be larger than needed: widen the box to fill it
     const w2 = t.width, h2 = t.height, x2 = Math.max(0, Math.min(this.W - w2, x)), y2 = Math.max(0, Math.min(this.Hh - h2, y)), k = this.sub, P = this.cam.projectionMatrix.elements, sx = this.W / w2, sy = this.Hh / h2, ox = (2 * x2 + w2) / this.W - 1, oy = 1 - (2 * y2 + h2) / this.Hh
     k.copy(this.cam, false); k.matrixAutoUpdate = k.matrixWorldAutoUpdate = false; k.matrixWorld.copy(this.cam.matrixWorld); k.matrixWorldInverse.copy(this.cam.matrixWorldInverse); const E = k.projectionMatrix.copy(this.cam.projectionMatrix).elements; E[0] = P[0] * sx; E[8] = (P[8] + ox) * sx; E[5] = P[5] * sy; E[9] = (P[9] + oy) * sy; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); k.layers.set(SHIP)
