@@ -2,6 +2,14 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.39.0] - 2026-12-31
+
+### Added
+- Go inside Tiangong, China's space station: the control room with its galley, the narrow sleeping area with berths, toilet and treadmill, the round hub with five doors, the Wentian and Mengtian laboratories, and the airlock with the spacesuits. Tap a hatch to float on, or an object to read what it is for, with some real photographs. Open it from Tiangong's card or from one of its parts.
+
+### Fixed
+- Inside the International Space Station some panels no longer flicker as you move, for example around the passages near Zarya and Zvezda.
+
 ## [0.38.0] - 2026-12-30
 
 ### Added

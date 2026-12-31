@@ -28,6 +28,7 @@ Nothing here changes these terms. If you reuse the material, follow them. The fi
 | Photographs by ESA/Hubble, ESA/Webb and ESO | `public/photos/` | [ESA/Hubble](https://esahubble.org/copyright/), [ESA/Webb](https://esawebb.org/copyright/), [ESO](https://www.eso.org/public/copyright/) | CC BY 4.0 |
 | NavCam photographs of comet 67P | `public/photos/67p*` | ESA/Rosetta/NavCam | CC BY-SA 3.0 IGO |
 | Photographs by JUICE and BepiColombo | `public/photos/juice*`, `bepi*` | [ESA/Juice/JMC](https://www.esa.int/media/juice-images-earth-during-earth-flyby) (one processed by S. Schmauß), [ESA/BepiColombo/MTM](https://www.esa.int/media/mercury-s-sunlit-north-viewed-by-m-cam-1) | CC BY-SA 3.0 IGO |
+| Photographs of the inside of Tiangong | `public/photos/tgwentian*`, `tgcrews*`, `tgrack*` | China Manned Space Engineering Office; Wang Xiang, Zhang Qiao, Wang Wei, [The China Space Station, 2023](https://doi.org/10.34133/space.0035), from Wikimedia Commons | CC BY 4.0 |
 | The Great Red Spot | `public/photos/` | Kevin M. Gill, NASA/JPL-Caltech/SwRI/MSSS | CC BY 2.0 |
 | Photographs of Ryugu; path of Hayabusa2 | `public/photos/`, `public/missions/hayabusa2.bin` | [ISAS/JAXA, DARTS](https://doi.org/10.17597/isas.darts/hyb2-00200) | CC BY 4.0 |
 | Stars | `public/stars.bin`, `stars2.bin`, `stars.json` | [HYG Database](https://github.com/astronexus/HYG-Database), David Nash | CC BY-SA 4.0 |
@@ -39,6 +40,8 @@ Author, licence and original page of each photograph are in `src/data/missions.t
 ### Public domain, or generally free of copyright
 
 NASA, JPL, USGS and NOAA images, 3D models and data: the other maps, `public/tiles/`, `public/dem/`, `public/ground/`, the other photographs, `public/craft/`, most of `public/missions/`, the place names in `public/names/`, the World Magnetic Model; [Natural Earth](https://www.naturalearthdata.com). Please name the source. [NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/) does not allow its material to suggest that it endorses a product, does not license its logos, and warns that commercial use of pictures of recognisable people may need their permission.
+
+The photographs `public/photos/tgconsole*`, `tgmedic*` and `tgkitchen*` (a full-size model of Tianhe in the National Museum of China) are by Shujianyang, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), from Wikimedia Commons.
 
 ### Scientific data without an explicit licence that we could find
 

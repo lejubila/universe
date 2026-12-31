@@ -67,12 +67,12 @@ export const ROOMS: Room[] = [
     s('dump', [11, -.5, .1], [10.1, .3, 0], l('Il sacco dei rifiuti', 'The rubbish bag'), l('Il 2 luglio 2022 da qui partì un sacco con 78 chili di rifiuti: imballaggi, vestiti sporchi, materiale d’ufficio. Bruciò rientrando nell’atmosfera.', 'On 2 July 2022 a bag with 78 kilograms of rubbish left from here: packaging, dirty clothes, office supplies. It burned up falling back into the atmosphere.'), 'insdump') ] } ]
 export const roomOf = (id: string, l: Room[] = ROOMS) => l.find(r => r.id === id)
 /** Rooms one can float to from here. */
-export const doors = (id: string) => ROOMS.filter(r => r.by === id || roomOf(id)?.by === r.id)
+export const doors = (id: string, l: Room[] = ROOMS) => l.filter(r => r.by === id || roomOf(id, l)?.by === r.id)
 /** Points to pass from one room to another, the arrival included. */
-export function route(from: string, to: string): V[] {
-  const up = (id: string) => { const o: Room[] = []; for (let r = roomOf(id); r; r = r.by ? roomOf(r.by) : undefined) o.push(r); return o }, a = up(from), b = up(to), top = a.find(r => b.includes(r))!, out: V[] = []
-  for (const r of a.slice(0, a.indexOf(top))) { out.push(...[...r.way].reverse()); const n = roomOf(r.by!)!; if (n !== top || b.indexOf(top) === 0) out.push(n.stop) }
-  for (const r of b.slice(0, b.indexOf(top)).reverse()) out.push(...r.way, r.stop); const all = out.length ? out : [roomOf(to)!.stop], far = (p: V, q: V) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) /* no detour to the middle of a room one only crosses */; let was = roomOf(from)!.stop; return all.filter((p, i) => { const next = all[i + 1], ok = !next || far(was, next) >= far(was, p) - .01 || far(p, next) < .01; if (ok) was = p; return ok })
+export function route(from: string, to: string, l: Room[] = ROOMS): V[] {
+  const up = (id: string) => { const o: Room[] = []; for (let r = roomOf(id, l); r; r = r.by ? roomOf(r.by, l) : undefined) o.push(r); return o }, a = up(from), b = up(to), top = a.find(r => b.includes(r))!, out: V[] = []
+  for (const r of a.slice(0, a.indexOf(top))) { out.push(...[...r.way].reverse()); const n = roomOf(r.by!, l)!; if (n !== top || b.indexOf(top) === 0) out.push(n.stop) }
+  for (const r of b.slice(0, b.indexOf(top)).reverse()) out.push(...r.way, r.stop); const all = out.length ? out : [roomOf(to, l)!.stop], far = (p: V, q: V) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) /* no detour to the middle of a room one only crosses */; let was = roomOf(from, l)!.stop; return all.filter((p, i) => { const next = all[i + 1], ok = !next || far(was, next) >= far(was, p) - .01 || far(p, next) < .01; if (ok) was = p; return ok })
 }
 /** The room a point is in: its own space first, then the passages. */
 export function roomAt(p: V, l: Room[] = ROOMS): string { const d = (b: [V, V]) => Math.hypot(...p.map((x, i) => Math.max(b[0][i] - x, 0, x - b[1][i]))); let best = '', k = 1e9; for (const r of l) { r.box.forEach((b, i) => { const x = d(b) + (i < r.box.length - 1 && r.id !== 'zvezda' ? .001 : 0); if (x < k - 1e-9) { k = x; best = r.id } }) } return best }
