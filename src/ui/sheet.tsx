@@ -8,16 +8,16 @@ const sizes: Record<Which, Size> = { card: 'normal', film: 'normal' }, subs = ne
 export const setSize = (k: Which, x: Size) => { if (sizes[k] === x) return; sizes[k] = x; subs.forEach(f => f()) }
 export const useSize = (k: Which) => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => sizes[k])
 export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
-const Tool = ({ d, name, on, cls = '', off }: { d: string; name: string; on: () => void; cls?: string; off?: boolean }) => <button className={'btn icon ' + cls} title={name} aria-label={name} disabled={off} onClick={on}><Icon d={d} /></button>
+const Tool = ({ d, name, on, cls = '', off, press }: { d: string; name: string; on: () => void; cls?: string; off?: boolean; /** a switch, and whether it is on */ press?: boolean }) => <button className={'btn icon ' + cls} title={name} aria-label={name} aria-pressed={press} disabled={off} onClick={on}><Icon d={d} /></button>
 /** While a card fills the screen, going back and Escape bring it to its usual size; once gone, the next one starts as usual. */
 export function useFull(k: Which) {
   const size = useSize(k), full = size === 'full'; useStep(full, () => setSize(k, 'normal')); useEffect(() => () => setSize(k, 'normal'), [k])
   useEffect(() => { if (!full) return; const f = (e: KeyboardEvent) => { if (e.key !== 'Escape' || document.querySelector('.pano:not(.guided),dialog[open]')) return; e.stopImmediatePropagation(); setSize(k, 'normal') }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true) }, [full, k]); return size
 }
 /** The two buttons of every card: fill the screen (and back), hide. */
-export function Sizes({ k, lang, hide, name }: { k: Which; lang: Lang; hide?: () => void; /** what hiding is called, when not simply that */ name?: string }) {
+export function Sizes({ k, lang, hide, name, voice }: { /** the switch of the reading aloud */ voice?: { on: boolean; set: (x: boolean) => void }; k: Which; lang: Lang; hide?: () => void; /** what hiding is called, when not simply that */ name?: string }) {
   const full = useSize(k) === 'full'
-  return <span className="sizes"><Tool d={full ? 'M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5' : 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'} name={t(lang, full ? 'fullEnd' : 'full')} on={() => setSize(k, full ? 'normal' : 'full')} /><Tool d="M6 12h12" cls="hide" name={name ?? t(lang, 'hideInfo')} on={hide ?? (() => setSize(k, 'bar'))} /></span>
+  return <span className="sizes">{voice && <Tool d={voice.on ? 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11' : 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5'} cls="voice" name={t(lang, 'voice')} press={voice.on} on={() => voice.set(!voice.on)} />}<Tool d={full ? 'M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5' : 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'} name={t(lang, full ? 'fullEnd' : 'full')} on={() => setSize(k, full ? 'normal' : 'full')} /><Tool d="M6 12h12" cls="hide" name={name ?? t(lang, 'hideInfo')} on={hide ?? (() => setSize(k, 'bar'))} /></span>
 }
 /** A card beside the scene. Filling the screen it goes back to its usual size as soon as something is chosen that shows in the scene; photographs, tabs and whatever is marked data-stay leave it as it is. */
 export function Sheet({ cls = '', children, live }: { cls?: string; children: ReactNode; live?: boolean }) {

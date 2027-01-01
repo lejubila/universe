@@ -51,6 +51,10 @@ Please cite the source, and check before a commercial use: [2MASS Redshift Surve
 
 The orbit of the Space Station is downloaded from [ARISS](https://live.ariss.org), [CelesTrak](https://celestrak.org/usage-policy.php) and [Where the ISS at](https://wheretheiss.at/w/developer), each with its own rules of use. That of the Chinese station Tiangong comes from CelesTrak: this site's own service asks for it once every few hours and passes it on to the visitors.
 
+### Narration
+
+The recordings in `public/voice/` were made by us with two speech models. Italian: [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai, CC BY 4.0, voice `giovanni`, from a recording of [Mozilla Common Voice](https://commonvoice.mozilla.org), CC0. English: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, Apache 2.0, voice `am_michael`. They read the app's own texts; neither the models nor their code are part of the app.
+
 ### Libraries
 
 Three.js, React and Astronomy Engine: MIT. Archivo typeface: SIL Open Font License 1.1. The tools used only to build the app are listed in `package-lock.json` with their licences.

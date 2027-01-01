@@ -39,6 +39,7 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 - **0.35.0:** Apollo 8 e Apollo 10 tra le missioni reali e tra le navicelle da visitare; 6 foto; pagina "Earthrise"; indirizzo diretto a una tappa. Con queste ci sono tutte le missioni Apollo andate alla Luna.
 
 - **0.40.0:** Apollo 7 e 9, Hubble, MESSENGER, Sojuz TMA-15M e Crew Dragon Demo-2 tra le missioni reali; Sojuz e Dragon visitabili dentro e fuori; 19 foto; pagine "Dentro la Soyuz", "Dentro la Crew Dragon", "Dove si trova Hubble". Ci sono tutte le missioni Apollo con equipaggio.
+- **0.41.0:** telescopio Nancy Grace Roman tra le missioni reali, con dove si trova adesso, modello 3D e tre delle sue prime foto; voce narrante registrata per i tour guidati e per tutte le missioni reali, in italiano e in inglese, spenta all'inizio.
 
 ## Prossimi passi
 
@@ -57,7 +58,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 2. **Tour guidati.**
    - Fatto nella 0.40.0: "Mondi a confronto", trenta corpi in fila nella stessa scala. Possibili aggiunte: nebulose e galassie, scelta libera dei corpi da mettere accanto.
    - Fatti nella 0.21.0: Sole, confine dell'universo, Terra, grandi paesaggi, lune di Giove e Saturno, buchi neri. Se ne aggiungono altri in `src/data/tours.ts`, con filmati, voli consigliati o scene commentate.
-   - Possibili aggiunte: voce narrante, un indirizzo web per aprire un tour direttamente.
+   - Fatta nella 0.41.0: voce narrante. Possibili aggiunte: la voce anche nei filmati di nascita e fine.
 3. **Foto dal suolo.**
    - Fatte nella 0.21.0: 18 panorami di Luna e Marte (8 MB) da `src/data/ground.ts`. Se ne aggiungono altri in `scripts/ground.mjs`.
    - Possibili aggiunte: missioni cinesi e Venere (Venera, scartata nella 0.23.0 perché la licenza è incerta), solo se si trovano immagini con una licenza chiara.

@@ -33,13 +33,18 @@ async function copyOf(c, path) {
   const r = await c.match(ROOT + path, { ignoreVary: true }); if (r) return r; const m = /^textures\/(.+)_(8|4)k\.webp$/.exec(path); if (!m) return undefined
   return m[2] === '8' && await c.match(`${ROOT}textures/${m[1]}_4k.webp`) || c.match(`${ROOT}textures/${m[1]}_2k.webp`)
 }
+/** Safari asks for sound a piece at a time, and wants a piece back. */
+async function piece(req, r) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || ''); if (!m || !r || r.status !== 200) return r; const b = await r.blob(), a = +m[1], z = m[2] ? Math.min(+m[2], b.size - 1) : b.size - 1; if (a > z) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${b.size}` } })
+  return new Response(b.slice(a, z + 1), { status: 206, headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': z + 1 - a, 'Content-Range': `bytes ${a}-${z}/${b.size}`, 'Accept-Ranges': 'bytes' } })
+}
 async function serve(req, path) {
   const s = await load(); if (!s) return fetch(req); const c = await caches.open(s.cache)
   if (req.mode === 'navigate') { if (/^(it|en)\/(index\.html)?$/.test(path)) return fetch(req).catch(() => Response.redirect(ROOT)); if (path && path !== 'index.html') return fetch(req)
     if (self.navigator.onLine !== false) try { const r = await within(fetch(req), 6000); if (r.ok) { await setLocal(s, false); return r } } catch (e) { /* no network, or too slow: the copy */ }
     const r = await c.match(ROOT + 'index.html', { ignoreVary: true }); if (!r) return fetch(req); await setLocal(s, true); return r }
-  if (path.startsWith('assets/') || s.local) return await copyOf(c, path) || fetch(req) // the names of the program's files change with their content
-  try { return await fetch(req) } catch (e) { const r = await copyOf(c, path); if (r) return r; throw e }
+  if (path.startsWith('assets/') || s.local) return await piece(req, await copyOf(c, path)) || fetch(req) // the names of the program's files change with their content
+  try { return await fetch(req) } catch (e) { const r = await piece(req, await copyOf(c, path)); if (r) return r; throw e }
 }
 if (self.location.search === '?offline') {
   self.addEventListener('message', e => { if (e.data === 'copy') kept = null })

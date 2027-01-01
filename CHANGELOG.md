@@ -2,6 +2,16 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.41.0] - 2027-01-01
+
+### Added
+- The Nancy Grace Roman Space Telescope among the real missions: its launch in August 2026, the hundred-day trip and its orbit beside Webb, with a 3D model and where it is now.
+- Three of Roman's first pictures: the whole Orion Nebula, a bubble in the Carina Nebula and 300 million stars at the heart of the Milky Way.
+- Narration for the guided tours and for every real space mission, in Italian and English: press the loudspeaker in their panel, or tick the box in the list of tours or missions. It is off at first and the app remembers your choice; every chapter, title included, is read to the end before the next one starts. The voice is synthetic. The copy for use without network holds the narration of the tours; that of the missions needs the network.
+
+### Changed
+- Inside the ships and the space stations the view turns more smoothly when a window is in sight, above all in Columbia and Eagle on phones. The guide lines of the orbits are no longer drawn outside the windows.
+
 ## [0.40.0] - 2026-12-31
 
 ### Added

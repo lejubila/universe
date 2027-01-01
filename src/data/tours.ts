@@ -1,3 +1,4 @@
+import { told, voiceSecs } from './voice'
 import { BODIES, type L } from './bodies'
 import { EVENTS } from './deep'
 import { FLIGHTS } from './flights'
@@ -129,6 +130,8 @@ export const TOURS: Tour[] = [
 
 /** The part of a film a stop asks for; the cut closes where the next chapter would have started. */
 export function cutStory(s: Story, from = 0, to = s.steps.length): Story { return { ...s, steps: s.steps.slice(from, to), end: s.steps[to] ?? s.end } }
+/** A film whose chapters last at least as long as their reading aloud, with a breath after it. */
+export const spoken = (s: Story, lang: 'it' | 'en'): Story => ({ ...s, steps: s.steps.map(x => ({ ...x, sec: Math.max(x.sec, voiceSecs(told(x, lang)) + .8) })) })
 /** The same tour without its photographs. */
 export const withoutPics = (t: Tour): Tour => ({ ...t, stops: t.stops.filter(s => !('shot' in s)) })
 /** All the chapters of a tour in order. film: finds a film of a body by its id. */

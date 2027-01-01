@@ -43,7 +43,9 @@ import { SHOTS, Shot, shotUrl } from '../data/ground'
 import type { Inside, InsideView } from './inside'
 import { PICS } from '../data/missions'
 import { FLIGHTS, Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
-import { Chapter, Stop, TOURS, Tour, chapters, cutStory, withoutPics } from '../data/tours'
+import { Chapter, Stop, TOURS, Tour, chapters, cutStory, spoken, withoutPics } from '../data/tours'
+import { Voice } from '../voice'
+import { told, voiceSecs } from '../data/voice'
 import { SHIP, ShipOutput } from './shipLayer'
 
 export type Quality = 'low' | 'med' | 'high'
@@ -78,7 +80,7 @@ const LIVELY = new Set<ShipId>(['torch', 'warp', 'worm'])
 export interface View { /** the mission whose ship is being visited, outside or inside */ vessel: string; /** inside the Space Station, or inside that ship */ room: InsideView | null; film: FilmView | null; tour: TourView | null; /** the view of the constellations */ sky: SkyView | null; lines: boolean; follow: boolean; focus: string; day: number; rate: number; alt: number; earth: number; ship: ShipId | null; voyage: VoyageView | null; pilot: PilotView | null; inside: boolean; crew: boolean; sound: boolean; labels: boolean; orbits: boolean; /** the belt whose card is open */ belt: BeltView | null; belts: boolean; names: boolean; adaptive: boolean; cap: boolean; capAuto: boolean; places: string | null; quality: Quality; gone: boolean; hr: number; cat: number }
 
 export interface Body { shape?: THREE.BufferGeometry | null; comet?: Comet; dem?: Dem | null; patch?: THREE.Mesh; R0?: number; K0?: number; M0?: number; life?: StarLife | null; birth?: Birth | null; eaten?: number; form?: Form; orb?: { a: number; P: number; ph: number; n: V3 }; gone?: boolean; def: BodyDef; pos: V3; rel: V3; dist: number; px: number; group: THREE.Group; mesh: THREE.Mesh; mat: THREE.ShaderMaterial; atmo?: THREE.Mesh; ring?: THREE.Mesh; corona?: THREE.Mesh; orbit?: OrbitLine; orbitDay: number; level: Record<string, number>; want: number; q: THREE.Quaternion; fixed?: V3; star?: StarRec; kin: string[] }
-interface Film { s: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number; scene?: number; aim?: [number, number]; /** missions: how far the view had to back off to keep the probe in the picture */ wide?: number; phi?: number; /** missions round a body: share of the chapter gone by at each moment */ beat?: { t: number[]; w: number[] }; /** beside the Station: when it starts, where it looked from a moment ago, the date of the pieces on show */ base?: number; look?: V3; built?: number; /** and the evened-out length of a frame */ even?: number }
+interface Film { s: Story; /** before its chapters were stretched for the reading */ raw: Story; t: number; k: number; paused: boolean; done: boolean; back: number | null; scale: number; scene?: number; aim?: [number, number]; /** missions: how far the view had to back off to keep the probe in the picture */ wide?: number; phi?: number; /** missions round a body: share of the chapter gone by at each moment */ beat?: { t: number[]; w: number[] }; /** beside the Station: when it starts, where it looked from a moment ago, the date of the pieces on show */ base?: number; look?: V3; built?: number; /** and the evened-out length of a frame */ even?: number }
 interface Pilot { throttle: number; v: number; rate: number; aim: string | null; near: string; alt: number; st: V3; chase: THREE.Quaternion }
 interface Voyage { az?: number; ship: ShipId; dest: string; origin: string; D: number; dir: V3; P0: V3; P1: V3; off0: V3; off1: V3; O0: V3; O1: V3; day0: number; film: number; w: number; paused: boolean; done: boolean; avoid: V3 | null; q0: THREE.Quaternion; x: number; rem: number }
 
@@ -251,9 +253,9 @@ export class Engine {
   play(s: Story, back: number | null = null) { this.disembark(); if (this.indoors) this.outdoors()
    
     if (this.voy && !this.voy.done || !this.bodies.has(s.focus)) return; this.dissolve(); this.endFilm(); this.tween = null; this.rate = 0; this.day = s.steps[0].g * YG
-    if (s.kind === 'mission') { this.orb = this.day; this.film = { s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.stage(this.film, 0); this.emit(); return }
+    if (s.kind === 'mission') { this.orb = this.day; this.film = { s: this.voice.on && !this.tour ? spoken(s, this.lang) : s, raw: s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.voice.again(); this.stage(this.film, 0); this.emit(); return }
     if (s.view === 'behind' && !this.bodies.get(s.focus)!.orb) { const id = this.bodies.get(s.focus)!.def.parent ?? s.focus, P = period(id); let bd = 1e99; for (let i = 0; i < 90; i++) { const o = P * i / 90, d = len(relPos(id, o)); if (d < bd) { bd = d; this.orb = o } } } else this.orb = orbOf(this.day)
-    this.genesis.restart(); this.film = { s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.agedAt = 1e99; this.updateBodies(); this.flyTo(s.focus, s.steps[0].cam, true); const b = this.bodies.get(s.focus)!
+    this.genesis.restart(); this.film = { s, raw: s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.agedAt = 1e99; this.updateBodies(); this.flyTo(s.focus, s.steps[0].cam, true); const b = this.bodies.get(s.focus)!
     if (b.def.deep) this.setOrbit(mul(norm(this.arrive(s.focus)), s.steps[0].cam)); else if (s.view === 'orbit') { // from above its path, turned so that it rounds the Sun at the top, clear of the panel
       const p = this.posAt(s.body, s.at * YG), n = norm(cross(p, this.posAt(s.body, s.at * YG + 20))), a = norm(p); this.film.k = this.w < this.h ? 1.75 : 1; this.setOrbit(mul(norm(add(mul(n, n[1] < 0 ? -.88 : .88), a, -.47)), s.steps[0].cam * this.film.k)) }
     else { let o = this.offset(), y = this.yaw; if (s.view === 'behind') { const d = sub(this.bodies.get(this.starOf(s.focus))!.pos, b.pos); y = Math.atan2(d[2], d[0]) + 2.5 } o = this.offset(y, s.view === 'behind' ? .1 : s.view === 'above' ? .42 : .3, s.steps[0].cam); this.setOrbit(o) } this.emit()
@@ -262,6 +264,7 @@ export class Engine {
   private probes = new Map<string, Craft>(); private trail: { id: string; at: string; turn: boolean; T: number[]; all: OrbitLine; done: OrbitLine; tip: OrbitLine } | null = null
   /** Loads the real path of a probe, builds its model and plays its story. */
   async mission(id: string) {
+    this.voice.wake()
     const g = SAGAS.find(x => x.id === id); if (g) { await this.issReady(g.craft); if (this.voy && !this.voy.done) return; if (this.sky.on) this.sky.leave(); this.issPart = ''; this.updateBodies(); this.play(sagaStory(g)); return }
     const j = JOURNEYS.find(x => x.id === id)!; await loadTrack(id); if (j.dock) await this.issReady('iss'); if (this.voy && !this.voy.done) return
     await this.makeCraft(j); this.play(this.told.get(id)![0])
@@ -310,7 +313,7 @@ export class Engine {
     const wait = new Promise(f => setTimeout(f, 2500)); await this.issReady(c); if (!this.sky.night.orbits[c]) await Promise.race([this.sky.night.loadOrbit(c), wait]); if (this.voy && !this.voy.done) return; if (!stationPos(this.orb, c) || Math.abs(this.orb - this.day) > 1) { this.setDay((Date.now() - 946728000000) / 864e5); this.rate = 1 } this.updateBodies(); if (this.sky.on) this.sky.leave(); this.issPart = ''; this.gMid = [0, 0, 0]; this.flyTo(c)
   }
   /** Inside the Station: made when first asked for. */
-  private inn: Inside | null = null; private indoors = false; /** nothing of the outside is in view: only the room is drawn */ private blind = false
+  private inn: Inside | null = null; private indoors = false; /** nothing of the outside is in view: only the room is drawn */ private blind = false; /** where the windows are in the picture */ private gap: [number, number, number, number] | null = null
   /** Goes in, or to another room if already there. */
   async enter(id = 'unity') {
     const c = houseOf(id); if (this.vessel) this.disembark(); if (this.indoors) { if (this.inn!.craft === c) { this.inn!.go(id); this.dirty = true; this.emit(); return } this.outdoors() } await this.issReady(c); if (!this.sky.night.orbits[c]) await Promise.race([this.sky.night.loadOrbit(c), new Promise(f => setTimeout(f, 2500))]); if (this.voy && !this.voy.done) return; if (this.sky.on) this.sky.leave(); this.endFilm(); this.endPilot(); this.haste = 0; this.tween = null; this.trans = null; this.voy = null; if (this.ship) this.ship.group.visible = false; this.ship = null; this.onShip = false; this.away = false; this.belts.id = null; this.belts.picked = -1
@@ -438,13 +441,13 @@ export class Engine {
   /** The way back to the film or tour on screen, at the very moment it is now. */
   bookmark(): (() => void) | null {
     const t = this.tour, f = this.film; if (t) { const { id } = t.d, i = t.i; return () => { this.playTour(id); if (i > 0) this.tourGo(i) } }
-    if (!f) return null; const { s, back, pace, paused } = { ...f, pace: this.pace }, at = f.done ? 0 : f.t; return () => { this.play(s, back); if (!this.film) return; let i = 0, x = at; while (i < s.steps.length - 1 && x >= s.steps[i].sec) x -= s.steps[i++].sec; if (i) this.chapter(i); this.film.t = at; this.film.paused = paused; this.pace = pace; this.emit() } }
+    if (!f) return null; const { raw, back, pace, paused } = { ...f, pace: this.pace }, S = f.s.steps; let i = 0, x = f.done ? 0 : f.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; const k = x / S[i].sec; return () => { this.play(raw, back); if (!this.film) return; if (i) this.chapter(i); this.film.t += k * this.film.s.steps[i].sec; this.film.paused = paused; this.pace = pace; this.emit() } }
   stopFilm() { this.closedAt = performance.now(); this.endFilm(); this.emit() }
-  pauseFilm() { const f = this.film; if (!f) return; if (f.done) { this.play(f.s, f.back); return } f.paused = !f.paused; this.emit() }
+  pauseFilm() { const f = this.film; if (!f) return; if (f.done) { this.play(f.raw, f.back); return } f.paused = !f.paused; this.emit() }
   /** Jumps to a chapter. */
-  chapter(i: number) { const f = this.film; if (!f) return; f.done = false; f.t = f.s.steps.slice(0, clamp(i, 0, f.s.steps.length - 1)).reduce((a, x) => a + x.sec, 0) + 1e-3; this.emit() }
+  chapter(i: number) { const f = this.film; if (!f) return; if (!this.tour) this.voice.again(); f.done = false; f.t = f.s.steps.slice(0, clamp(i, 0, f.s.steps.length - 1)).reduce((a, x) => a + x.sec, 0) + 1e-3; this.emit() }
   private runFilm(f: Film, dt: number) {
-    const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) { const q = f.s.kind === 'mission' ? f.even = (f.even ?? 1 / 60) + (Math.min(dt, .05) - (f.even ?? 1 / 60)) * .12 : dt /* the ground runs fast below, and planets race round the Sun: small differences between frames would show */; f.t += q * (f.s.kind === 'mission' ? this.pace : 1) }
+    const S = f.s.steps; if (!f.paused && !f.done && (!this.trans || this.trans.k > .6)) { const q = f.s.kind === 'mission' ? f.even = (f.even ?? 1 / 60) + (Math.min(dt, .05) - (f.even ?? 1 / 60)) * .12 : dt /* the ground runs fast below, and planets race round the Sun: small differences between frames would show */; let end = Infinity; if (this.voice.busy) { end = 0; for (const x of S) if ((end += x.sec) > f.t) break } /* the chapter waits for its reading */ f.t = Math.min(f.t + q * (f.s.kind === 'mission' ? this.pace : 1), Math.max(f.t, end - 1e-3)) }
     let i = 0, t = f.t; while (i < S.length && t >= S[i].sec) t -= S[i++].sec; if (i === S.length) { i--; t = S[i].sec; if (!f.done) { f.done = true; if (f.back !== null && !this.chain) { this.rate = f.back; this.day = f.s.end.g * YG; this.endFilm(); this.emit(); return } this.emit() } }
     const k = t / S[i].sec, a = S[i], b = S[i + 1] ?? f.s.end, c = a.scene; if (c?.at === 'station') { this.runIss(f, i, k); return } if (c) { // a mission: every chapter runs through its own dates
       const m = 2 * k - 1, w = c.ease ? c.ease > 0 ? k ** c.ease : 1 - (1 - k) ** -c.ease : c.at === 'probe' ? .5 + .5 * m * (.3 + .7 * Math.abs(m)) : k; /* beside the probe time slows down around the closest point, halfway through */ if (f.scene !== i) { this.day = this.orb = a.g * YG; this.stage(f, i) } this.day = this.orb = f.beat ? beatAt(f.beat, k) : a.g * YG + (c.to - a.g * YG) * w; if (c.at === 'probe') this.beside(f, c, false, dt)
@@ -464,7 +467,26 @@ export class Engine {
   /** Whether tours stop at photographs. */
   pics = true
   private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics && navigator.onLine !== false ? t : withoutPics(t) /* without network there are no photographs */ }
-  tourChapters(id: string) { return chapters(this.tourOf(id), this.filmOf) }
+  tourChapters(id: string) { return chapters(this.tourOf(id), this.tourFilm) }
+  /** Reads the chapters aloud (off at first). */
+  readonly voice = new Voice()
+  private tourFilm = (of: string, id: string) => { const f = this.filmOf(of, id); return f && this.voice.on ? spoken(f, this.lang) : f }
+  /** The same film with or without the time its reading needs, at the very point where it is: what is left of this chapter is stretched to hold the whole text. */
+  private retime(f: Film, raw: Story) {
+    const S = f.s.steps; let i = 0, x = f.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; const k = Math.min(1, x / S[i].sec), on = this.voice.on, steps = (on ? spoken(raw, this.lang) : raw).steps.slice(), c = steps[i]
+    if (on) steps[i] = { ...c, sec: Math.max(c.sec, (voiceSecs(told(c, this.lang)) + .8) / Math.max(.1, 1 - k)) }; f.s = { ...raw, steps }; f.t = steps.slice(0, i).reduce((a, y) => a + y.sec, 0) + k * steps[i].sec; return steps[i].sec
+  }
+  /** Reads the mission on screen: its chapter now, and the next one fetched ahead. */
+  private tell() {
+    const f = this.film, v = this.voice; if (!f || f.s.kind !== 'mission' || !v.on || f.done) { v.say(''); return }
+    const S = f.s.steps; let i = 0, x = f.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; v.say(told(S[i], this.lang), f.paused); if (x > 1.5 && S[i + 1]) v.ahead(told(S[i + 1], this.lang))
+  }
+  /** Turns the reading on or off. The chapter under way is read from its start; the view goes on from where it is. */
+  setVoice(on: boolean) {
+    const v = this.voice, t = this.tour; if (v.on === on) return; v.on = on; v.hush(); if (!t) { const f = this.film; if (f?.s.kind === 'mission' && !f.done) this.retime(f, f.raw); this.tell(); this.emit(); return }
+    const f = this.film, c = t.ch[t.i], s = t.d.stops[c.stop], k = Math.min(1, t.t / c.sec); t.ch = this.tourChapters(t.d.id); if (!t.done) { t.t = on ? 0 : k * t.ch[t.i].sec
+      if (f && 'story' in s) t.ch[t.i].sec = this.retime(f, cutStory(this.filmOf(s.of, s.story)!, s.from, s.to)); if (on) v.say(told(t.ch[t.i], this.lang), t.paused) } this.emit()
+  }
   playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
   stopTour() { this.closedAt = performance.now(); if (this.sky.on) this.closeSky(); else this.endFilm(); this.emit() }
   pauseTour() { const t = this.tour; if (!t) return; if (t.done) { this.playTour(t.d.id); return } t.paused = !t.paused; if (this.film) this.film.paused = t.paused; this.emit() }
@@ -473,10 +495,10 @@ export class Engine {
   private get row() { const t = this.tour; if (this.rowOn && !(t && t.i >= 0 && 'size' in t.d.stops[t.ch[t.i].stop])) { this.rowOn = false; this.dirty = true } return this.rowOn ? this.sizes : null }
   /** Goes to a chapter: inside the film on screen, or to another stop. */
   tourGo(i: number) {
-    const t = this.tour; if (!t || !t.ch[i]) return; const c = t.ch[i], s = t.d.stops[c.stop], same = this.film && t.i >= 0 && t.ch[t.i].stop === c.stop; t.i = i; t.t = 0; t.paused = t.done = false; this.guiding = true
+    const t = this.tour; if (!t || !t.ch[i]) return; const c = t.ch[i], s = t.d.stops[c.stop], same = this.film && t.i >= 0 && t.ch[t.i].stop === c.stop; t.i = i; t.t = 0; t.paused = t.done = false; this.guiding = true; this.voice.again(); this.voice.say(told(c, this.lang))
     try {
       if (same) { this.film!.paused = false; this.chapter(c.step) }
-      else if ('story' in s) { this.play(cutStory(this.filmOf(s.of, s.story)!, s.from, s.to)); if (c.step) this.chapter(c.step) }
+      else if ('story' in s) { this.play(cutStory(this.tourFilm(s.of, s.story)!, s.from, s.to)); if (c.step) this.chapter(c.step) }
       else if ('size' in s) { const on = !!this.row, sec = c.sec, id = s.size, first = i === 0; this.rowOn = true; if (!on) { this.endFilm(); this.trans = this.tween = null; this.moveClock((Date.now() - 946728000000) / 864e5); this.rate = 1 } if (this.sizes) this.sizes.go(id, sec, !on || first); else void import('./sizes').then(m => { this.sizes ??= new m.Sizes(n => this.texture(n), kToRgb, this.scene.environment); const x = this.tour; if (x) { const q = x.d.stops[x.ch[x.i].stop]; if ('size' in q) this.sizes.go(q.size, x.ch[x.i].sec, true) } this.dirty = true }) }
       else if ('sky' in s) { if (this.sky.on) this.sky.select(s.sky); else this.sky.open(s.sky); this.sky.setMode(s.mode ?? 'earth') }
       else if ('fly' in s) { this.endFilm(); if (Math.abs(this.day - (Date.now() - 946728000000) / 864e5) > 400) this.moveClock((Date.now() - 946728000000) / 864e5); this.flyLow(s.fly, FLIGHTS[s.fly][s.n]) }
@@ -502,10 +524,10 @@ export class Engine {
     return best < 1e9 ? day1 : topT
   }
   private runTour(dt: number) {
-    const t = this.tour!; if (t.paused || t.done) return; const c = t.ch[t.i], s = t.d.stops[c.stop]; let over = false
+    const t = this.tour!, v = this.voice; v.say(t.done ? '' : told(t.ch[t.i], this.lang), t.paused); if (t.paused || t.done) return; const c = t.ch[t.i], s = t.d.stops[c.stop]; let over = false; if (t.t > 1.5 && t.ch[t.i + 1]) v.ahead(told(t.ch[t.i + 1], this.lang))
     if (this.film) { const S = this.film.s.steps; let i = 0, x = this.film.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; t.i += i - c.step; t.t = x; over = this.film.done }
     else if (!this.tween && (!this.trans || this.trans.k > .6)) {
-      t.t += dt; over = t.t >= c.sec; if (t.t > 1.5 && !this.trans) this.prepare(t.d.stops[c.stop + 1]); const b = this.bodies.get(this.focus)!, k = smooth(0, 2, t.t)
+      t.t += dt; over = t.t >= c.sec && !v.busy; if (t.t > 1.5 && !this.trans) this.prepare(t.d.stops[c.stop + 1]); const b = this.bodies.get(this.focus)!, k = smooth(0, 2, t.t)
       if (this.sky.on) this.sky.sway(dt); else if (!this.trans && !this.touching) { if ('size' in s) { /* it moves by itself */ } else if ('fly' in s) { this.drag(0, 22 * dt * k); this.dirty = true } else if ('shot' in s) { /* the photograph covers the view */ } else if (!isVol(b.def) || this.dist > b.def.R * 6) this.gYaw += .025 * dt * k } } // glide over the land, or circle slowly; nebulae and galaxies seen close stay still, so they are drawn in full detail
     if (over) { if (t.i + 1 < t.ch.length) this.tourGo(t.i + 1); else { t.done = true; this.emit() } }
   }
@@ -554,7 +576,14 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- camera
-  private warmed = new Set<string>()
+  private warmed = new Set<string>(); private cold = new Set<string>()
+  /** Already low when the heights arrive, as in a ship round the Moon: the shader of the relief is got ready beside the picture, which goes on with the smooth globe meanwhile. True when it can be drawn. */
+  private ripe(b: Body) {
+    const id = b.def.id; if (this.cold.has(id)) return false; if (this.warmed.has(id) || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return true
+    const p = b.patch!, r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = r.getRenderTarget(), go = () => { rt.dispose(); this.warm(b); this.cold.delete(id); this.dirty = true }; this.cold.add(id); this.warmed.add(id); p.visible = true; r.setRenderTarget(rt); const done = r.compileAsync(p, this.cam, this.scene); r.setRenderTarget(was); p.visible = false; done.then(go, go); return false
+  }
+  /** Inside a room, maps and heights go to the graphics card while the head is still or no window is in view: not in the frames that cost most. */
+  private get busyPane() { return this.indoors && !this.blind && this.haste > .05 }
   /** Draw the relief once out of sight while the view is still: drivers prepare a shader only at its first draw, which stalled the descent to a low flight. */
   private warm(b: Body) { const p = b.patch!, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = this.renderer.getRenderTarget(); this.warmed.add(b.def.id); const fc = p.frustumCulled; p.visible = true; p.frustumCulled = false; this.renderer.setRenderTarget(rt); this.renderer.render(p, this.cam); this.renderer.setRenderTarget(was); p.visible = false; p.frustumCulled = fc; rt.dispose() }
   /** Heights decoded and waiting for a quiet moment, or for the view to come close. */
@@ -569,8 +598,8 @@ export class Engine {
   private pace3 = 0
   private terrain(b: Body) {
     const U = b.mat.uniforms, R = b.def.R, p = b.patch!
-    const mine = b.def.id === this.focus || b.def.id === 'moon' && this.focus.startsWith('apollo'); if (mine && b.px > 60) { this.relief(b); if (!this.phone || this.still > 0 || (this.pace3 = (this.pace3 + 1) % 3) === 0) this.putRelief(b.def.id) }
-    const alt = b.dist - R, on = !!b.dem && mine && !b.gone && !b.form && alt < R * .12, k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
+    const mine = b.def.id === this.focus || b.def.id === 'moon' && this.focus.startsWith('apollo'); if (mine && b.px > 60) { this.relief(b); if (!this.phone || this.still > 0 || (this.pace3 = (this.pace3 + 1) % 3) === 0) if (!this.busyPane) this.putRelief(b.def.id) }
+    const alt = b.dist - R, on = !!b.dem && mine && !b.gone && !b.form && alt < R * .12 && this.ripe(b), k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
     if (!on) { if (b.dem && !this.warmed.has(b.def.id) && !this.trans) { if (this.still > 1) this.warm(b); else if ((this.film || this.phone) && this.renderer.extensions.has('KHR_parallel_shader_compile')) { /* a story, or a finger zooming in, does not stand still: the shader is got ready beside it */ this.warmed.add(b.def.id); p.visible = true; void this.renderer.compileAsync(p, this.cam, this.scene).catch(() => {}); p.visible = false } } return }
     const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
     const at = b.def.atmo, f = b.def.flat ?? [1, 1, 1], H = (at?.H ?? 1) * R, camH = b.dist - R / Math.hypot(c.x / f[0], c.y / f[1], c.z / f[2]) // over the ellipsoid that stands for the datum
@@ -652,7 +681,7 @@ export class Engine {
     return mul(dir, Math.max(g0 + (g1 - g0) * h.u + h.w, b.dem ? R + this.groundAt(b, dir) + eps : 0))
   }
   private updateCamera(dt: number) {
-    if (this.indoors) { const i = this.inn!, q = this.cq; if (q) { if (i.live) this.dirty = true; i.tick(dt, this.T); if (this.vessel) q.copy(this.cq!); { const h = Math.min(1, i.speed / 1.1); this.haste += (h - this.haste) * (1 - Math.exp(-dt * (h > this.haste ? 18 : 7))); if (this.haste < .02) this.haste = 0 } const o = v3(i.pos).multiplyScalar(.001).applyQuaternion(q), off: V3 = [o.x, o.y, o.z]; this.lens(this.w < this.h ? 74 : 62); this.relId = this.focus; this.frel = mul(off, -1); this.camOff = off; this.camPos = add(this.anchor(this.focus), off); this.cam.quaternion.copy(q).multiply(i.q); this.cam.updateMatrixWorld(); this.blind = this.sharp && this.out.on && !i.sees(this.cam.projectionMatrix); return } }
+    if (this.indoors) { const i = this.inn!, q = this.cq; if (q) { if (i.live) this.dirty = true; i.tick(dt, this.T); if (this.vessel) q.copy(this.cq!); { const h = Math.min(1, i.speed / 1.1); this.haste += (h - this.haste) * (1 - Math.exp(-dt * (h > this.haste ? 18 : 7))); if (this.haste < .02) this.haste = 0 } const o = v3(i.pos).multiplyScalar(.001).applyQuaternion(q), off: V3 = [o.x, o.y, o.z]; this.lens(this.w < this.h ? 74 : 62); this.relId = this.focus; this.frel = mul(off, -1); this.camOff = off; this.camPos = add(this.anchor(this.focus), off); this.cam.quaternion.copy(q).multiply(i.q); this.cam.updateMatrixWorld(); this.gap = i.sees(this.cam.projectionMatrix); this.blind = this.sharp && this.out.on && !this.gap; return } }
     if (this.sky.on) { const c = this.sky.camera(dt, this.bodies.get(this.focus)!.pos); if (this.sky.moving) this.dirty = true; this.lens(c.fov); this.frel = null; this.relId = ''; this.camPos = c.pos; this.camOff = sub(c.pos, this.bodies.get(this.focus)!.pos); this.cam.quaternion.copy(c.q); this.cam.updateMatrixWorld(); return }
     { const b = this.w < this.h ? 58 : 45, d = b - this.cam.fov; if (d) this.lens(Math.abs(d) < .05 ? b : this.cam.fov + d * (1 - Math.exp(-dt * 3))) }
     if (!this.onShip && !this.trans && !this.bodies.get(this.focus)!.def.deep) { const m = this.minDist(this.focus); this.gDist = Math.max(this.gDist, m); this.dist = Math.max(this.dist, m) } // a growing body can swell past the camera
@@ -823,8 +852,8 @@ export class Engine {
   tick(dt: number, lazy = false) {
     this.T += dt; const fly = this.voy && !this.voy.done; if (this.vessel && (this.focus !== this.vessel || this.onShip || Math.abs(this.orb - this.vesselAt) > .1)) { this.disembark(); this.emit() } // another date: the ship was no longer so
     if (fly) { this.flyVoyage(dt); if (this.voy) this.track(this.voy) } else { if (this.man) this.flyManual(dt); else this.drive(dt); this.flow(dt); this.updateBodies(); if (this.ship) this.shipPos = add(this.bodies.get(this.shipBody)!.pos, this.shipOff) }
-    if (this.first.length && !this.first[0]()) this.first.shift()
-    if (this.ready.length && (!this.trans || this.trans.low && this.trans.k < .1) && !this.touching) { const job = this.ready.shift()!; if (job()) this.ready.unshift(job) } // true: there is more to do in the next frame
+    if (this.first.length && !this.busyPane && !this.first[0]()) this.first.shift()
+    if (this.ready.length && (!this.trans || this.trans.low && this.trans.k < .1) && !this.touching && !this.busyPane) { const job = this.ready.shift()!; if (job()) this.ready.unshift(job) } // true: there is more to do in the next frame
     const k = 1 - Math.exp(-dt * 6); this.sx += (this.gx - this.sx) * k; this.sy += (this.gy - this.sy) * k; this.cam.setViewOffset(this.w, this.h, -this.sx * this.w, -this.sy * this.h, this.w, this.h)
     { const z = this.row, t = this.tour; if (z) { z.end = this.rowEnd; z.tick(dt, !t!.paused && !t!.done, this.touching, this.w, this.h, this.sx, this.sy) } }
     this.updateCamera(dt); if (this.shotWait && !this.trans) { const id = this.shotWait; this.shotWait = ''; this.onShot(id) } this.settle(dt, !!fly); this.place(dt); this.agile(); if (this.nimble) this.recall(); this.genesis.update(dt); const ds = this.deep.update(dt, this.focal(), !!this.trans || !!fly || !!this.tween || this.sky.moving); (this.dome.material as THREE.ShaderMaterial).uniforms.uK.value = .85 * ds.pano * (1 - .6 * this.sky.side); this.sky.draw(dt, fly || this.film || this.tour || this.man || Math.abs(this.day) > 7.3e7 || len(this.camPos) > 3000 * PC ? 0 : 1 - this.veil); this.starPts.visible = ds.stars; this.starU.uForm.value = ds.form; this.drawLabels(); const cr = this.craft; if (!!cr !== this.shipWas) { this.shipWas = !!cr; this.resize() } this.out.on = this.sharp && !!cr && !this.ship?.veiled?.(); const mate = this.mate; { const few = this.nimble && !!mate, thin = few && this.flex && !this.rest ? .8 : 1; this.out.few = few; if (thin !== this.thin) { this.thin = thin; this.share(true) } } this.out.hull = this.cab || this.indoors || !cr ? null : mate ? { o: cr.group, r: 1, corners: f => { mate.group.updateMatrixWorld(); mate.corners(f); const k = (cr as Craft).reach; for (let i = 0; i < 8; i++) f(this.edge.set(i & 1 ? k : -k, i & 2 ? k : -k, i & 4 ? k : -k).applyMatrix4(cr.group.matrixWorld)) } } : { o: cr.group, r: (cr.reach + ((cr as Craft).spread ?? 0)) / 1000, corners: (cr as unknown as Partial<StationModel>).corners }; this.out.alone = this.out.on && (this.indoors || isRound(this.focus) && !this.ship && !this.vessel || Object.values(this.habs).includes(cr as unknown as StationModel)); for (const [id, c] of this.probes) if (isRound(id)) this.solo(id, c.group, !(this.out.alone && id === this.focus)); for (const c in this.habs) this.habs[c as Hab]!.main(!this.out.alone); if (this.indoors) this.inn!.main(!this.out.alone); if (!lazy || this.draw(dt)) { this.since = 0; this.dirty = false; if (!this.photo) this.paint() }
@@ -836,9 +865,10 @@ export class Engine {
     const see = !this.blind || !this.out.alone, inn = this.indoors && this.out.on; for (const p of this.composer.passes) if (p !== this.out && !(p instanceof RenderPass)) p.enabled = see && !(this.indoors && p === this.bloom /* the glow costs a phone dearly, and nothing outside a window needs it */)
     const calm = inn && see && (this.lite || this.nb) && this.haste < .3 && this.inn!.drift < .1; if (this.indoors) this.soften(inn && (this.lite || this.nb) && !calm ? 1 - .3 * this.haste : 1); const M = MASK.uMask.value; M[2] = 0; if (inn) { const t = this.composer.renderTarget1, x = this.out.first(this.renderer); if (see) { MASK.tMask.value = x; M[0] = 1 / t.width; M[1] = 1 / t.height; M[2] = 1 } }
     if (this.indoors) M[3] = this.out.halves(calm, [this.composer.renderTarget1, this.composer.renderTarget2]) ? 3 : 0;
+    if (inn && see && this.out.alone && this.gap) for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) { /* the walls hide the rest: the outside is drawn only where the windows are */ const g = this.gap, w = t.viewport.z, h = t.viewport.w, o = t.scissor, x = Math.max(0, Math.floor(g[0] * w) - 3), y = Math.max(0, Math.floor(g[1] * h) - 3), X = Math.min(w, Math.ceil(g[2] * w) + 3), Y = Math.min(h, Math.ceil(g[3] * h) + 3), y0 = t.scissorTest ? Math.max(y, o.y) : y, y1 = t.scissorTest ? Math.min(Y, o.y + o.w) : Y; t.scissorTest = true; o.set(x, y0, X - x, Math.max(0, y1 - y0)) }
     if (!see) this.cam.layers.disableAll(); this.composer.render(); M[2] = 0; if (!see) this.cam.layers.set(0) }
   private flow(dt: number) {
-    if (this.tour) this.runTour(dt); if (this.sky.on && this.sky.clock(dt)) return; if (this.film) { this.runFilm(this.film, dt); return } const w = this.tween
+    if (this.tour) this.runTour(dt); else this.tell(); if (this.sky.on && this.sky.clock(dt)) return; if (this.film) { this.runFilm(this.film, dt); return } const w = this.tween
     if (w) { w.k = Math.min(1, w.k + dt / 2.6); const s = w.k * w.k * (3 - 2 * w.k), p = w.a + (w.b - w.a) * s; this.day = Math.sinh(p) * 365.25 + this.day0; if (w.near) this.orb = this.day; if (w.k >= 1) { this.day = w.day; if (!w.keep) this.orb = orbOf(w.day); this.rate = w.rate; this.tween = null } return }
     const step = dt * this.rate / DAY, d = clamp(this.day + step, DAY_MIN, DAY_MAX); if (this.follow && !this.tour && step > 30 && !this.ship && !this.trans) for (const s of this.stories(this.focus)) { if (s.kind !== 'birth' && s.kind !== 'end') continue; const g0 = s.steps[0].g * YG; if (g0 > this.day && g0 <= d && (s.end.g - s.steps[0].g) * YG < step / dt * 60) { this.play(s, this.rate); return } }
     if ((d === DAY_MIN || d === DAY_MAX) && this.rate) this.rate = 0; this.day = d
@@ -909,7 +939,7 @@ export class Engine {
     for (const b of this.bodies.values()) {
       const d = b.def; if (d.deep) continue; if (b.gone || this.sky.hides(d.kind, d.id)) { b.group.visible = false; if (b.ring) b.ring.visible = false; if (b.corona) b.corona.visible = false; if (b.comet) b.comet.group.visible = false; if (b.orbit) b.orbit.visible = false; continue }
       if (b.form?.star?.stage === 'hole') { b.group.visible = false; if (b.corona) b.corona.visible = false; continue } // drawn by the black-hole pass
-      const star = d.kind === 'star', sid = this.starOf(d.id), sb = this.bodies.get(sid)!, vis = b.px > .5 && !this.blind; b.group.visible = vis; const U = b.mat.uniforms, sv = sub(sb.pos, b.pos), sd = len(sv) || 1
+      const star = d.kind === 'star', sid = this.starOf(d.id), sb = this.bodies.get(sid)!, vis = b.px > .5 && !this.blind; b.group.visible = vis; if (this.blind && b.dem && d.id === 'moon' && this.vessel) this.ripe(b); const U = b.mat.uniforms, sv = sub(sb.pos, b.pos), sd = len(sv) || 1
       if (vis) {
         if (b.px > 1.5) this.stream(b); b.group.position.set(...b.rel); if (d.reach && b.shape === undefined && b.px > 1.5) { b.shape = null; loadShape(d.id).then(g => { b.shape = g ?? undefined; this.dirty = true }) } b.mesh.geometry = b.shape ?? (b.px > 140 ? this.sphere : this.ball)
         const r = b.orb && !star ? this.locked(b) : b.fixed || b.orb ? { north: [0, 1, 0] as V3, prime: [1, 0, 0] as V3 } : rotation(d.id, this.orb), z = cross(r.prime, r.north); b.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(r.prime), v3(r.north), v3(z)))
@@ -949,7 +979,7 @@ export class Engine {
   private placeOrbit(b: Body) {
     const d = b.def, p = b.orb?.P ?? period(d.id); if (!p) return; const par = b.pos, c: V3 = d.parent ? this.bodies.get(d.parent)!.rel : this.bodies.get('sun')!.rel, size = len(sub(par, d.parent ? this.bodies.get(d.parent)!.pos : [0, 0, 0])), cd = len(c)
     const show = this.orbits && !(this.film && this.film.s.id !== 'moon+birth' && this.film.s.id !== 'sun+end' && !((this.film.s.view === 'orbit' || this.film.s.kind === 'mission' && this.focus === 'sun') && (d.kind === 'planet' || d.id === this.film.s.body)) && this.film.s.body !== 'triton') && !(this.voy && !this.voy.done) && !this.onShip && cd < size * 40 && cd > 0 && (!d.parent || cd < size * 25), o = show ? (d.reach ? smooth(4e5, 4e6, b.dist) : smooth(25, 160, b.dist / d.R)) * (d.parent ? .32 : .42) * (d.kind === 'dwarf' || SMALL.has(d.kind) ? .4 : 1) * (1 - smooth(15, 40, cd / size)) * (.16 + .84 * smooth(.05, .8, this.dist / size)) : 0
-    if (o < .01) { if (b.orbit) b.orbit.visible = false; return }
+    if (o < .01 || this.indoors /* from a window no guide lines: twenty of them cost a phone more than the Moon itself */) { if (b.orbit) b.orbit.visible = false; return }
     if (!b.orbit || Math.abs(this.orb - b.orbitDay) > Math.max(36525, p * 3)) {
       const n = d.comet ? 1440 : 360, v = new Float32Array((n + 1) * 3), T = b.orb ? undefined : orbitTimes(d.id, this.orb, n); for (let i = 0; i <= n; i++) v.set(this.local(b, this.day, T ? T[i % n] : this.orb + p * (i % n) / n), i * 3); b.orbitDay = this.orb
       if (!b.orbit) { b.orbit = new OrbitLine(new THREE.Color(...d.color).lerp(new THREE.Color(.6, .65, .75), .5), this.lineRes, this.lineW); this.scene.add(b.orbit) } b.orbit.path(v) }

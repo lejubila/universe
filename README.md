@@ -115,7 +115,8 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.
 - `scripts/cities.py`: rigenera l'elenco delle città (`public/names/cities.bin`) dai file GeoNames in `raw/geonames`.
 - `scripts/constellations.py`: rigenera `src/data/figures.ts` (linee delle costellazioni). `scripts/sky.mjs <url> <cartella> [phone]`: prova le costellazioni dalla Terra, di lato e nel tempo. `scripts/night.mjs <url> <cartella> [phone]`: cielo di stasera e puntamento con un telefono simulato.
-- `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi.
+- `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi e la voce narrante, anche nelle missioni (`none` per provare solo quelli).
+- `scripts/voice.mjs`, `voice.py`, `voicecheck.py`: testi, registrazione e controllo della voce narrante (`docs/TECNICHE.md`, sezione 5).
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/stats.mjs <url> <cartella>`: statistiche anonime, dalla visita al pannello. Serve anche il servizio, sulla stessa rete Docker del server di prova e con nome `stats`: `docker run -d --rm --network <rete> --network-alias stats -e QUICK=1 -e DATA=/tmp/d -e "ADMIN_PASSWORD=prova prova prova" -v $PWD/server:/srv:ro node:22-alpine node /srv/stats.mjs`. Con `QUICK=1` le visite si chiudono dopo un minuto.
 - `scripts/ships.mjs <url> <cartella> [phone]`: navi, cabina, wormhole, guida manuale, suono. `scripts/nebula.mjs`: nebulose ferme e in movimento.
