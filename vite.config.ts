@@ -5,8 +5,8 @@ import { createHash } from 'crypto'
 import { siteFiles } from './src/seo/pages'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 /** What the copy for use without network holds: the program and its lighter data. Photographs, sharp maps, close-up tiles and heights stay on the site. */
-const KEEP = /^(index\.html|manifest\.webmanifest|assets\/(?!.*vietnamese).+|[^/]+\.(bin|txt)|(stars|systems)\.json|(names|shapes|missions|craft|icons)\/.+|photos\/t\/.+|textures\/(.+_2k\.webp|saturn_ring\.png|milkyway\.webp|(earth|earth_clouds|earth_night|moon|mars|jupiter|saturn)_4k\.webp))$/
-const TOLD = new Set(Object.keys(JSON.parse(readFileSync(new URL('./src/data/voice.json', import.meta.url), 'utf8')).tours).map(k => `voice/${k}.mp3`)) // the reading of the tours; that of the missions weighs twice as much and needs the network
+const KEEP = /^(index\.html|manifest\.webmanifest|assets\/(?!.*vietnamese).+|[^/]+\.(bin|txt)|(stars|systems)\.json|(names|shapes|missions|craft|icons|sizes)\/.+|photos\/t\/.+|textures\/(.+_2k\.webp|saturn_ring\.png|milkyway\.webp|(earth|earth_clouds|earth_night|moon|mars|jupiter|saturn)_4k\.webp))$/
+const VOICE = JSON.parse(readFileSync(new URL('./src/data/voice.json', import.meta.url), 'utf8')), TOLD = new Set(Object.keys({ ...VOICE.tours, ...VOICE.films }).map(k => `voice/${k}.mp3`)) // the reading of the tours and of the films of births and ends; that of the missions weighs twice as much and needs the network
 /** offline.json: version, then path, size and fingerprint of every file of that copy, so that an update downloads only what changed (src/offline.ts). */
 function offline() {
   let out = 'dist'; const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(f => f.isDirectory() ? f.name === 'tiles' ? [] : walk(d + '/' + f.name) : [d + '/' + f.name])

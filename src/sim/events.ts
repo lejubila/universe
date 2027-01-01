@@ -1,11 +1,12 @@
 import { Body, MakeTime, NextLocalSolarEclipse, NextLunarEclipse, NextMoonQuarter, Observer, SearchLocalSolarEclipse, SearchLunarEclipse, SearchMaxElongation, SearchMoonQuarter, SearchRelativeLongitude, SearchSunLongitude } from 'astronomy-engine'
 import { bodyPos } from './ephemeris'
+import { FLYBY, shine } from './apophis'
 import { seen } from './borders'
 import { altAz, moonFrom, standing } from './horizon'
 import { raDec } from './sky'
 import { V3, clamp, dot, len, mul, norm, sub } from './units'
 /** What the sky has in store for one place. Moments in days since 2000, angles in degrees. */
-export type Kind = 'solar' | 'lunar' | 'meet' | 'shower' | 'opposition' | 'elongation' | 'season' | 'pass'
+export type Kind = 'solar' | 'lunar' | 'meet' | 'shower' | 'opposition' | 'elongation' | 'season' | 'pass' | 'flyby'
 export interface SkyEvent {
   id: string; kind: Kind; /** when to look: the best moment from this place, not always that of the event itself */ day: number; dir: V3; az: number; alt: number; /** width of the view that suits it */ fov: number
   a?: string; b?: string; /** distance between two bodies */ sep?: number; type?: 'partial' | 'annular' | 'total'; /** share of the disc covered at that moment */ cover?: number; from?: number; to?: number; /** meteors an hour, under a perfect sky with the radiant overhead */ rate?: number; moonlit?: boolean; evening?: boolean; n?: number }
@@ -25,6 +26,10 @@ export function sunCover(day: number, lat: number, lon: number) {
 /** Where Earth's shadow falls at the distance of the Moon, seen from Earth's centre: half width of the dark part in half widths of the Moon, enlarged by 2% for the air. */
 export function shadow(day: number) { const e = bodyPos('earth', day), m = sub(bodyPos('moon', day), e), dm = len(m), ds = len(e), u = 1.02 * (Math.asin(RE / dm) + Math.asin(RE / ds) - Math.asin(RSUN / ds)), r = Math.asin(RMOON / dm); return { dir: norm(e), moon: norm(m), half: u / r, off: apart(norm(e), norm(m)) * D / r } }
 
+/** Apophis from a point of the ground, in the days it passes: direction, distance (km) and magnitude. */
+export function apophis(day: number, lat: number, lon: number) { const e = bodyPos('earth', day), s = bodyPos('apophis', day), v = sub(sub(s, e), mul(standing(lat, lon, day).Z, RE)), km = len(v), dir = norm(v), sun = len(s); return { dir, km, mag: shine(km, sun, Math.acos(clamp(dot(dir, norm(s)), -1, 1))) } }
+/** When Apophis can be seen from a place without a telescope, in the dark and at least 10° high, and when it is brightest; null where it cannot. */
+export function flyby(lat: number, lon: number) { let day = NaN, a = NaN, b = NaN, m = 9; for (let i = -96; i <= 96; i++) { const d = FLYBY + i / 288, P = standing(lat, lon, d), x = apophis(d, lat, lon); if (x.mag > 6 || Math.asin(dot(x.dir, P.Z)) / D < 10 || Math.asin(dot(seen('sun', d), P.Z)) / D > -7) continue; if (isNaN(a)) a = d; b = d; if (x.mag < m) { m = x.mag; day = d } } return isNaN(day) || m >= 5 ? null : { day, from: a, to: b, mag: m, alt: Math.asin(dot(apophis(day, lat, lon).dir, standing(lat, lon, day).Z)) / D } }
 /** The best moment to look at something, within half a day of its time: in the dark, well above the horizon, not too far from the event. */
 function best(at: (d: number) => V3, t: number, lat: number, lon: number, dark: number, low: number, pull = 40) {
   let top = -1e9, day = NaN; for (let i = -72; i <= 72; i++) { const d = t + i / 144, p = standing(lat, lon, d), sun = Math.asin(dot(seen('sun', d), p.Z)) / D; if (sun > dark) continue; const alt = Math.asin(dot(at(d), p.Z)) / D; if (alt < low) continue; const v = Math.min(alt, 45) - Math.abs(d - t) * pull + Math.min(0, -12 - sun) * 1.5; if (v > top) { top = v; day = d } } return day }
@@ -44,6 +49,7 @@ export function skyEvents(lat: number, lon: number, from: number, days = 366): S
     const m = moonFrom(day, standing(lat, lon, day)); add({ id: s.id + y, kind: 'shower', day, a: s.id, fov: 75, rate: s.rate * Math.sin(altAz(v, standing(lat, lon, day))[1] * D), moonlit: m.lit > .45 && dot(m.dir, standing(lat, lon, day).Z) > .05 }, () => v) }
   for (const a of ['mars', 'jupiter', 'saturn']) { const t = SearchRelativeLongitude(BODY[a], 0, t0).ut; if (t < to) { const day = best(d => seen(a, d), t, lat, lon, -10, 8, 5); if (day >= from) add({ id: a + 'opp', kind: 'opposition', day, a, fov: 50 }, d => seen(a, d)) } }
   for (const a of ['mercury', 'venus']) for (let k = 0, x = SearchMaxElongation(BODY[a], t0); k < 9 && x.time.ut < to; k++, x = SearchMaxElongation(BODY[a], x.time.AddDays(5))) { const day = best(d => seen(a, d), x.time.ut, lat, lon, -6, 7, 5); if (day >= from) add({ id: a + Math.round(day), kind: 'elongation', day, a, sep: x.elongation, evening: x.visibility === 'evening', fov: 50 }, d => seen(a, d)) }
+  if (from < FLYBY && far > FLYBY) { const f = flyby(lat, lon); if (f) add({ id: 'apophis', kind: 'flyby', day: f.day, a: 'apophis', from: f.from, to: f.to, rate: f.mag, fov: 70 }, d => apophis(d, lat, lon).dir) }
   for (let y = date(from).getUTCFullYear(); y <= date(to).getUTCFullYear(); y++) for (let q = 0; q < 4; q++) { const t = SearchSunLongitude(q * 90, new Date(Date.UTC(y, q * 3 + 2, 10)), 25)!.ut; if (t >= from && t < to) { let day = t; const Z = (d: number) => dot(seen('sun', d), standing(lat, lon, d).Z); for (let i = -72; i <= 72; i++) if (Z(t + i / 144) > Z(day) + 1e-6) day = t + i / 144; add({ id: 'season' + q + y, kind: 'season', day, n: q, from: t, fov: 60 }, d => seen('sun', d)) } }
   return out.sort((a, b) => a.day - b.day)
 }
@@ -51,6 +57,7 @@ export function skyEvents(lat: number, lon: number, from: number, days = 366): S
 export function grand(v: SkyEvent): boolean {
   if (v.kind === 'solar') return v.alt >= 5 && (v.type !== 'partial' || v.cover! >= .5)
   if (v.kind === 'lunar') return v.alt >= 8 && v.cover! >= .5 && Math.abs(v.day - (v.from! + v.to!) / 2) * 1440 <= Math.max(20, (v.n ?? 0) / 2)
+  if (v.kind === 'flyby') return true
   if (v.kind === 'shower') return v.rate! >= 40 && !v.moonlit
   return v.kind === 'meet' && v.alt >= 10 && v.sep! <= (v.b! in MARKS ? .5 : 1)
 }

@@ -163,7 +163,7 @@ void main(){
  if(uBirth.x+uBirth.w+uBirth.z>0.){ float n=fbm(o*3.4+uSeed+2.),m=fbm(o*11.+n*3.); // young surface: bare rock, magma, impacts
   alb=mix(alb,vec3(.3,.25,.21)*(.45+1.1*m),uBirth.w); ocean*=1.-uBirth.w; alb=mix(alb,vec3(.08,.06,.055)*(.5+m),uBirth.x);
   float k=pow(max(0.,1.-abs(n-.5)*7.),2.)+.7*smoothstep(.66-.16*uBirth.x,.86-.1*uBirth.x,m); glow=max(glow*(1.-.35*uBirth.x),vec3(2.,.46,.07)*k*uBirth.x);
-  if(uBirth.z>0.) for(int i=0;i<5;i++){ float f=float(i),c=uClock*.45+f*.2,t=fract(c),s=floor(c)+f*17.; vec3 a=normalize(vec3(h31(vec3(s,1.,2.)),h31(vec3(s,5.,3.)),h31(vec3(s,9.,7.)))-.5); float d=length(o-a)/(.05+.13*h31(vec3(s,4.,4.))); glow+=uBirth.z*(vec3(4.,2.2,1.)*exp(-d*d*(1.5+t*3.))*exp(-t*5.)+vec3(1.8,.4,.06)*smoothstep(.35,0.,abs(d-.4-t*2.))*exp(-t*4.)); } }
+  if(uBirth.z>0.) for(int i=0;i<4;i++){ float f=float(i),c=uClock*.28+f*.25,t=fract(c),s=floor(c)+f*17.; vec3 a=normalize(vec3(h31(vec3(s,1.,2.)),h31(vec3(s,5.,3.)),h31(vec3(s,9.,7.)))-.5); float d=length(o-a)/(.05+.13*h31(vec3(s,4.,4.))); glow+=uBirth.z*smoothstep(0.,.14,t)*(vec3(2.6,1.4,.6)*exp(-d*d*(1.5+t*3.))*exp(-t*4.)+vec3(1.8,.4,.06)*smoothstep(.35,0.,abs(d-.4-t*2.))*exp(-t*4.)); } }
  // Procedural fine relief appears only where the maps run out of resolution; never on measured shapes, where it would pass for real craters
  #ifndef SHAPE
  if(uRocky>0.&&uBirth.x<.6){ float fw=length(fwidth(o)),f=420.,a=1.,s=0.; vec3 g=vec3(0.),Eo=normalize(cross(vec3(0.,1.,0.),o)+1e-6),Bo=cross(o,Eo);
@@ -209,8 +209,8 @@ void main(){
  float cl=texture2D(uClouds,uv+drift-par).r; float cs=texture2D(uClouds,uv+drift+sh).r;
  #endif
  { float fw=length(fwidth(co)),w=1.-smoothstep(.2,.7,700.*fw); if(w>0.){ float a=-uTime*6.28318,ca=cos(a),sa=sin(a); vec3 q=vec3(co.x*ca-co.z*sa,co.y,co.x*sa+co.z*ca)*700.; float n=fbm(q)-.5; cl=clamp(cl+w*.75*n*smoothstep(0.,.3,cl)*(1.-.6*smoothstep(.45,.9,cl)),0.,1.); } } // torn edges where the cloud map runs out of detail, moving with the clouds
- cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5));
- col*=1.-.6*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
+ float sky=1.-smoothstep(0.,.5,uBirth.x); cl=smoothstep(.06,.95,cl)*(.12+.88*max(uEra.y,uEra.x*.5))*sky; // none of today's clouds over an ocean of magma
+ col*=1.-.6*sky*smoothstep(.1,.95,cs); col+=sunC*glint*nl*(1.-cl)*1.6;
  float day=smoothstep(-.1,.35,g0); vec3 cc=mix(vec3(1.,.62,.4),vec3(1.),smoothstep(0.,.3,g0))*max(0.,g0*.9+.06*day);
  col=mix(col,cc*sunC*1.35,cl*.94);
  vec3 nt2=texture2D(uNight,uv).rgb; { float fw=length(fwidth(o)),w=smoothstep(2e-4,4e-5,fw),m=smoothstep(8e-4,1.5e-4,fw); if(m>0.&&g0<.08){ float c=vn(o*1.7e3)*.55+vn(o*5.3e3)*.45; nt2*=mix(1.,.5*smoothstep(.02,.35,nt2.r)*(.12+2.2*c*c),m); } /* from a few hundred kilometres the map is too coarse: towns and dark gaps between them (illustrative) */ if(w>0.&&g0<.08){ float n=vn(o*2e4)*.5+vn(o*7e4)*.5*smoothstep(4e-5,1e-5,fw); nt2*=mix(1.,.3*(.3+1.4*n),w); } } // close up a city is a dimmer, uneven carpet of lights (illustrative)

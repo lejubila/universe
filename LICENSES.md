@@ -25,7 +25,7 @@ Nothing here changes these terms. If you reuse the material, follow them. The fi
 | Maps of the Sun, planets, Moon, Eris, Haumea, Makemake, Saturn's rings, Milky Way | `public/textures/` | [Solar System Scope](https://www.solarsystemscope.com/textures/) | CC BY 4.0 |
 | Map of Ganymede | `public/textures/ganymede_*` | [Björn Jónsson](https://bjj.mmedia.is/data/ganymede/index.html), from NASA images | Free use, [naming the author](https://bjj.mmedia.is/acknow.html) |
 | Map of Callisto | `public/textures/callisto_*` | [Askaniy Anpilogov, John van Vliet](https://commons.wikimedia.org/wiki/File:Callisto_map_by_Askaniy.png) | CC BY-SA 3.0 |
-| Photographs by ESA/Hubble, ESA/Webb and ESO | `public/photos/` | [ESA/Hubble](https://esahubble.org/copyright/), [ESA/Webb](https://esawebb.org/copyright/), [ESO](https://www.eso.org/public/copyright/) | CC BY 4.0 |
+| Photographs by ESA/Hubble, ESA/Webb and ESO; those in `public/sizes/` are cropped and faded at the edges | `public/photos/`, `public/sizes/ring.webp`, `public/sizes/lmc.webp` | [ESA/Hubble](https://esahubble.org/copyright/), [ESA/Webb](https://esawebb.org/copyright/), [ESO](https://www.eso.org/public/copyright/) | CC BY 4.0 |
 | NavCam photographs of comet 67P | `public/photos/67p*` | ESA/Rosetta/NavCam | CC BY-SA 3.0 IGO |
 | Photographs by JUICE and BepiColombo | `public/photos/juice*`, `bepi*` | [ESA/Juice/JMC](https://www.esa.int/media/juice-images-earth-during-earth-flyby) (one processed by S. Schmauß), [ESA/BepiColombo/MTM](https://www.esa.int/media/mercury-s-sunlit-north-viewed-by-m-cam-1) | CC BY-SA 3.0 IGO |
 | Photographs of the inside of Tiangong | `public/photos/tgwentian*`, `tgcrews*`, `tgrack*` | China Manned Space Engineering Office; Wang Xiang, Zhang Qiao, Wang Wei, [The China Space Station, 2023](https://doi.org/10.34133/space.0035), from Wikimedia Commons | CC BY 4.0 |
@@ -39,7 +39,7 @@ Author, licence and original page of each photograph are in `src/data/missions.t
 
 ### Public domain, or generally free of copyright
 
-NASA, JPL, USGS and NOAA images, 3D models and data: the other maps, `public/tiles/`, `public/dem/`, `public/ground/`, the other photographs, `public/craft/`, most of `public/missions/`, the place names in `public/names/`, the World Magnetic Model; [Natural Earth](https://www.naturalearthdata.com). Please name the source. [NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/) does not allow its material to suggest that it endorses a product, does not license its logos, and warns that commercial use of pictures of recognisable people may need their permission.
+NASA, JPL, USGS and NOAA images, 3D models and data: the other maps, `public/tiles/`, `public/dem/`, `public/ground/`, the other photographs (the Crab and Orion in `public/sizes/` too), `public/craft/`, most of `public/missions/`, the place names in `public/names/`, the World Magnetic Model; [Natural Earth](https://www.naturalearthdata.com). Please name the source. [NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/) does not allow its material to suggest that it endorses a product, does not license its logos, and warns that commercial use of pictures of recognisable people may need their permission.
 
 The photographs `public/photos/tgconsole*`, `tgmedic*` and `tgkitchen*` (a full-size model of Tianhe in the National Museum of China) are by Shujianyang, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), from Wikimedia Commons.
 
@@ -49,7 +49,17 @@ Please cite the source, and check before a commercial use: [2MASS Redshift Surve
 
 ### Services used while the app runs
 
-The orbit of the Space Station is downloaded from [ARISS](https://live.ariss.org), [CelesTrak](https://celestrak.org/usage-policy.php) and [Where the ISS at](https://wheretheiss.at/w/developer), each with its own rules of use. That of the Chinese station Tiangong comes from CelesTrak: this site's own service asks for it once every few hours and passes it on to the visitors.
+The orbit of the Space Station is downloaded from [ARISS](https://live.ariss.org), [CelesTrak](https://celestrak.org/usage-policy.php) and [Where the ISS at](https://wheretheiss.at/w/developer), each with its own rules of use. That of the Chinese station Tiangong comes from CelesTrak: this site's own service asks for it once every few hours and passes it on to the visitors; the same for the Hubble telescope.
+
+The asteroids passing close to the Earth come from the [close-approach tables](https://ssd-api.jpl.nasa.gov/doc/cad.html) of NASA/JPL's Center for Near-Earth Object Studies: this site's own service asks for them at most twice a day. The large ones of the coming years are in `src/data/near.json`.
+
+### Made by us
+
+The shapes of Dinkinesh, Selam, Donaldjohanson and Apophis in `public/shapes/` (from published measurements and pictures, with invented small details) and the drawings of the Milky Way, Andromeda and IC 1101 in `public/sizes/`.
+
+### Installation guide
+
+The Android robot is modified from work [created and shared by Google](https://developer.android.com/distribute/marketing-tools/brand-guidelines) and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/). Every other drawing and icon of the guide is ours; the Apple logo is not used.
 
 ### Narration
 

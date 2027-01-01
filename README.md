@@ -100,7 +100,7 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/names.py`: rigenera `public/names/` (nomi dei luoghi) dai file IAU e Natural Earth salvati in `raw/names`; gli indirizzi sono in testa allo script.
 - `scripts/births.mjs <url> <cartella> [phone] [filtro]`: tutti i filmati di nascite e fini, elenchi, rallentamento automatico (compresi i buchi neri: `cygx1,sgra,Rigel`).
 - `scripts/ground-check.mjs <url> <cartella> [phone]`: apre tutte le foto dal suolo e delle missioni, le fotografa e prova i comandi. Le foto si preparano con `scripts/ground.mjs`.
-- `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/icons.mjs`: icone dell'app installata.
+- `scripts/small.mjs [id]`: rigenera forme e mappe di asteroidi e comete da `raw/small`. `scripts/sizepics.mjs`: immagini di nebulose e galassie per "Mondi a confronto". `scripts/neo.mjs <url> <cartella> [phone] [list lost sky hubble small]`: asteroidi vicini, Apophis, asteroidi di Lucy, passaggi di Hubble. `scripts/near.mjs`: passaggi dei grandi asteroidi nei prossimi dieci anni, da rifare una volta l'anno. `scripts/icons.mjs`: icone dell'app installata.
 - `scripts/filmfit.mjs <url> <cartella>`: pannelli di nascite, fini e missioni su telefoni piccoli (375 e 320 punti): niente deve uscire dal riquadro.
 - `scripts/flow.mjs <url> <cartella> [missioni]`: allunaggi e decolli Apollo, fotogramma per fotogramma: il suolo deve scorrere piano, senza salti di posizione, di quota o di inquadratura.
 - `scripts/missions.mjs [id]`: scarica da JPL Horizons le traiettorie delle missioni reali (`public/missions`, serve la rete); `apollo.mjs` ricostruisce Apollo 8 e 10–17, `hayabusa2.py` legge i file della JAXA. `scripts/craft.mjs [id]`: prepara i modelli 3D delle sonde (`public/craft`). `scripts/journeys.mjs <url> <cartella> [phone] [id]`: prova le missioni e il filtro della ricerca.
@@ -109,13 +109,15 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/station.mjs <url> <cartella> [phone]`: passaggi della Stazione Spaziale e di Tiangong, con orbite e una data finte. `scripts/tiangong.mjs <url> <cartella> [phone]`: Tiangong in 3D, le sue parti e il suo racconto.
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).
-- `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella>`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.
+- `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella> [pages|a|b]`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.
 - `scripts/offline.mjs <cartella della build> <cartella> [phone]`: uso senza rete; avvia da sé un server, lo spegne, pubblica una versione finta e interrompe uno scaricamento.
 - `scripts/bell.mjs <url> <cartella> [phone]`: avvisi prima degli eventi del cielo, dall'interruttore alla notifica. Serve il servizio di `server/`, come per `stats.mjs`, ma su una rete Docker `--internal` a cui è collegato anche il server di prova: così non chiama davvero i servizi di notifica.
 - `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.
 - `scripts/cities.py`: rigenera l'elenco delle città (`public/names/cities.bin`) dai file GeoNames in `raw/geonames`.
 - `scripts/constellations.py`: rigenera `src/data/figures.ts` (linee delle costellazioni). `scripts/sky.mjs <url> <cartella> [phone]`: prova le costellazioni dalla Terra, di lato e nel tempo. `scripts/night.mjs <url> <cartella> [phone]`: cielo di stasera e puntamento con un telefono simulato.
-- `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi e la voce narrante, anche nelle missioni (`none` per provare solo quelli).
+- `scripts/tours.mjs <url> <cartella> [phone] [id]`: percorre tutti i tour guidati, fotografa ogni tappa e prova i comandi e la voce narrante, anche nelle missioni e nei filmati di nascita e fine (`none` per provare solo quelli).
+- `scripts/flash.mjs <url> <cartella> <tour:earth|mars/birth> [secondi]`: filmati di nascita e fine, quattro immagini al secondo: nessun lampo tra l'una e l'altra.
+- `scripts/install.mjs <url> <cartella> [ios26,ios,ipad,leave,android,chrome,mac]`: guida per installare l'app, come la vede ogni browser.
 - `scripts/voice.mjs`, `voice.py`, `voicecheck.py`: testi, registrazione e controllo della voce narrante (`docs/TECNICHE.md`, sezione 5).
 - `scripts/wheel.mjs <url> <cartella>`: rotella del mouse e pausa sui comandi del tempo.
 - `scripts/stats.mjs <url> <cartella>`: statistiche anonime, dalla visita al pannello. Serve anche il servizio, sulla stessa rete Docker del server di prova e con nome `stats`: `docker run -d --rm --network <rete> --network-alias stats -e QUICK=1 -e DATA=/tmp/d -e "ADMIN_PASSWORD=prova prova prova" -v $PWD/server:/srv:ro node:22-alpine node /srv/stats.mjs`. Con `QUICK=1` le visite si chiudono dopo un minuto.

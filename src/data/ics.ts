@@ -5,7 +5,7 @@ const T0 = 946728000000, stamp = (ms: number) => new Date(ms).toISOString().repl
 export function fold(l: string) { const enc = new TextEncoder(); let out = '', n = 0; for (const c of l) { const b = enc.encode(c).length; if (n + b > 74) { out += '\r\n '; n = 1 } out += c; n += b } return out }
 export interface Where { name: string; lat: number; lon: number }
 /** When it starts and ends: eclipses last what they last, for the rest an hour from the best moment. */
-export function span(v: SkyEvent): [number, number] { const e = v.kind === 'solar' || v.kind === 'lunar'; return (e || v.kind === 'pass') && v.from && v.to ? [v.from, v.to] : [v.day, v.day + 1 / 24] }
+export function span(v: SkyEvent): [number, number] { const e = v.kind === 'solar' || v.kind === 'lunar'; return (e || v.kind === 'pass' || v.kind === 'flyby') && v.from && v.to ? [v.from, v.to] : [v.day, v.day + 1 / 24] }
 const notice = (v: SkyEvent) => v.kind === 'solar' || v.kind === 'lunar' ? ['-P1D', '-PT1H'] : v.kind === 'pass' ? ['-PT1H', '-PT10M'] : ['-PT1H']
 /** An event of the sky as a calendar file, with its reminders: a day and an hour before an eclipse, an hour before the rest, and again ten minutes before the Space Station, which will not wait. */
 export function toIcs(v: SkyEvent, title: string, text: string, w: Where, lang: Lang, url: string, now = Date.now()) {

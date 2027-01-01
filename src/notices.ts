@@ -2,7 +2,7 @@ import { BODIES } from './data/bodies'
 import { GROUPS, Group, Notice, plan } from './data/notices'
 import type { Lang } from './i18n'
 import { wantsCopy, workerUrl } from './offline'
-import type { Craft } from './sim/station'
+import type { Eye } from './sim/station'
 import { LAST, stationOrbit } from './station'
 import { note } from './stats'
 import { passesFor, yearFor } from './year'
@@ -36,13 +36,13 @@ async function address() {
 }
 /** Everything to be told, for a place. Without a fresh orbit the passes wait for the next time. */
 async function gather(w: Want): Promise<Notice[]> {
-  const over = async (g: Group, c: Craft) => { const o = w.kinds.includes(g) ? await stationOrbit(c) : null; return o && Math.abs((Date.now() - T0) / DAY - o.day) < LAST ? passesFor(w.lat, w.lon, o.el, c) : [] }
-  const [y, p, q] = await Promise.all([w.kinds.some(k => k !== 'pass' && k !== 'tiangong') ? yearFor(w.lat, w.lon).then(y => y.events) : [], over('pass', 'iss'), over('tiangong', 'css')]); return plan([...y, ...p, ...q], w.kinds, w.lang, Date.now(), id => BODIES.find(b => b.id === id)?.name[w.lang])
+  const over = async (g: Group, c: Eye) => { const o = w.kinds.includes(g) ? await stationOrbit(c) : null; return o && Math.abs((Date.now() - T0) / DAY - o.day) < LAST ? passesFor(w.lat, w.lon, o.el, c) : [] }
+  const [y, p, q, h] = await Promise.all([w.kinds.some(k => k !== 'pass' && k !== 'tiangong' && k !== 'hubble') ? yearFor(w.lat, w.lon).then(y => y.events) : [], over('pass', 'iss'), over('tiangong', 'css'), over('hubble', 'hst')]); return plan([...y, ...p, ...q, ...h], w.kinds, w.lang, Date.now(), id => BODIES.find(b => b.id === id)?.name[w.lang])
 }
 const HELLO: Record<Lang, [string, string, string]> = { it: ['Avvisi accesi', 'Ti avviseremo così. Il prossimo: ', 'Ti avviseremo così, al primo evento in arrivo.'], en: ['Notices are on', 'This is how you will be told. The next one: ', 'This is how you will be told, before the next event.'] }
 async function apply(w: Want, first: boolean) {
   const sub = await address(), t = Date.now(), old = first ? [] : (await list().catch(() => [])).filter(x => x.at <= t && x.at > t - 6e5 && x.until > t) /* perhaps ringing right now */, l = await gather(w), h = HELLO[w.lang], was = await list().catch(() => [])
-  const all = [...l]; if (first) all.unshift({ at: t, until: t + 6e5, title: h[0], body: l[0] ? `${h[1]}${new Intl.DateTimeFormat(w.lang === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(l[0].at)}, ${w.lang === 'it' ? 'per' : 'for'}: ${l[0].link.startsWith('?event=tiangong') ? 'Tiangong' : l[0].link.startsWith('?event=pass') ? w.lang === 'it' ? 'Stazione Spaziale' : 'Space Station' : l[0].title.replace(/^[^:]+: /, '')}.` : h[2], link: '?calendar' })
+  const all = [...l]; if (first) all.unshift({ at: t, until: t + 6e5, title: h[0], body: l[0] ? `${h[1]}${new Intl.DateTimeFormat(w.lang === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(l[0].at)}, ${w.lang === 'it' ? 'per' : 'for'}: ${l[0].link.startsWith('?event=tiangong') ? 'Tiangong' : l[0].link.startsWith('?event=hubble') ? 'Hubble' : l[0].link.startsWith('?event=pass') ? w.lang === 'it' ? 'Stazione Spaziale' : 'Space Station' : l[0].title.replace(/^[^:]+: /, '')}.` : h[2], link: '?calendar' })
   await keep([...old, ...all]); try { await post(sub.endpoint, l, first) } catch (e) { await keep(was); throw e } write({ ...w, made: Date.now() })
 }
 /** Deletes the address here and the list on the server; if the server does not answer, it finds the address dead at the first ring and deletes it then. */

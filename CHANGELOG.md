@@ -2,6 +2,24 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.42.0] - 2027-01-01
+
+### Added
+- Asteroids passing close to Earth: those of the next two months, updated every day, and the large ones of the next ten years, with date, distance compared with the Moon, speed and size, measured or estimated. Open it from tonight's sky or from the list of worlds.
+- Asteroid Apophis and its flyby of 13 April 2029: see Earth behind it in 3D from Eras, and find in the calendar when it will be visible to the naked eye from your town.
+- When the Hubble Space Telescope passes over you, beside the space stations, with pointing and notices. It stays close to the equator: from southern Italy it is low in the south, farther north it cannot be seen.
+- Lucy's asteroids in 3D: Dinkinesh with its double moon Selam, and Donaldjohanson. The Lucy mission now shows them up close. Their shapes are rebuilt by us from pictures and measurements.
+- Narration also in the films of how worlds are born and end, and of Halley's Comet, in Italian and English: the same loudspeaker as in the tours, in the panel of the film. It works without network too.
+- A guide to keeping Universe as an app on iPhone, iPad, Android and computers: it recognises your browser and shows, step by step, a drawing of the screen with an arrow on the button to press. It opens by itself at your first visit, and whenever you like from Settings, under "Install as an app".
+
+### Changed
+- The tour "Worlds compared" now goes on past the black holes: the Ring, Crab and Orion nebulae, the Large Magellanic Cloud, the Milky Way, Andromeda and the giant galaxy IC 1101.
+- Pause, back and forward in tours, missions, films and voyages now carry the usual player signs, easier to spot at a glance.
+
+### Fixed
+- The first stops in the birth of Earth and of the other planets flashed orange, with a sharp edge across the view: the disc around the young Sun now fades when the view enters it. The dust no longer veils the forming world, and its rocks are easier to see.
+- The molten Earth no longer flickers: today's clouds were drawn over the magma, in a different place at every frame.
+
 ## [0.41.0] - 2027-01-01
 
 ### Added

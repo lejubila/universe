@@ -8,7 +8,7 @@ import { Lang, t } from '../i18n'
 import { Year, yearFor } from '../year'
 import { Bell } from './Bell'
 import { Save } from './Save'
-const T0 = 946728000000, loc = (l: Lang) => l === 'it' ? 'it-IT' : 'en-GB', MOONS = ['🌑', '🌓', '🌕', '🌗'], ICON: Record<Kind, string> = { solar: '◐', lunar: '◑', meet: '⚬', shower: '☄', opposition: '●', elongation: '●', season: '☀', pass: '✦' }
+const T0 = 946728000000, loc = (l: Lang) => l === 'it' ? 'it-IT' : 'en-GB', MOONS = ['🌑', '🌓', '🌕', '🌗'], ICON: Record<Kind, string> = { solar: '◐', lunar: '◑', meet: '⚬', shower: '☄', opposition: '●', elongation: '●', season: '☀', pass: '✦', flyby: '➶' }
 export const hourOf = (lang: Lang) => (d: number) => new Intl.DateTimeFormat(loc(lang), { hour: '2-digit', minute: '2-digit' }).format(new Date(T0 + d * 864e5))
 /** The place of the person inside a sentence: "dalla tua posizione", not "da La tua posizione". */
 export const inWords = (s: string) => s.replace('da La tua posizione', 'dalla tua posizione').replace('from Your location', 'from your location')
