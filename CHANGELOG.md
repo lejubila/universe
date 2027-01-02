@@ -2,6 +2,28 @@
 
 All notable changes to Universe. Versions follow [semantic versioning](https://semver.org): a new feature raises the middle number, a fix the last one. Versions up to 0.13.0 were numbered afterwards, one for each published commit.
 
+## [0.43.0] - 2027-01-02
+
+### Added
+- Four new guided tours, narrated in Italian and English: "Planets of other stars", from 51 Pegasi b to TRAPPIST-1 and Proxima b; "The life of stars", with the explosion of Betelgeuse; "Mars close up", with canyons, volcanoes and photos from the rovers; "Uranus, Neptune, Pluto", with the pictures of Voyager 2 and New Horizons.
+- "Learn more" at every stop of all the tours: it pauses the tour and tells how we know, who found it out and what is still uncertain. From there you can open the card of that world and come back to the tour.
+- More stops in "Great landscapes" (Copernicus, Shackleton at the Moon's south pole, Caloris on Mercury, the rim of Jezero on Mars, Kilimanjaro), in "The moons of Jupiter and Saturn" and in "Black holes".
+- Arrow keys for back and forward, and the space bar to pause and resume, wherever there are those buttons: tours, missions, films, photos. The arrows also change constellation in the sky and module on the space stations, where the buttons are now larger.
+- Swipe with a finger or the mouse to go from one photo to the next, or to the next stop of a tour. In a panorama the swipe works once you reach its edge; before that, dragging looks around as usual.
+- The search box finds the planets of other stars by their own names, such as KELT-9 b or 51 Pegasi b, however they are spelled.
+
+### Changed
+- Asteroids passing close: section titles and the button "See the passage in 3D" stand out more.
+- Planet HD 189733 b is now blue, the colour measured by Hubble, and scorching KELT-9 b is orange.
+
+### Fixed
+- Smoother films of births and ends, above all for giant planets close to their star and for exploding stars.
+- A mission could fail to open when the graphics card did not answer: it now opens all the same.
+- Going back could skip a tour left soon after closing a film.
+- Uranus has 29 known moons, not 28: one more was found by the Webb telescope in 2025.
+- "Worlds compared": no more thin lines around the nebulae on computers.
+- The copy for use without network could stay at an old version on some devices, and that old version could open when the network was slow. Its update now goes on from where it stopped, every file is checked, and an old copy opens only when there is really no network.
+
 ## [0.42.0] - 2027-01-01
 
 ### Added

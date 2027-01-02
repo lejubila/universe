@@ -9,6 +9,8 @@ const LV = `#include <common>
  #include <logdepthbuf_fragment>
 `
 export const gasVert = `varying vec3 vO; void main(){ vO=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=0.; }`
+export const hazeVert = `varying vec2 vQ; void main(){ vQ=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`
+export const hazeFrag = `uniform sampler2D tGas; uniform vec2 uPx; varying vec2 vQ; void main(){ gl_FragColor=.25*(texture2D(tGas,vQ+uPx)+texture2D(tGas,vQ-uPx)+texture2D(tGas,vQ+vec2(uPx.x,-uPx.y))+texture2D(tGas,vQ+vec2(-uPx.x,uPx.y))); }`
 /** A ball of gas or dust. uType: 0 star-forming cloud, 1 shell shed by a dying star, 2 supernova remnant, 3 dust around a growing world. The body inside stops the ray: for type 3 its true outline, flattened (uB takes the cloud's space to the body's unit sphere) and lumpy as in planetVert. */
 export const gasFrag = `uniform highp sampler3D uNoise; uniform vec3 uCam,uSun,uTint,uUp; uniform float uK,uT,uBody,uSeed,uLump; uniform mat3 uB; uniform int uType,uN; varying vec3 vO;
 float lumps(vec3 p){ float h=0.,a=.16; mat3 m=mat3(.5,1.7,-.9, -1.6,.7,1.1, 1.2,.9,1.6); vec3 k=vec3(1.3,2.1,.7); for(int i=0;i<4;i++){ h+=a*sin(dot(k,p)+float(i)*2.3); k=m*k; a*=.42; } return h; }

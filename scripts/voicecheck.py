@@ -10,7 +10,7 @@ plain = lambda s: re.sub(r'[^a-zàèéìòù]', '', spell(s, 'it').lower().repla
 for k in some or sorted(k for k in L if L[k]['g'] == 'it')[part::parts]:
     f = here + 'public/voice/' + k + '.mp3'
     if not os.path.exists(f): continue
-    h = ' '.join(s.text for s in w.transcribe(load(f), language='it', beam_size=1)[0]).strip(); t = L[k]['name'] + '. ' + L[k]['text']; r = difflib.SequenceMatcher(None, plain(t), plain(h), autojunk=False).ratio(); H[k] = [round(r, 3), h]
+    h = ' '.join(s.text for s in w.transcribe(load(f), language=L[k]['g'], beam_size=1)[0]).strip(); t = L[k]['name'] + '. ' + L[k]['text']; r = difflib.SequenceMatcher(None, plain(t), plain(h), autojunk=False).ratio(); H[k] = [round(r, 3), h]
     if r < limit: print(k, round(r, 3), '\n  text ', t, '\n  heard', h, flush=True)
     json.dump(H, open(seen + ('x' if some else str(part)), 'w'), ensure_ascii=False)
 print('heard', len(H), 'below the limit', sum(v[0] < limit for v in H.values()), 'median', sorted(v[0] for v in H.values())[len(H) // 2] if H else 0)

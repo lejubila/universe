@@ -25,7 +25,7 @@ self.addEventListener('notificationclick', e => { const to = ROOT + (e.notificat
 
 // ---- without network
 let kept = null // { cache, local }: the copy in use; local: the page now open came from it, so its other files must too
-const load = () => kept || (kept = caches.open(KEEP).then(async k => { const s = await k.match('copy'); if (!s) return null; return { cache: (await s.json()).cache, local: !!await k.match('local') } }))
+const load = () => kept || (kept = caches.open(KEEP).then(async k => { const s = await k.match('copy'); if (!s) return null; const c = await s.json(); return { cache: c.cache, version: c.m.version, local: !!await k.match('local') } }))
 async function setLocal(s, on) { if (s.local === on) return; s.local = on; const k = await caches.open(KEEP); if (on) await k.put('local', new Response('1')); else await k.delete('local') }
 const within = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('slow')), ms); p.then(r => { clearTimeout(t); ok(r) }, e => { clearTimeout(t); no(e) }) })
 /** The file itself or, for a map kept only in a smaller size, the largest there is. */
@@ -41,12 +41,12 @@ async function piece(req, r) {
 async function serve(req, path) {
   const s = await load(); if (!s) return fetch(req); const c = await caches.open(s.cache)
   if (req.mode === 'navigate') { if (/^(it|en)\/(index\.html)?$/.test(path)) return fetch(req).catch(() => Response.redirect(ROOT)); if (path && path !== 'index.html') return fetch(req)
-    if (self.navigator.onLine !== false) try { const r = await within(fetch(req), 6000); if (r.ok) { await setLocal(s, false); return r } } catch (e) { /* no network, or too slow: the copy */ }
+    if (self.navigator.onLine !== false) try { const seen = await caches.open(KEEP).then(k => k.match('seen')).then(r => r ? r.text() : ''), old = !!seen && newer(seen, s.version), r = await within(fetch(req).catch(e => { if (!old) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(() => fetch(req)) }), old ? 30000 : 6000) /* a copy older than the version last opened is the very last resort */; if (r.ok) { await setLocal(s, false); return r } } catch (e) { /* no network, or too slow: the copy */ }
     const r = await c.match(ROOT + 'index.html', { ignoreVary: true }); if (!r) return fetch(req); await setLocal(s, true); return r }
   if (path.startsWith('assets/') || s.local) return await piece(req, await copyOf(c, path)) || fetch(req) // the names of the program's files change with their content
   try { return await fetch(req) } catch (e) { const r = await piece(req, await copyOf(c, path)); if (r) return r; throw e }
 }
 if (self.location.search === '?offline') {
   self.addEventListener('message', e => { if (e.data === 'copy') kept = null })
-  self.addEventListener('fetch', e => { const r = e.request; if (r.method !== 'GET' || !r.url.startsWith(ROOT)) return; const path = r.url.slice(ROOT.length).split(/[?#]/)[0]; if (/^(version|offline)\.json$|^sw\.js$/.test(path)) return; e.respondWith(serve(r, path)) })
+  self.addEventListener('fetch', e => { const r = e.request; if (r.method !== 'GET' || !r.url.startsWith(ROOT)) return; const path = r.url.slice(ROOT.length).split(/[?#]/)[0]; if (/^(version|offline)\.json$|^sw\.js$/.test(path) || r.url.endsWith('?fresh')) return; e.respondWith(serve(r, path)) })
 }

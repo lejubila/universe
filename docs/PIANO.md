@@ -43,6 +43,8 @@ Le quattro fasi della proposta iniziale, con quello che contiene ciascuna oggi.
 
 - **0.42.0:** passaggi di Hubble, asteroidi che passano vicino alla Terra, Apophis con il passaggio del 2029 in 3D e nel cielo, nebulose e galassie in "Mondi a confronto", Dinkinesh, Selam e Donaldjohanson in 3D nella missione Lucy; voce narrante anche nei filmati di nascita e fine e in quello della cometa di Halley; guida per installare l'app, con un disegno e una freccia per ogni pulsante da premere; simboli da lettore sui pulsanti di pausa, indietro e avanti; pagine "Asteroidi vicini alla Terra" e "Apophis 2029".
 
+- **0.43.0:** quattro tour nuovi (pianeti di altre stelle; vita delle stelle; Marte da vicino; Urano, Nettuno, Plutone), dodici tappe in più in grandi paesaggi, lune e buchi neri, approfondimenti a richiesta a ogni tappa di tutti i tour, una pagina web per ogni tour nuovo; asteroidi vicini con titoli e pulsante più evidenti; frecce, barra spaziatrice e scorrimento delle foto; copia senza rete che non resta più a una versione vecchia; attesa della scheda grafica con un limite.
+
 ## Prossimi passi
 
 In ordine di priorità consigliata. Il proprietario può cambiarlo.
@@ -60,6 +62,7 @@ In ordine di priorità consigliata. Il proprietario può cambiarlo.
 2. **Tour guidati.**
    - Fatto nella 0.40.0: "Mondi a confronto", trenta corpi in fila nella stessa scala. Dalla 0.42.0 anche nebulose e galassie. Possibile aggiunta: scelta libera dei corpi da mettere accanto.
    - Fatti nella 0.21.0: Sole, confine dell'universo, Terra, grandi paesaggi, lune di Giove e Saturno, buchi neri. Se ne aggiungono altri in `src/data/tours.ts`, con filmati, voli consigliati o scene commentate.
+   - Fatti nella 0.43.0: pianeti di altre stelle, vita delle stelle, Marte da vicino, Urano Nettuno Plutone; "Saperne di più" a ogni tappa. Possibile aggiunta: un quiz alla fine.
    - Fatta: voce narrante, nella 0.41.0 per tour e missioni, nella 0.42.0 anche per i filmati di nascita e fine.
 3. **Foto dal suolo.**
    - Fatte nella 0.21.0: 18 panorami di Luna e Marte (8 MB) da `src/data/ground.ts`. Se ne aggiungono altri in `scripts/ground.mjs`.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useKeys } from './keys'
 import { HOW, type Kind, asked, picture } from '../data/install'
 import { browser, canInstall, install, isInstalled, onInstall } from '../install'
 import { type Lang, t } from '../i18n'
@@ -10,7 +11,7 @@ const LOOKS = ['M3 3.500h11a1 1 0 0 1 1 1v3M10 20.500H3a1 1 0 0 1-1-1v-15a1 1 0 
 export function Wizard({ lang, first, close }: { lang: Lang; /** opened by itself at the first visit */ first: boolean; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), mine = useRef(browser()).current, can = useSyncExternalStore(onInstall, canInstall), done = useSyncExternalStore(onInstall, isInstalled), [kind, setKind] = useState<Kind>(mine), [i, setI] = useState(-1), [direct, setDirect] = useState(false), [copied, setCopied] = useState(false), head = useRef<HTMLHeadingElement>(null)
   useEffect(() => { ref.current?.showModal() }, []); useEffect(() => { if (i >= 0) head.current?.focus(); ref.current?.scrollTo(0, 0) }, [i])
-  const own = kind === mine && (kind === 'android' || kind === 'chrome'), list = own && direct ? asked(kind) : HOW[kind], s = list[i], shut = () => ref.current?.close()
+  const own = kind === mine && (kind === 'android' || kind === 'chrome'), list = own && direct ? asked(kind) : HOW[kind], s = list[i], shut = () => ref.current?.close(); useKeys({ modal: true, back: s ? () => setI(i - 1) : null, next: s && !(s.ask && !done) && i < list.length - 1 ? () => setI(i + 1) : null })
   useEffect(() => { if (done && own) setI(list.length - 1) }, [done])
   const start = () => { setDirect(can && own); setI(0); note('use', 'install') }, ask = () => { install().then(yes => { if (!yes) { setDirect(false); setI(0) } }, () => { setDirect(false); setI(0) }) /* refused, or not possible: by hand */ }
   return <dialog ref={ref} className="panel credits wizard" aria-labelledby="wiz" onClose={close}><header><h2 id="wiz">{t(lang, 'wizTitle')}</h2><button className="btn" aria-label={t(lang, 'close')} title={t(lang, 'close')} onClick={shut}>✕</button></header>

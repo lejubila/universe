@@ -43,7 +43,7 @@ import { SHOTS, Shot, shotUrl } from '../data/ground'
 import type { Inside, InsideView } from './inside'
 import { PICS } from '../data/missions'
 import { FLIGHTS, Flight, LOW_SUN, SOLAR_DAY } from '../data/flights'
-import { Chapter, Stop, TOURS, Tour, chapters, cutStory, spoken, withoutPics } from '../data/tours'
+import { Chapter, Stop, TOURS, Tour, chapters, starFilm, cutStory, spoken, stopAt, subject, withoutPics } from '../data/tours'
 import { Voice } from '../voice'
 import { told, voiceSecs } from '../data/voice'
 import { SHIP, ShipOutput } from './shipLayer'
@@ -66,7 +66,7 @@ export interface StarRec { i: number; n: string; p: V3; m: number; M: number; bv
 export interface VoyageView { ship: ShipId; dest: string; origin: string; state: 'flying' | 'arrived'; paused: boolean; w: number; t: number; tau: number; v: number; gamma: number; rem: number; D: number; turn: 0 | 1 | 2; phase: 'acc' | 'brake' | 'cruise' | 'opening' | 'throat' | 'leaving' }
 export interface PilotView { v: number; rate: number; throttle: number; aim: string | null; near: string; alt: number }
 export interface FilmView { /** the date to show, when it is not that of the clock */ when?: number; id: string; body: string; kind: Story['kind']; name: Story['name']; title: Story['name']; step: number; steps: Story['steps']; f: number; paused: boolean; done: boolean; since: number; est: boolean; /** missions: km from the Sun and from Earth, km/s */ probe?: { sun: number; earth: number; v: number; high?: number; v0?: number }; /** missions: how fast the story runs */ pace: number }
-export interface TourView { id: string; name: Tour['name']; i: number; ch: Chapter[]; f: number; paused: boolean; done: boolean; /** no date to show: the row of sizes */ row?: boolean; shot?: string }
+export interface TourView { id: string; name: Tour['name']; i: number; ch: Chapter[]; f: number; paused: boolean; done: boolean; /** no date to show: the row of sizes */ row?: boolean; /** place of the stop in the whole tour */ at: number; /** the world it is about */ about?: string; shot?: string }
 /** Rooms with a window over the rest of the Station, and the pieces left out there: those one is in or looks through. */
 const BALCONY: Record<string, string[]> = { cupola: ['cupola', 'tranquility'], kibo: ['kibo', 'harmony', 'columbus'], nauka: ['*nauka', 'zvezda'] }
 /** How the ship is turned round its own length: the windows of the capsule on the side of the Moon, which crews liked to have overhead. */
@@ -109,7 +109,7 @@ export class Engine {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(45, 1, 1e-4, 1e16)
   composer!: EffectComposer; bloom!: UnrealBloomPass
   bodies = new Map<string, Body>(); stars: StarRec[] = []
-  day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean; keep?: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; private genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
+  day = (Date.now() - 946728000000) / 864e5; orb = this.day; rate = 1; focus = 'earth'; deep!: DeepSky; skyGlow = new THREE.Vector3(); starPos = new Float32Array(0); vel: Float32Array | null = null; private starAbs = new Float32Array(0); private starBv = new Float32Array(0); private tween: { k: number; a: number; b: number; day: number; rate: number; near: boolean; keep?: boolean } | null = null; private frel: V3 | null = null; private relId = ''; private vrel: V3 | null = null; private starPts!: THREE.Points; genesis!: Genesis; private film: Film | null = null; follow = true; /** Films follow one another: the interface starts the next. */ chain = false
   labels = true; orbits = true; names = true; places: Place[] | null = null; private placeDirs: Float32Array | null = null; private placesFor = ''; quality: Quality; lang: 'it' | 'en' = 'it'
   camPos: V3 = [0, 0, 0]; sky = new Sky(this); belts = new Belts(this)
   private onShip = false; private yaw = 0; private pitch = .2; private dist = 2e4; private gYaw = 0; private gPitch = .2; private gDist = 2e4; private lookY = 0; private lookP = 0; private head = 0; private roll = 0; private gaze: number | null = null
@@ -160,6 +160,7 @@ export class Engine {
   starRec(i: number, name?: string): StarRec { const k = this.stars.find(s => s.i === i); if (k) return k; const p: V3 = [this.starPos[i * 3], this.starPos[i * 3 + 1], this.starPos[i * 3 + 2]], h = this.deep.hip?.[i]; return { i, n: name ?? (h ? 'HIP ' + h : 'HYG ' + i), p, M: this.starAbs[i], m: this.starAbs[i] + 5 * Math.log10(len(p) / 10), bv: this.starBv[i], s: '', c: '' } }
   focal() { return this.h / 2 / Math.tan(this.cam.fov * Math.PI / 360) }
   /** Cheaper settings for phones and, at low quality, for slow integrated GPUs. */
+  /** Whether soft things should be drawn with few points. */ get soft() { return this.lite || this.weak }
   get lite() { return this.phone || this.quality === 'low' }
   dotsVisible(v: boolean) { const o = this.dots.visible; this.dots.visible = v; return o }
   inUse(id: string) { const r = (x: string) => x === id || this.bodies.get(x)?.def.parent === id; return r(this.focus) || r(this.shipBody) && !!this.ship || !!this.voy && (r(this.voy.dest) || r(this.voy.origin)) || !!this.trans && r(this.trans.from) }
@@ -250,7 +251,7 @@ export class Engine {
   private told = new Map<string, Story[]>()
   stories(id: string): Story[] { let s = this.told.get(id); const b = this.bodies.get(id); if (s || !b) return s ?? []; s = storiesFor(b.def, b.R0!, b.def.kind === 'star' ? b.life ?? null : this.bodies.get(this.starOf(id))?.life ?? null, b.birth ?? null, b.eaten ?? Infinity).concat(PASSES.filter(p => p.body === id)); this.told.set(id, s); return s }
   /** Plays a story: time and camera follow its chapters; the view can still be turned and zoomed. back = time speed to resume afterwards. */
-  play(s: Story, back: number | null = null) { this.disembark(); if (this.indoors) this.outdoors()
+  play(s: Story, back: number | null = null) { this.closedAt = -1e9; this.disembark(); if (this.indoors) this.outdoors()
    
     if (this.voy && !this.voy.done || !this.bodies.has(s.focus)) return; this.dissolve(); this.endFilm(); this.tween = null; this.rate = 0; this.day = s.steps[0].g * YG
     if (s.kind === 'mission') { this.orb = this.day; this.film = { s: this.voice.on && !this.tour ? spoken(s, this.lang) : s, raw: s, t: 0, k: 1, paused: false, done: false, back, scale: this.scale }; this.voice.again(); this.stage(this.film, 0); this.emit(); return }
@@ -304,9 +305,12 @@ export class Engine {
   private async issReady(c: Hab = 'iss') {
     void this.sky.night.loadOrbit(c).then(() => { this.frAt = NaN; const o = this.rounds[c]; if (o) o.day = 1e99; this.dirty = true }); if (!this.habs[c]) { const m = await (c === 'css' ? makeTiangong() : makeStation()), I = HABS[c].info; if (!this.habs[c]) { this.habs[c] = m; this.scene.add(m.group); this.probes.set(c, m as unknown as Craft); const b = this.addBody({ id: c, kind: 'probe', R: .003, color: [1, .95, .85], albedo: .5, name: I.name, desc: I.about }); b.mesh.visible = false; this.told.set(c, sagasOf(c).map(sagaStory)); await this.warm3(m.group) } }
   }
+  /** Gets the looks of an object ready beside the picture. Some graphics cards never say they have finished: after a few seconds one goes on all the same, and at worst the picture stops for a moment. */
+  private mum = false
+  private compiled(o: THREE.Object3D): Promise<unknown> { let t = 0; return Promise.race([this.renderer.compileAsync(o, this.cam, this.scene), new Promise(f => { t = window.setTimeout(() => { this.mum = true; f(0) }, this.mum ? 200 : 5000) })]).finally(() => clearTimeout(t)) }
   /** Sends the whole Station to the graphics card, pieces of every date included, before it is seen: doing it as each piece appears stops the picture for a moment. */
   private async warm3(g: THREE.Object3D) {
-    const r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), into = <T,>(f: () => T) => { const was = r.getRenderTarget(), hid: THREE.Object3D[] = []; g.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true } }); r.setRenderTarget(rt); const x = f(); r.setRenderTarget(was); for (const o of hid) o.visible = false; return x }, prep = (o: THREE.Object3D) => r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(o, this.cam, this.scene) : r.compile(o, this.cam, this.scene)
+    const r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), into = <T,>(f: () => T) => { const was = r.getRenderTarget(), hid: THREE.Object3D[] = []; g.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true } }); r.setRenderTarget(rt); const x = f(); r.setRenderTarget(was); for (const o of hid) o.visible = false; return x }, prep = (o: THREE.Object3D) => r.extensions.has('KHR_parallel_shader_compile') ? this.compiled(o) : r.compile(o, this.cam, this.scene)
     try { await into(() => prep(g)); for (const id of ['sun', 'moon']) { const b = this.bodies.get(id); /* they come into view halfway through */ for (const o of [b?.group, b?.corona]) if (o) await into(() => prep(o)) } const cull: THREE.Object3D[] = []; g.traverse(o => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false } }); into(() => r.render(this.scene, this.cam)); for (const o of cull) o.frustumCulled = true } catch (x) { console.warn('station', x) } rt.dispose(); this.dirty = true
   }
   async station(c: Hab = 'iss') {
@@ -463,14 +467,18 @@ export class Engine {
   private tour: { d: Tour; ch: Chapter[]; i: number; t: number; paused: boolean; done: boolean } | null = null
   /** True while the tour itself moves the view: any other move ends the tour. */
   private guiding = false
+  /** A place named in a tour, as a body: stars of the catalogue and the worlds around them are made when they are needed. */
+  world(ref: string): string | undefined {
+    if (this.bodies.has(ref)) return ref; const D = this.deep; if (ref[0] === '*') { const s = this.stars.find(x => x.n === ref.slice(1)); return s && this.ensureStar(s) }
+    const [n, p] = ref.split('/'), k = D.sys.findIndex(s => s[0] === n); if (k < 0) return; const id = D.ensureSystem(k); this.updateBodies() /* or the view would arrive where the new worlds are not yet, on their dark side */; return p ? `${id}_${D.sys[k][7].findIndex(x => x[0] === p)}` : id }
   private filmOf = (of: string, id: string) => this.stories(of).find(s => s.id === id)
   /** Whether tours stop at photographs. */
   pics = true
   private tourOf(id: string): Tour { const t = TOURS.find(t => t.id === id)!; return this.pics && navigator.onLine !== false ? t : withoutPics(t) /* without network there are no photographs */ }
-  tourChapters(id: string) { return chapters(this.tourOf(id), this.tourFilm) }
+  tourChapters(id: string) { return chapters(this.tourOf(id), (of, f) => this.tourFilm(of, f)) }
   /** Reads the chapters aloud (off at first). */
   readonly voice = new Voice()
-  private tourFilm = (of: string, id: string) => { const f = this.filmOf(of, id); return f && this.voice.on ? spoken(f, this.lang) : f }
+  private tourFilm = (of: string, id: string, real = false) => { const star = of[0] === '*', f = !star ? this.filmOf(of, id) : real ? this.stories(this.world(of)!).find(s => s.id.endsWith(id.slice(id.indexOf('+')))) : starFilm(of, id); return f && this.voice.on ? spoken(f, this.lang) : f }
   /** The same film with or without the time its reading needs, at the very point where it is: what is left of this chapter is stretched to hold the whole text. */
   private retime(f: Film, raw: Story) {
     const S = f.s.steps; let i = 0, x = f.t; while (i < S.length - 1 && x >= S[i].sec) x -= S[i++].sec; const k = Math.min(1, x / S[i].sec), on = this.voice.on, steps = (on ? spoken(raw, this.lang) : raw).steps.slice(), c = steps[i]
@@ -487,7 +495,7 @@ export class Engine {
     const f = this.film, c = t.ch[t.i], s = t.d.stops[c.stop], k = Math.min(1, t.t / c.sec); t.ch = this.tourChapters(t.d.id); if (!t.done) { t.t = on ? 0 : k * t.ch[t.i].sec
       if (f && 'story' in s) t.ch[t.i].sec = this.retime(f, cutStory(this.filmOf(s.of, s.story)!, s.from, s.to)); if (on) v.say(told(t.ch[t.i], this.lang), t.paused) } this.emit()
   }
-  playTour(id: string) { if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
+  playTour(id: string) { this.closedAt = -1e9; if (this.voy && !this.voy.done) return; this.endFilm(); this.tour = { d: this.tourOf(id), ch: this.tourChapters(id), i: -1, t: 0, paused: false, done: false }; this.tourGo(0) }
   stopTour() { this.closedAt = performance.now(); if (this.sky.on) this.closeSky(); else this.endFilm(); this.emit() }
   pauseTour() { const t = this.tour; if (!t) return; if (t.done) { this.playTour(t.d.id); return } t.paused = !t.paused; if (this.film) this.film.paused = t.paused; this.emit() }
   /** The row of sizes covers the view: another scene, on the same canvas. */
@@ -498,16 +506,16 @@ export class Engine {
     const t = this.tour; if (!t || !t.ch[i]) return; const c = t.ch[i], s = t.d.stops[c.stop], same = this.film && t.i >= 0 && t.ch[t.i].stop === c.stop; t.i = i; t.t = 0; t.paused = t.done = false; this.guiding = true; this.voice.again(); this.voice.say(told(c, this.lang))
     try {
       if (same) { this.film!.paused = false; this.chapter(c.step) }
-      else if ('story' in s) { this.play(cutStory(this.tourFilm(s.of, s.story)!, s.from, s.to)); if (c.step) this.chapter(c.step) }
+      else if ('story' in s) { this.play(cutStory(this.tourFilm(s.of, s.story, true)!, s.from, s.to)); if (c.step) this.chapter(c.step) }
       else if ('size' in s) { const on = !!this.row, sec = c.sec, id = s.size, first = i === 0; this.rowOn = true; if (!on) { this.endFilm(); this.trans = this.tween = null; this.moveClock((Date.now() - 946728000000) / 864e5); this.rate = 1 } if (this.sizes) this.sizes.go(id, sec, !on || first); else void import('./sizes').then(m => { this.sizes ??= new m.Sizes(n => this.texture(n), kToRgb, this.scene.environment); const x = this.tour; if (x) { const q = x.d.stops[x.ch[x.i].stop]; if ('size' in q) this.sizes.go(q.size, x.ch[x.i].sec, true) } this.dirty = true }) }
       else if ('sky' in s) { if (this.sky.on) this.sky.select(s.sky); else this.sky.open(s.sky); this.sky.setMode(s.mode ?? 'earth') }
       else if ('fly' in s) { this.endFilm(); if (Math.abs(this.day - (Date.now() - 946728000000) / 864e5) > 400) this.moveClock((Date.now() - 946728000000) / 864e5); this.flyLow(s.fly, FLIGHTS[s.fly][s.n]) }
       else if ('shot' in s) { const p = SHOTS.find(x => x.id === s.shot); this.endFilm(); if (p) this.visitPlace([p.name.it, 'ST', p.lat, p.lon, 20, ''], p.body); else { this.moveClock((Date.now() - 946728000000) / 864e5); this.rate = 1 } /* a film may have left another age behind the picture */ }
       else { // the date slides to the new one while the view travels; near today the planets take their real places at once, and the view starts from the same spot relative to them
-        this.endFilm(); const now = (Date.now() - 946728000000) / 864e5, day = s.g !== undefined ? s.g * YG : s.at ? this.litDay(this.bodies.get(s.see)!, s.at, now) : now, near = Math.abs(day - this.day) < 400 && Math.abs(day) < 4e6, rate = s.g !== undefined ? 0 : 1, f = (d: number) => Math.asinh((d - this.day0) / 365.25)
+        this.endFilm(); const id = this.world(s.see) ?? 'earth', now = (Date.now() - 946728000000) / 864e5, day = s.g !== undefined ? s.g * YG : s.at ? this.litDay(this.bodies.get(id)!, s.at, now) : now, near = Math.abs(day - this.day) < 400 && Math.abs(day) < 4e6, rate = s.g !== undefined ? 0 : 1, f = (d: number) => Math.asinh((d - this.day0) / 365.25)
         if (!near) this.moveClock(day, true) /* a few days apart the moons are seen running along their orbits instead */
         if (Math.abs(day - this.day) > (near ? .01 : 1)) { this.rate = 0; this.tween = { k: 0, a: f(this.day), b: f(day), day, rate, near, keep: !near } } else { this.tween = null; this.day = day; this.rate = rate }
-        this.flyTo(s.see, s.dist ?? 0); if (s.at) { this.setOrbit(mul(this.surfaceDir(this.bodies.get(s.see)!, ...s.at, orbOf(day)), s.dist!)); if (this.trans) { this.trans.round = true; this.trans.dur = Math.max(this.trans.dur, 5.5) } } }
+        this.flyTo(id, s.dist ?? 0); if (s.at) { this.setOrbit(mul(this.surfaceDir(this.bodies.get(id)!, ...s.at, orbOf(day)), s.dist!)); if (this.trans) { this.trans.round = true; this.trans.dur = Math.max(this.trans.dur, 5.5) } } }
     } finally { this.guiding = false } this.emit()
   }
   /** Sets the date at once, keeping the view where it was relative to the body it follows. */
@@ -533,14 +541,15 @@ export class Engine {
   }
   /** Loads the map of the next stop during this one, so that the body does not sharpen under the eyes on arrival. */
   private prepare(s?: Stop) {
-    const p = s && 'shot' in s ? PICS.find(x => x.id === s.shot) : undefined, id = !s || 'sky' in s || 'size' in s ? '' : 'see' in s ? s.see : 'fly' in s ? s.fly : p?.body ?? '', key = p?.id ?? id, b = this.bodies.get(id); if (!b || this.primed === key) return; this.primed = key
+    const p = s && 'shot' in s ? PICS.find(x => x.id === s.shot) : undefined, id = !s || 'sky' in s || 'size' in s ? '' : 'see' in s ? s.see : 'fly' in s ? s.fly : p?.body ?? '', key = p?.id ?? id; if (!key || this.primed === key) return; const far = !this.bodies.has(id) && !p ? this.world(id) : undefined, b = this.bodies.get(far ?? id); if (!b) return; this.primed = key
+    if (far) { const r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = r.getRenderTarget(), end = () => rt.dispose(); r.setRenderTarget(rt); void this.compiled(b.mesh).then(end, end); r.setRenderTarget(was) } // a world of another star: its look is got ready before the trip
     if (p) fetch(shotUrl(p)).then(r => r.blob()).catch(() => {}) // the viewer then finds it in the browser's cache
     if (b.def.deep) return; this.ahead = id; this.stream(b); if (s && 'fly' in s && DEM_BODIES.has(id)) this.relief(b)
   }
   private primed = ''
   /** A photograph covers the whole view: the scene behind it is not drawn, so that the viewer moves smoothly. */
   photo = false
-  private tourView(): TourView | null { const t = this.tour; if (!t) return null; const sum = (n: number) => t.ch.slice(0, n).reduce((a, c) => a + c.sec, 0); return { id: t.d.id, name: t.d.name, i: t.i, ch: t.ch, f: t.done ? 1 : (sum(t.i) + Math.min(t.t, t.ch[t.i].sec)) / sum(t.ch.length), paused: t.paused, done: t.done, row: this.rowOn, shot: !this.trans && 'shot' in t.d.stops[t.ch[t.i].stop] ? (t.d.stops[t.ch[t.i].stop] as { shot: string }).shot : undefined } }
+  private tourView(): TourView | null { const t = this.tour; if (!t) return null; const sum = (n: number) => t.ch.slice(0, n).reduce((a, c) => a + c.sec, 0); return { id: t.d.id, name: t.d.name, i: t.i, ch: t.ch, f: t.done ? 1 : (sum(t.i) + Math.min(t.t, t.ch[t.i].sec)) / sum(t.ch.length), paused: t.paused, done: t.done, row: this.rowOn, at: stopAt(t.d.id, t.d.stops[t.ch[t.i].stop]), about: subject(t.d.stops[t.ch[t.i].stop]), shot: !this.trans && 'shot' in t.d.stops[t.ch[t.i].stop] ? (t.d.stops[t.ch[t.i].stop] as { shot: string }).shot : undefined } }
 
   private get prof() { return (this.phone ? PHONE : DESKTOP)[this.quality] }
   // ---------------------------------------------------------------- textures
@@ -580,7 +589,7 @@ export class Engine {
   /** Already low when the heights arrive, as in a ship round the Moon: the shader of the relief is got ready beside the picture, which goes on with the smooth globe meanwhile. True when it can be drawn. */
   private ripe(b: Body) {
     const id = b.def.id; if (this.cold.has(id)) return false; if (this.warmed.has(id) || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return true
-    const p = b.patch!, r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = r.getRenderTarget(), go = () => { rt.dispose(); this.warm(b); this.cold.delete(id); this.dirty = true }; this.cold.add(id); this.warmed.add(id); p.visible = true; r.setRenderTarget(rt); const done = r.compileAsync(p, this.cam, this.scene); r.setRenderTarget(was); p.visible = false; done.then(go, go); return false
+    const p = b.patch!, r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = r.getRenderTarget(), go = () => { rt.dispose(); this.warm(b); this.cold.delete(id); this.dirty = true }; this.cold.add(id); this.warmed.add(id); p.visible = true; r.setRenderTarget(rt); const done = this.compiled(p); r.setRenderTarget(was); p.visible = false; done.then(go, go); return false
   }
   /** Inside a room, maps and heights go to the graphics card while the head is still or no window is in view: not in the frames that cost most. */
   private get busyPane() { return this.indoors && !this.blind && this.haste > .05 }
@@ -600,7 +609,7 @@ export class Engine {
     const U = b.mat.uniforms, R = b.def.R, p = b.patch!
     const mine = b.def.id === this.focus || b.def.id === 'moon' && this.focus.startsWith('apollo'); if (mine && b.px > 60) { this.relief(b); if (!this.phone || this.still > 0 || (this.pace3 = (this.pace3 + 1) % 3) === 0) if (!this.busyPane) this.putRelief(b.def.id) }
     const alt = b.dist - R, on = !!b.dem && mine && !b.gone && !b.form && alt < R * .12 && this.ripe(b), k = on ? smooth(R * .12, R * .07, alt) : 0; p.visible = on; b.mesh.visible = !on; U.uLift.value = k
-    if (!on) { if (b.dem && !this.warmed.has(b.def.id) && !this.trans) { if (this.still > 1) this.warm(b); else if ((this.film || this.phone) && this.renderer.extensions.has('KHR_parallel_shader_compile')) { /* a story, or a finger zooming in, does not stand still: the shader is got ready beside it */ this.warmed.add(b.def.id); p.visible = true; void this.renderer.compileAsync(p, this.cam, this.scene).catch(() => {}); p.visible = false } } return }
+    if (!on) { if (b.dem && !this.warmed.has(b.def.id) && !this.trans) { if (this.still > 1) this.warm(b); else if ((this.film || this.phone) && this.renderer.extensions.has('KHR_parallel_shader_compile')) { /* a story, or a finger zooming in, does not stand still: the shader is got ready beside it */ this.warmed.add(b.def.id); p.visible = true; void this.compiled(p).catch(() => {}); p.visible = false } } return }
     const c = new THREE.Vector3(-b.rel[0], -b.rel[1], -b.rel[2]).applyQuaternion(b.q.clone().invert()).normalize(), e1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize()
     const at = b.def.atmo, f = b.def.flat ?? [1, 1, 1], H = (at?.H ?? 1) * R, camH = b.dist - R / Math.hypot(c.x / f[0], c.y / f[1], c.z / f[2]) // over the ellipsoid that stands for the datum
     U.uFog.value.set(...(at?.haze ?? [0, 0, 0]), at?.tau ? at.tau / H * smooth(R * .12, R * .07, alt) : 0); U.uFogH.value.set(camH, H)
@@ -900,7 +909,7 @@ export class Engine {
   /** A computer with a graphics card inside the processor: known by its name, or found out when frames come late. Beside ships and stations, and in the stories of missions, it draws as a phone does: a light background while things move, the ship sharp in its own layer. */
   private weak = false; private nb = false; private kept = 1; private get nimble() { return this.phone || this.nb }
   private slim() { const x = this.renderer.getContext(), i = x.getExtension('WEBGL_debug_renderer_info'), n = String(x.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : x.RENDERER)); this.weak = /Intel(?!.*Arc)|Mali|Adreno|SwiftShader|llvmpipe|Radeon\(?T?M?\)? (Vega|R[2-7]) |Radeon Graphics/i.test(n) }
-  private agile() { const on = !this.phone && this.weak && this.adaptive && !this.photo && !this.rowOn && (this.indoors || !!this.vessel || this.tied || this.film?.s.kind === 'mission' || !!this.craft && !this.ship); if (on === this.nb) return; this.nb = on; if (on) this.kept = this.scale; this.scale = on ? 1 : this.kept; this.scene1 = ''; this.times = []; this.rest = false; this.still = 0; S.STEPS_NOW.value = on ? 9 : 99; this.samples(); this.resize() }
+  private agile() { const on = !this.phone && this.weak && this.adaptive && !this.photo && !this.rowOn && (this.indoors || !!this.vessel || this.tied || !!this.film && !this.bodies.get(this.focus)?.def.deep || !!this.craft && !this.ship); if (on === this.nb) return; this.nb = on; if (on) this.kept = this.scale; this.scale = on ? 1 : this.kept; this.scene1 = ''; this.times = []; this.rest = false; this.still = 0; S.STEPS_NOW.value = on ? 9 : 99; this.samples(); this.resize() }
   /** Points along each side, given as those of a phone: a computer gets the same share of a picture of a million points. */
   private pt(v: number) { return this.phone ? v : v / 1.3 * Math.sqrt(1e6 / (this.w * this.h)) }
   /** Antialiasing of the main picture: dropped by the adapter, back while the view rests. */
@@ -1109,7 +1118,7 @@ export class Engine {
   private get flex() { return this.nimble && !this.indoors }
   private whole = 1; private shared = 1
   /** The part of the buffers to draw now, along each side. */
-  private get want() { const hole = this.adaptive && this.nearHole; return Math.max(.2, Math.min(1, this.rest ? 1 : this.scale, (this.berth ? this.pt(1.1) /* the ship itself has its own sharp picture */ : hole ? this.craft ? .8 : 1.1 /* bending the light costs far more than anything else, and shows little detail */ : this.film && isRound(this.focus) && this.eased1 && !this.rest ? this.pt(1.1) /* as in the visits */ : this.eased && !this.rest ? this.pt(PHONE.med.pr) : this.beside1 ? this.pt(1.25) /* the probe has its own sharp picture */ : (this.brisk || !!this.film && isRound(this.film.s.body)) && !this.rest ? this.pt(1.5) : 9) / this.whole)) }
+  private get want() { const hole = this.adaptive && this.nearHole; return Math.max(.2, Math.min(1, this.rest ? 1 : this.scale, (this.berth ? this.pt(1.1) /* the ship itself has its own sharp picture */ : hole ? this.craft ? .8 : 1.1 /* bending the light costs far more than anything else, and shows little detail */ : this.film && isRound(this.focus) && this.eased1 && !this.rest ? this.pt(1.1) /* as in the visits */ : this.eased && !this.rest ? this.pt(PHONE.med.pr) : this.beside1 ? this.pt(1.25) /* the probe has its own sharp picture */ : (this.brisk || !!this.film && (isRound(this.film.s.body) || this.nb && this.film.s.kind !== 'mission' /* gas, discs and a star nearby fill the view */)) && !this.rest ? this.pt(1.5) : 9) / this.whole)) }
   /** A chapter beside a probe with a world filling the view behind it, on a phone. */
   private get beside1() { const f = this.film, c = f && !f.paused && !f.done && f.scene !== undefined ? f.s.steps[f.scene].scene : undefined; return this.flex && this.adaptive && this.sharp && c?.at === 'probe' && (this.bodies.get(c.look ?? '')?.px ?? 0) > this.h * .15 }
   /** Turned by hand on a phone: fewer points while it moves, all of them as soon as it is still. */

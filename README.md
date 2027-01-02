@@ -110,6 +110,8 @@ Se la compilazione fallisce, resta online la versione precedente. Per tornare in
 - `scripts/belts.mjs <url> <cartella> [phone]`: fasce di asteroidi e di Kuiper. `scripts/belts.py [cartella]`: riscarica il catalogo JPL e rifà `public/belts.bin` e `public/belts.txt`.
 - `scripts/sheet.mjs <url> <cartella> [phone|pc|tablet]`: grandezza delle schede (normale, a tutto schermo, nascosta).
 - `scripts/nav.mjs <url> <cartella> [phone]`: tasto indietro e file per il calendario. `scripts/seo.mjs <url> <cartella> [pages|a|b]`: pagine per i motori di ricerca e indirizzi diretti. `scripts/og.mjs`: rifà `public/og.jpg`.
+- `scripts/find.mjs <url> <cartella> [phone]`: pianeti di altre stelle nella casella di ricerca.
+- `scripts/keys.mjs <url> [phone]`: tasti freccia e barra spaziatrice, scorrimento delle foto con il dito o il mouse, pulsanti delle costellazioni.
 - `scripts/offline.mjs <cartella della build> <cartella> [phone]`: uso senza rete; avvia da sé un server, lo spegne, pubblica una versione finta e interrompe uno scaricamento.
 - `scripts/bell.mjs <url> <cartella> [phone]`: avvisi prima degli eventi del cielo, dall'interruttore alla notifica. Serve il servizio di `server/`, come per `stats.mjs`, ma su una rete Docker `--internal` a cui è collegato anche il server di prova: così non chiama davvero i servizi di notifica.
 - `scripts/update.mjs <url> <cartella>`: avvisi di nuova versione, nella pagina e ad app chiusa.

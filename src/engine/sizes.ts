@@ -18,7 +18,7 @@ void main(){ float r=length(vP),e=uPx,d=smoothstep(1.+e,1.-e,r); vec3 n=vec3(vP,
  vec3 L=normalize(vec3(-.5,.42,.76)),k=mix(uCol*.7,at(uMap,q).rgb,uHas); if(uCloud>0.)k=mix(k,vec3(.95),at(uClouds,q).g*uCloud);
  float l=max(0.,dot(n,L)); l=smoothstep(0.,.12,l)*l; vec3 v=k*(l*1.55+.03)+uRim*pow(1.-n.z,3.)*(.15+l)*1.1; o=vec4(v*d,d);
  #ifdef RING
- vec2 w=vec2(vP.x,vP.y*FLAT/sin(TILT)); float R=length(w); if(R>uRingR.x&&R<uRingR.y&&(vP.y<0.||r>1.)){ vec4 t=texture2D(uRing,vec2((R-uRingR.x)/(uRingR.y-uRingR.x),.5)); float a=t.a*.95; vec3 z=t.rgb*1.35; /* the shadow of the planet falls behind it, away from the light */ if(dot(w,vec2(-.55,-.83))<0.&&abs(w.y*.55-w.x*.83)<.95)z*=.12; o=vec4(z*a+o.rgb*(1.-a),a+o.a*(1.-a)); }
+ vec2 w=vec2(vP.x,vP.y*FLAT/sin(TILT)); float R=length(w); vec4 t=texture2D(uRing,vec2((R-uRingR.x)/(uRingR.y-uRingR.x),.5)); if(R>uRingR.x&&R<uRingR.y&&(vP.y<0.||r>1.)){ float a=t.a*.95; vec3 z=t.rgb*1.35; /* the shadow of the planet falls behind it, away from the light */ if(dot(w,vec2(-.55,-.83))<0.&&abs(w.y*.55-w.x*.83)<.95)z*=.12; o=vec4(z*a+o.rgb*(1.-a),a+o.a*(1.-a)); }
  #endif
 #endif
 #ifdef STAR
@@ -32,7 +32,7 @@ void main(){ float r=length(vP),e=uPx,d=smoothstep(1.+e,1.-e,r); vec3 n=vec3(vP,
  float f=0.; vec4 A=vec4(.1731,.3187,.6388,1.); for(int i=0;i<4;i++)f+=(i==3?1.:.5)*smoothstep(uPx*1.6,uPx*.4,abs(r-A[i])); o=vec4(vec3(1.,.75,.45)*f*.9+vec3(1.,.9,.7)*2.*smoothstep(uPx*3.5,uPx,r),0.);
 #endif
 #ifdef PHOTO
- vec2 w=vP/uBox; if(max(abs(w.x),abs(w.y))<1.)o=vec4(texture2D(uMap,w*.5+.5).rgb*uHas*1.1,0.);
+ vec2 w=vP/uBox; /* read outside the test: inside it the card cannot tell the size of the picture along its border, and draws a line there */ vec3 t=texture2D(uMap,w*.5+.5).rgb; float m=max(abs(w.x),abs(w.y)); if(m<1.)o=vec4(t*uHas*1.1*(1.-smoothstep(.95,.99,m)),0.);
 #endif
  if(o.a<.002&&dot(o.rgb,o.rgb)<1e-7)discard; gl_FragColor=o; }`
 const wide = (x: typeof ROW[0], g: 'it' | 'en') => Math.max(x.name[g].length, measure(x, g).length) * 3.6 + 8

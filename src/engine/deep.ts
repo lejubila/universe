@@ -1,3 +1,4 @@
+import { worldName } from '../data/search'
 import * as THREE from 'three'
 import type { Engine, Body, StarRec } from './engine'
 import { bvToK, kToRgb } from './engine'
@@ -14,9 +15,11 @@ type Sys = [host: string, p: V3, teff: number | null, rad: number | null, mass: 
 export const isVol = (d: BodyDef) => d.kind === 'galaxy' || d.kind === 'nebula'
 const rnd = (s: number) => { const x = Math.sin(s * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x) }
 interface Vol { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; size: number; y: V3; R: number; fast?: THREE.ShaderMaterial }
+/** Worlds of other stars whose colour is known, or so hot that they glow: HD 189733 b was measured deep blue by Hubble in 2013. */
+const LOOK: Record<string, V3> = { 'HD 189733 b': [.1, .24, .68], 'KELT-9 b': [1, .58, .3] }
 
 /** Runs before the scene is drawn, only on frames that are really drawn. */
-export class NebulaPass extends Pass { constructor(private e: Engine) { super(); this.needsSwap = false } setSize() {} render(_r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget) { this.e.deep?.prepass() } }
+export class NebulaPass extends Pass { constructor(private e: Engine) { super(); this.needsSwap = false } setSize() {} render(_r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget) { this.e.deep?.prepass(); this.e.genesis?.prepass() } }
 const STRIPS = 8
 /** A hole left by a star of the catalogue: nothing falls into it. */
 const LONE = { disc: 0, T: 4000, tilt: .4 }
@@ -88,7 +91,7 @@ export class DeepSky {
   attach(star: string, k: number) {
     const e = this.e, s = this.sys[k], n = norm([rnd(k) - .5, 1.4, rnd(k + .5) - .5]), K = e.bodies.get(star)!.def.kelvin!
     s[7].forEach(([nm, P, a, rade, me, teq, yr, how], i) => { const r = rade ?? (me ? (me < 2 ? me ** .28 : me < 120 ? me ** .59 * .8 : 13) : 2), T = teq ?? 278 * Math.sqrt((e.bodies.get(star)!.def.R / 695700) ** 2 * (K / 5772) ** 4) ** .5 / Math.sqrt(a), sd = rnd(k * 7.1 + i), gas = r > 3.4, proc = gas ? 'gas' : r > 1.75 ? 'haze' : T > 1100 ? 'lava' : T > 150 && T < 330 ? 'ice' : 'rock'
-      const col: V3 = gas ? (T > 1600 ? [.62, .3, .2] : T > 900 ? [.42, .42, .55] : T > 350 ? [.7, .78, .9] : sd > .5 ? [.86, .74, .56] : [.6, .76, .86]) : proc === 'haze' ? (T > 700 ? [.62, .52, .45] : [.5, .68, .8]) : [.5, .45, .4], full = /^[a-z]$/.test(nm) ? `${s[0]} ${nm}` : nm
+      const col: V3 = LOOK[`${s[0]} ${nm}`] ?? (gas ? (T > 1600 ? [.62, .3, .2] : T > 900 ? [.42, .42, .55] : T > 350 ? [.7, .78, .9] : sd > .5 ? [.86, .74, .56] : [.6, .76, .86]) : proc === 'haze' ? (T > 700 ? [.62, .52, .45] : [.5, .68, .8]) : [.5, .45, .4]), full = worldName(s[0], nm)
       const b = e.addBody({ id: star + '_' + i, kind: 'exo', parent: star, R: r * 6371, color: col, albedo: .3, proc, rocky: gas || proc === 'haze' ? 0 : .9, seed: sd * 50, hypo: true, atmo: gas || proc === 'haze' ? { top: 1.012, H: .0022, ray: [10, 18, 30], mie: [12, 12, 12], g: .5, sun: 1.8 } : proc === 'ice' ? { top: 1.018, H: .0015, ray: [26, 60, 140], mie: [20, 20, 20], g: .76, sun: 6 } : undefined, mass: me ? me * 5.972e24 : undefined, year: P, dist: a * 1.495978707e8, temp: Math.round(T - 273), name: { it: full, en: full }, desc: { it: '', en: '' }, exo: { year: yr, how, rEst: rade === null } })
       b.orb = { a: a * 1.495978707e8, P, ph: rnd(k + i * 3.3) * 6.283, n } })
   }

@@ -284,7 +284,8 @@ uniform sampler2D uMap; uniform vec3 uTint; uniform float uT,uHasMap; varying ve
 void main(){
  #include <logdepthbuf_fragment>
  float mu=max(0.,dot(normalize(vN),-normalize(vP))); vec3 o=normalize(vO);
- float l=mix(.6,texture2D(uMap,vUv).g*1.5,uHasMap); float n=fbm(o*38.+vec3(0.,uT*.05,uT*.03)),w=1.-smoothstep(.2,.6,300.*length(fwidth(o)));
+ float l=mix(.6,texture2D(uMap,vUv).g*1.5,uHasMap); float fw=length(fwidth(o)),w=1.-smoothstep(.2,.6,300.*fw),n=0.,a=.5,g=38.; vec3 q=o*38.+vec3(0.,uT*.05,uT*.03); for(int i=0;i<6;i++){ float k=1.-smoothstep(.5,1.,g*fw); n+=a*(k>0.?mix(.5,vn(q),k):.5); q=q*2.03+7.1; g*=2.03; a*=.5; } // grains smaller than a point would only shimmer
+
  l*=.72+.56*n; if(w>0.)l*=1.+w*.5*(vn(o*300.+uT*.2)-.5); l=mix(.8,l,.8);
  float limb=.28+.72*pow(mu,.55); vec3 c=mix(uTint*uTint,uTint,clamp(l*limb,0.,1.));
  gl_FragColor=vec4(c*(.35+.75*l)*limb*1.5,1.);
@@ -294,7 +295,7 @@ export const coronaVert = LV + `uniform float uSize; varying vec2 vQ; void main(
 }`
 export const coronaFrag = LF + NOISE + `uniform vec3 uTint; uniform float uT,uK; varying vec2 vQ; void main(){
  #include <logdepthbuf_fragment>
- float r=length(vQ)*uK; if(r<.97||length(vQ)>1.)discard; vec2 a=vQ/length(vQ); float n=fbm(vec3(a*3.,r*.35-uT*.02))*.7+fbm(vec3(a*9.,r*.2+uT*.01))*.5;
+ float r=length(vQ)*uK; if(r<.97||length(vQ)>1.)discard; vec2 a=vQ/length(vQ); vec3 p=vec3(a*3.,r*.35-uT*.02),q=vec3(a*9.,r*.2+uT*.01); float n=.35*vn(p)+.25*vn(q)+.097,k=1.-smoothstep(1.8,2.8,r),m=.25; if(k>0.)m=mix(m,.175*vn(p*2.03+7.1)+.0875*vn(p*4.12+21.5)+.125*vn(q*2.03+7.1)+.056,k); n+=m; // far out only the broad rays show
  float f=exp(-(r-1.)*5.)*.5+.07*n/(r*r); f*=smoothstep(1.,.55,length(vQ)); gl_FragColor=vec4(uTint*f,1.); }`
 const SPRITE = `varying vec3 vC; varying float vI,vS;`
 export const starVert = SPRITE + `attribute vec3 color,vel; attribute float mag; uniform vec3 uCam,uBeta; uniform float uPr,uLim,uStretch,uYears,uForm;
